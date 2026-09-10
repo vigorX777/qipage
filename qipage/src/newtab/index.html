@@ -19,22 +19,25 @@
   <div class="app-layout">
     <!-- 顶部导航区 -->
     <header class="top-bar">
-      <!-- 左上角动态天气组件 -->
-      <div id="weather-widget" class="weather-widget" role="button" tabindex="0" title="点击查看天气详情" aria-label="天气状况">
+      <!-- 左上角无缝大尺寸动态天气展示 -->
+      <div id="weather-widget" class="weather-widget weather-widget-seamless" role="button" tabindex="0" title="点击查看天气详情与切换城市" aria-label="天气状况与城市">
         <div id="weather-loading" class="weather-loading">
           <span class="weather-dot-pulse"></span>
           <span class="weather-loading-text">天气获取中...</span>
         </div>
         <div id="weather-content" class="weather-content hidden">
           <div id="weather-icon-slot" class="weather-icon-slot" aria-hidden="true"></div>
-          <div class="weather-meta">
-            <div class="weather-temp-row">
+          <div class="weather-info-group">
+            <div class="weather-primary-line">
               <span id="weather-temp" class="weather-temp">--°</span>
-              <span id="weather-desc" class="weather-desc">--</span>
+              <div class="weather-status-box">
+                <span id="weather-desc" class="weather-desc">--</span>
+                <span id="weather-city" class="weather-city">广州天河</span>
+              </div>
             </div>
-            <div class="weather-sub-row">
-              <span id="weather-city" class="weather-city">--</span>
-              <span class="weather-separator">·</span>
+            <div class="weather-secondary-line">
+              <span id="weather-range" class="weather-range">--° / --°</span>
+              <span class="weather-dot-divider">·</span>
               <span id="weather-extra" class="weather-extra">--</span>
             </div>
           </div>
@@ -294,6 +297,20 @@
           <span id="weather-update-time" class="weather-update-time">--:-- 更新</span>
           <button type="button" id="weather-dialog-close-btn" class="dialog-close-icon" aria-label="关闭天气详情">×</button>
         </div>
+      </div>
+
+      <!-- 城市搜索与快捷切换区 -->
+      <div class="weather-city-switch-section">
+        <div class="weather-city-search-bar">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" class="city-search-icon" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input type="text" id="weather-city-search-input" class="weather-city-search-input" placeholder="搜索切换城市或区县（如：广州天河、海珠、深圳、朝阳）..." autocomplete="off" />
+          <button type="button" id="weather-city-search-btn" class="btn btn-secondary btn-xs">搜索</button>
+        </div>
+        <div class="weather-city-chips" id="weather-city-chips" role="group" aria-label="快捷城市选择"></div>
+        <div id="weather-city-search-results" class="weather-city-search-results hidden"></div>
       </div>
 
       <!-- Hero 概览区 -->

@@ -22,6 +22,10 @@ import {
   fetchWeather,
   getCachedWeather,
   getWeatherIconSvg,
+  saveCustomLocation,
+  clearCustomLocation,
+  searchCityLocation,
+  POPULAR_CITIES,
   type WeatherData
 } from '../utils/weather';
 
@@ -138,12 +142,18 @@ const weatherIconSlot = document.getElementById('weather-icon-slot') as HTMLDivE
 const weatherTemp = document.getElementById('weather-temp') as HTMLSpanElement | null;
 const weatherDesc = document.getElementById('weather-desc') as HTMLSpanElement | null;
 const weatherCity = document.getElementById('weather-city') as HTMLSpanElement | null;
+const weatherRange = document.getElementById('weather-range') as HTMLSpanElement | null;
 const weatherExtra = document.getElementById('weather-extra') as HTMLSpanElement | null;
 
 const weatherDialog = document.getElementById('weather-dialog') as HTMLDialogElement | null;
 const weatherDialogCloseBtn = document.getElementById('weather-dialog-close-btn') as HTMLButtonElement | null;
 const weatherRefreshBtn = document.getElementById('weather-refresh-btn') as HTMLButtonElement | null;
 const weatherRelocateBtn = document.getElementById('weather-relocate-btn') as HTMLButtonElement | null;
+
+const weatherCitySearchInput = document.getElementById('weather-city-search-input') as HTMLInputElement | null;
+const weatherCitySearchBtn = document.getElementById('weather-city-search-btn') as HTMLButtonElement | null;
+const weatherCityChips = document.getElementById('weather-city-chips') as HTMLDivElement | null;
+const weatherCitySearchResults = document.getElementById('weather-city-search-results') as HTMLDivElement | null;
 
 const weatherDetailCity = document.getElementById('weather-detail-city') as HTMLSpanElement | null;
 const weatherUpdateTime = document.getElementById('weather-update-time') as HTMLSpanElement | null;
@@ -915,27 +925,94 @@ function showToast(
 // 天气系统核心交互与呈现
 // ==========================================
 function renderWeatherWidget(data: WeatherData) {
-  if (!weatherContent || !weatherIconSlot || !weatherTemp || !weatherDesc || !weatherCity || !weatherExtra || !weatherLoading) return;
+  if (!weatherContent || !weatherIconSlot || !weatherTemp || !weatherDesc || !weatherCity || !weatherLoading) return;
 
-  weatherIconSlot.innerHTML = getWeatherIconSvg(data.conditionType, 28);
+  weatherIconSlot.innerHTML = getWeatherIconSvg(data.conditionType, 52);
   weatherTemp.textContent = `${data.temperature}°`;
   weatherDesc.textContent = data.conditionText;
   weatherCity.textContent = data.city;
-  weatherExtra.textContent = `体感 ${data.apparentTemperature}° · 湿度 ${data.humidity}%`;
+  if (weatherRange) {
+    weatherRange.textContent = `${data.tempMax}° / ${data.tempMin}°`;
+  }
+  if (weatherExtra) {
+    weatherExtra.textContent = `体感 ${data.apparentTemperature}° · 湿度 ${data.humidity}%`;
+  }
 
   weatherLoading.classList.add('hidden');
   weatherContent.classList.remove('hidden');
+}
+
+function renderCityChips(activeCity: string) {
+  if (!weatherCityChips) return;
+  weatherCityChips.replaceChildren();
+
+  POPULAR_CITIES.forEach((item) => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    const isActive = activeCity.includes(item.city) || item.city.includes(activeCity);
+    chip.className = `weather-city-chip${isActive ? ' active' : ''}`;
+    chip.textContent = item.city;
+    chip.title = `切换城市为 ${item.city}`;
+    chip.addEventListener('click', async () => {
+      saveCustomLocation(item);
+      showToast(`已切换城市至 ${item.city}`);
+      await loadWeather(true);
+    });
+    weatherCityChips.appendChild(chip);
+  });
+}
+
+async function handleCitySearch() {
+  if (!weatherCitySearchInput) return;
+  const query = weatherCitySearchInput.value.trim();
+  if (!query) return;
+
+  if (weatherCitySearchResults) {
+    weatherCitySearchResults.classList.remove('hidden');
+    weatherCitySearchResults.innerHTML = '<div style="padding:6px 10px;font-size:12px;color:var(--text-muted);">正在检索城市...</div>';
+  }
+
+  try {
+    const results = await searchCityLocation(query);
+    if (!weatherCitySearchResults) return;
+    weatherCitySearchResults.replaceChildren();
+
+    if (results.length === 0) {
+      weatherCitySearchResults.innerHTML = '<div style="padding:6px 10px;font-size:12px;color:var(--text-muted);">未找到该城市，请尝试其他关键词</div>';
+      return;
+    }
+
+    results.forEach((loc) => {
+      const item = document.createElement('div');
+      item.className = 'weather-search-item';
+      item.innerHTML = `<span>${loc.city}</span><span style="font-size:11px;color:var(--accent-color);font-weight:500;">切换</span>`;
+      item.addEventListener('click', async () => {
+        saveCustomLocation(loc);
+        weatherCitySearchResults.classList.add('hidden');
+        weatherCitySearchInput.value = '';
+        showToast(`已切换至 ${loc.city}`);
+        await loadWeather(true);
+      });
+      weatherCitySearchResults.appendChild(item);
+    });
+  } catch {
+    if (weatherCitySearchResults) {
+      weatherCitySearchResults.innerHTML = '<div style="padding:6px 10px;font-size:12px;color:var(--text-muted);">查询失败，请检查网络后重试</div>';
+    }
+  }
 }
 
 function renderWeatherDialog(data: WeatherData) {
   if (!weatherDialog || !weatherDetailCity || !weatherHeroTemp || !weatherHeroDesc || !weatherHeroRange || !weatherHeroIcon) return;
 
   weatherDetailCity.textContent = data.city;
+  renderCityChips(data.city);
+
   if (weatherUpdateTime) {
     const timeStr = new Date(data.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     weatherUpdateTime.textContent = `${timeStr} 更新`;
   }
-  weatherHeroIcon.innerHTML = getWeatherIconSvg(data.conditionType, 54);
+  weatherHeroIcon.innerHTML = getWeatherIconSvg(data.conditionType, 64);
   weatherHeroTemp.textContent = `${data.temperature}°`;
   weatherHeroDesc.textContent = data.conditionText;
   weatherHeroRange.textContent = `最高 ${data.tempMax}° · 最低 ${data.tempMin}°`;
@@ -958,7 +1035,7 @@ function renderWeatherDialog(data: WeatherData) {
       card.className = 'hourly-card';
       card.innerHTML = `
         <span class="hourly-time">${item.time}</span>
-        <div class="hourly-icon">${getWeatherIconSvg(item.conditionType, 22)}</div>
+        <div class="hourly-icon">${getWeatherIconSvg(item.conditionType, 24)}</div>
         <span class="hourly-temp">${item.temp}°</span>
       `;
       weatherHourlyList.append(card);
@@ -974,7 +1051,7 @@ function renderWeatherDialog(data: WeatherData) {
       row.innerHTML = `
         <span class="daily-date">${item.date}</span>
         <div class="daily-cond">
-          <div class="daily-mini-icon">${getWeatherIconSvg(item.conditionType, 20)}</div>
+          <div class="daily-mini-icon">${getWeatherIconSvg(item.conditionType, 22)}</div>
           <span>${item.conditionText}</span>
         </div>
         <div class="daily-temp-range">
@@ -1043,26 +1120,35 @@ function initWeather() {
     }
   });
 
-  // 3. 刷新按钮
+  // 3. 城市搜索交互
+  weatherCitySearchBtn?.addEventListener('click', handleCitySearch);
+  weatherCitySearchInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      handleCitySearch();
+    }
+  });
+
+  // 4. 刷新按钮
   weatherRefreshBtn?.addEventListener('click', async () => {
     showToast('正在更新最新天气...');
     await loadWeather(true);
     showToast('天气数据已刷新');
   });
 
-  // 4. 重新定位按钮
+  // 5. 重新定位按钮（重置手动覆盖，恢复自动定位或广州天河默认）
   weatherRelocateBtn?.addEventListener('click', async () => {
-    showToast('正在探测设备地理位置...');
+    showToast('正在重新探测设备地理位置...');
     try {
-      localStorage.removeItem('qipage_weather_data_v1');
+      clearCustomLocation();
       await loadWeather(true);
-      showToast('已更新定位与天气');
+      showToast('已重置并更新定位与天气');
     } catch {
       showToast('重新定位失败，已恢复默认');
     }
   });
 
-  // 5. 初始加载天气
+  // 6. 初始加载天气
   loadWeather();
 }
 

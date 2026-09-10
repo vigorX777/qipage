@@ -148,4 +148,42 @@ describe('weather utility module', () => {
       expect(getCachedWeather()).toBeNull();
     });
   });
+
+  describe('location management and defaults', () => {
+    it('defaults to 广州天河 when no geolocation and no custom location', async () => {
+      const { detectLocation, DEFAULT_LOCATION } = await import('../src/utils/weather');
+      expect(DEFAULT_LOCATION.city).toBe('广州天河');
+      expect(DEFAULT_LOCATION.lat).toBeCloseTo(23.1271, 2);
+      expect(DEFAULT_LOCATION.lon).toBeCloseTo(113.3564, 2);
+
+      const loc = await detectLocation();
+      expect(loc.city).toBe('广州天河');
+      expect(loc.lat).toBeCloseTo(23.1271, 2);
+      expect(loc.lon).toBeCloseTo(113.3564, 2);
+    });
+
+    it('persists and retrieves custom location correctly', async () => {
+      const { getSavedLocation, saveCustomLocation, clearCustomLocation } = await import('../src/utils/weather');
+      expect(getSavedLocation()).toBeNull();
+
+      const custom = { city: '深圳', lat: 22.54, lon: 114.05 };
+      saveCustomLocation(custom);
+
+      const retrieved = getSavedLocation();
+      expect(retrieved).not.toBeNull();
+      expect(retrieved?.city).toBe('深圳');
+      expect(retrieved?.lat).toBe(22.54);
+
+      clearCustomLocation();
+      expect(getSavedLocation()).toBeNull();
+    });
+
+    it('searches popular preset cities instantly', async () => {
+      const { searchCityLocation } = await import('../src/utils/weather');
+      const results = await searchCityLocation('广州');
+      expect(results.length).toBeGreaterThan(0);
+      expect(results.some(r => r.city.includes('广州'))).toBe(true);
+    });
+  });
 });
+

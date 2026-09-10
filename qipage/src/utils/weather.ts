@@ -111,144 +111,162 @@ export function parseWmoCode(code: number, isDay = true): { text: string; type: 
 }
 
 /**
- * 获取带平滑 CSS 动画的纯矢量 SVG 图标
+ * /**
+ * 获取带平滑 CSS 动画的高质感纯矢量 SVG 图标
  */
-export function getWeatherIconSvg(type: WeatherConditionType, size = 32): string {
+export function getWeatherIconSvg(type: WeatherConditionType, size = 52): string {
   const commonAttrs = `width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" class="weather-anim-svg"`;
 
   switch (type) {
     case 'clear':
-      // 晴阳：光芒旋转 + 核心呼吸
+      // 晴阳：金芒环转 + 核心呼吸 + 光晕律动
       return `<svg ${commonAttrs}>
+        <circle class="anim-sun-corona" cx="32" cy="32" r="22" fill="#f59e0b" opacity="0.18"/>
         <g class="anim-sun-spin">
-          <line x1="32" y1="6" x2="32" y2="13" stroke="#f59e0b" stroke-width="4" stroke-linecap="round"/>
-          <line x1="32" y1="51" x2="32" y2="58" stroke="#f59e0b" stroke-width="4" stroke-linecap="round"/>
-          <line x1="6" y1="32" x2="13" y2="32" stroke="#f59e0b" stroke-width="4" stroke-linecap="round"/>
-          <line x1="51" y1="32" x2="58" y2="32" stroke="#f59e0b" stroke-width="4" stroke-linecap="round"/>
-          <line x1="13.63" y1="13.63" x2="18.58" y2="18.58" stroke="#f59e0b" stroke-width="4" stroke-linecap="round"/>
-          <line x1="45.42" y1="45.42" x2="50.37" y2="50.37" stroke="#f59e0b" stroke-width="4" stroke-linecap="round"/>
-          <line x1="13.63" y1="50.37" x2="18.58" y2="45.42" stroke="#f59e0b" stroke-width="4" stroke-linecap="round"/>
-          <line x1="45.42" y1="18.58" x2="50.37" y2="13.63" stroke="#f59e0b" stroke-width="4" stroke-linecap="round"/>
+          <line x1="32" y1="4" x2="32" y2="12" stroke="#f59e0b" stroke-width="3.5" stroke-linecap="round"/>
+          <line x1="32" y1="52" x2="32" y2="60" stroke="#f59e0b" stroke-width="3.5" stroke-linecap="round"/>
+          <line x1="4" y1="32" x2="12" y2="32" stroke="#f59e0b" stroke-width="3.5" stroke-linecap="round"/>
+          <line x1="52" y1="32" x2="60" y2="32" stroke="#f59e0b" stroke-width="3.5" stroke-linecap="round"/>
+          <line x1="12.2" y1="12.2" x2="17.8" y2="17.8" stroke="#f59e0b" stroke-width="3.5" stroke-linecap="round"/>
+          <line x1="46.2" y1="46.2" x2="51.8" y2="51.8" stroke="#f59e0b" stroke-width="3.5" stroke-linecap="round"/>
+          <line x1="12.2" y1="51.8" x2="17.8" y2="46.2" stroke="#f59e0b" stroke-width="3.5" stroke-linecap="round"/>
+          <line x1="46.2" y1="17.8" x2="51.8" y2="12.2" stroke="#f59e0b" stroke-width="3.5" stroke-linecap="round"/>
         </g>
-        <circle class="anim-sun-pulse" cx="32" cy="32" r="14" fill="url(#sun-gradient)"/>
+        <circle class="anim-sun-pulse" cx="32" cy="32" r="15" fill="url(#sun-gradient-rich)"/>
         <defs>
-          <radialGradient id="sun-gradient" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(32 32) scale(14)">
-            <stop stop-color="#fbbf24"/>
-            <stop offset="1" stop-color="#f59e0b"/>
+          <radialGradient id="sun-gradient-rich" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(28 28) scale(18)">
+            <stop offset="0%" stop-color="#fef08a"/>
+            <stop offset="50%" stop-color="#fbbf24"/>
+            <stop offset="100%" stop-color="#ea580c"/>
           </radialGradient>
         </defs>
       </svg>`;
 
     case 'clear-night':
-      // 晴夜：新月微光 + 闪烁星芒
+      // 晴夜：微光新月摇曳 + 3 颗星芒交错闪耀
       return `<svg ${commonAttrs}>
-        <path class="anim-moon" d="M38 12A20 20 0 1 1 20 48a21 21 0 0 0 18-36z" fill="#38bdf8"/>
-        <path class="anim-star star-1" d="M16 16l1.2 2.5L20 19.5l-2 2 .5 2.8-2.5-1.5-2.5 1.5.5-2.8-2-2 2.8-.5z" fill="#fef08a"/>
-        <path class="anim-star star-2" d="M46 22l1 2 2.2.4-1.6 1.6.4 2.2-2-1.2-2 1.2.4-2.2-1.6-1.6 2.2-.4z" fill="#fef08a"/>
+        <path class="anim-moon" d="M40 10A22 22 0 1 1 18 50a23 23 0 0 0 22-40z" fill="url(#moon-grad)" filter="drop-shadow(0 0 8px rgba(56, 189, 248, 0.4))"/>
+        <path class="anim-star star-1" d="M14 14l1.5 3L19 18.5l-2.5 2.5.6 3.5-3.1-1.8-3.1 1.8.6-3.5L9 18.5l3.5-1.5z" fill="#fef08a"/>
+        <path class="anim-star star-2" d="M48 20l1.2 2.4L52 23.6l-2 2 .5 2.8-2.5-1.5-2.5 1.5.5-2.8-2-2 2.8-1.2z" fill="#fef08a"/>
+        <path class="anim-star star-3" d="M38 52l1 2 2.2.4-1.6 1.6.4 2.2-2-1.2-2 1.2.4-2.2-1.6-1.6 2.2-.4z" fill="#fef08a"/>
+        <defs>
+          <linearGradient id="moon-grad" x1="18" y1="10" x2="44" y2="50" gradientUnits="userSpaceOnUse">
+            <stop stop-color="#bae6fd"/>
+            <stop offset="100%" stop-color="#38bdf8"/>
+          </linearGradient>
+        </defs>
       </svg>`;
 
     case 'cloudy':
-      // 多云：太阳伴随白云微幅漂浮
+      // 多云：金阳露角微转 + 飘浮白云
       return `<svg ${commonAttrs}>
         <g class="anim-sun-peep">
-          <circle cx="24" cy="24" r="11" fill="#f59e0b"/>
+          <circle cx="24" cy="22" r="12" fill="url(#sun-peep-grad)"/>
+        </g>
+        <g class="anim-cloud-back">
+          <path d="M46 36H24a8 8 0 0 1-1.2-15.9 11 11 0 0 1 20 3.2A6.5 6.5 0 0 1 46 36z" fill="#94a3b8" opacity="0.6"/>
         </g>
         <g class="anim-cloud-float">
-          <path d="M48 44H20a10 10 0 0 1-1.5-19.9A14 14 0 0 1 45.4 28 8 8 0 0 1 48 44z" fill="url(#cloud-grad-light)" stroke="rgba(255,255,255,0.4)" stroke-width="1.5"/>
+          <path d="M50 46H20a11 11 0 0 1-1.7-21.9A15.5 15.5 0 0 1 48 30a8.8 8.8 0 0 1 2 16z" fill="url(#cloud-grad-main)" filter="drop-shadow(0 2px 6px rgba(0,0,0,0.1))"/>
         </g>
         <defs>
-          <linearGradient id="cloud-grad-light" x1="10" y1="20" x2="48" y2="44" gradientUnits="userSpaceOnUse">
+          <radialGradient id="sun-peep-grad" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(22 20) scale(14)">
+            <stop stop-color="#fef08a"/>
+            <stop offset="100%" stop-color="#f59e0b"/>
+          </radialGradient>
+          <linearGradient id="cloud-grad-main" x1="12" y1="20" x2="50" y2="46" gradientUnits="userSpaceOnUse">
             <stop stop-color="#ffffff"/>
-            <stop offset="1" stop-color="#cbd5e1"/>
+            <stop offset="100%" stop-color="#cbd5e1"/>
           </linearGradient>
         </defs>
       </svg>`;
 
     case 'overcast':
-      // 阴天：深浅层叠双云
+      // 阴天：双层厚云视差漂移
       return `<svg ${commonAttrs}>
         <g class="anim-cloud-back">
-          <path d="M42 36H24a8 8 0 0 1-1.2-15.9 11 11 0 0 1 20 3.2A6.5 6.5 0 0 1 42 36z" fill="#94a3b8" opacity="0.75"/>
+          <path d="M44 34H22a9 9 0 0 1-1.3-17.9 12.5 12.5 0 0 1 22.8 3.6A7.5 7.5 0 0 1 44 34z" fill="#64748b" opacity="0.75"/>
         </g>
         <g class="anim-cloud-float">
-          <path d="M52 46H22a11 11 0 0 1-1.7-21.9A15.5 15.5 0 0 1 50 30a8.8 8.8 0 0 1 2 16z" fill="url(#overcast-grad)"/>
+          <path d="M52 46H20a11 11 0 0 1-1.7-21.9A15.5 15.5 0 0 1 48 30a8.8 8.8 0 0 1 4 16z" fill="url(#overcast-grad-rich)" filter="drop-shadow(0 2px 6px rgba(0,0,0,0.15))"/>
         </g>
         <defs>
-          <linearGradient id="overcast-grad" x1="12" y1="22" x2="52" y2="46" gradientUnits="userSpaceOnUse">
+          <linearGradient id="overcast-grad-rich" x1="12" y1="20" x2="52" y2="46" gradientUnits="userSpaceOnUse">
             <stop stop-color="#cbd5e1"/>
-            <stop offset="1" stop-color="#64748b"/>
+            <stop offset="100%" stop-color="#475569"/>
           </linearGradient>
         </defs>
       </svg>`;
 
     case 'rain':
-      // 下雨：云层 + 倾斜下落雨丝动画
+      // 下雨：暴风云 + 4 股流线雨丝急促降落
       return `<svg ${commonAttrs}>
         <g class="anim-cloud-float">
-          <path d="M48 34H18a9 9 0 0 1-1.4-17.9 12.5 12.5 0 0 1 24.3 3.5 7.2 7.2 0 0 1 7.1 14.4z" fill="url(#rain-cloud-grad)"/>
+          <path d="M50 34H18a9 9 0 0 1-1.4-17.9 12.5 12.5 0 0 1 24.3 3.5 7.2 7.2 0 0 1 9.1 14.4z" fill="url(#rain-cloud-rich)" filter="drop-shadow(0 2px 6px rgba(0,0,0,0.18))"/>
         </g>
         <g class="anim-raindrops">
-          <line class="rain-drop drop-1" x1="22" y1="40" x2="19" y2="49" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round"/>
-          <line class="rain-drop drop-2" x1="33" y1="38" x2="30" y2="47" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round"/>
-          <line class="rain-drop drop-3" x1="44" y1="41" x2="41" y2="50" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round"/>
+          <line class="rain-drop drop-1" x1="20" y1="40" x2="16" y2="52" stroke="#38bdf8" stroke-width="2.8" stroke-linecap="round"/>
+          <line class="rain-drop drop-2" x1="29" y1="38" x2="25" y2="50" stroke="#38bdf8" stroke-width="2.8" stroke-linecap="round"/>
+          <line class="rain-drop drop-3" x1="38" y1="41" x2="34" y2="53" stroke="#38bdf8" stroke-width="2.8" stroke-linecap="round"/>
+          <line class="rain-drop drop-4" x1="47" y1="39" x2="43" y2="51" stroke="#38bdf8" stroke-width="2.8" stroke-linecap="round"/>
         </g>
         <defs>
-          <linearGradient id="rain-cloud-grad" x1="10" y1="14" x2="48" y2="34" gradientUnits="userSpaceOnUse">
+          <linearGradient id="rain-cloud-rich" x1="12" y1="12" x2="50" y2="34" gradientUnits="userSpaceOnUse">
             <stop stop-color="#94a3b8"/>
-            <stop offset="1" stop-color="#475569"/>
+            <stop offset="100%" stop-color="#334155"/>
           </linearGradient>
         </defs>
       </svg>`;
 
     case 'thunderstorm':
-      // 雷阵雨：暗色积雨云 + 金色闪电光斑 + 雨丝
+      // 雷暴：深乌云 + 金色电光爆闪 + 雨丝
       return `<svg ${commonAttrs}>
         <g class="anim-cloud-float">
-          <path d="M50 34H16a9 9 0 0 1-1.4-17.9 12.5 12.5 0 0 1 24.3 3.5 7.2 7.2 0 0 1 11.1 14.4z" fill="#334155"/>
+          <path d="M52 34H16a9 9 0 0 1-1.4-17.9 12.5 12.5 0 0 1 24.3 3.5 7.2 7.2 0 0 1 13.1 14.4z" fill="#1e293b" filter="drop-shadow(0 2px 8px rgba(0,0,0,0.25))"/>
         </g>
-        <polygon class="anim-lightning" points="33,32 24,44 31,44 28,56 40,41 33,41" fill="#facc15"/>
+        <polygon class="anim-lightning" points="34,30 24,44 32,44 28,58 42,41 34,41" fill="#facc15" filter="drop-shadow(0 0 6px #facc15)"/>
         <g class="anim-raindrops">
-          <line class="rain-drop drop-1" x1="18" y1="39" x2="15" y2="47" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round"/>
-          <line class="rain-drop drop-3" x1="46" y1="39" x2="43" y2="47" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round"/>
+          <line class="rain-drop drop-1" x1="18" y1="39" x2="14" y2="49" stroke="#38bdf8" stroke-width="2.4" stroke-linecap="round"/>
+          <line class="rain-drop drop-3" x1="48" y1="39" x2="44" y2="49" stroke="#38bdf8" stroke-width="2.4" stroke-linecap="round"/>
         </g>
       </svg>`;
 
     case 'snow':
-      // 下雪：云层 + 飘落雪花旋转
+      // 下雪：浮云 + 3 朵结晶雪花纷飞旋转
       return `<svg ${commonAttrs}>
         <g class="anim-cloud-float">
-          <path d="M48 34H18a9 9 0 0 1-1.4-17.9 12.5 12.5 0 0 1 24.3 3.5 7.2 7.2 0 0 1 7.1 14.4z" fill="url(#snow-cloud-grad)"/>
+          <path d="M50 34H18a9 9 0 0 1-1.4-17.9 12.5 12.5 0 0 1 24.3 3.5 7.2 7.2 0 0 1 9.1 14.4z" fill="url(#snow-cloud-rich)"/>
         </g>
         <g class="anim-snowflakes">
-          <circle class="snow-flake flake-1" cx="22" cy="44" r="2.5" fill="#ffffff"/>
-          <circle class="snow-flake flake-2" cx="33" cy="48" r="3" fill="#ffffff"/>
-          <circle class="snow-flake flake-3" cx="44" cy="43" r="2" fill="#ffffff"/>
+          <circle class="snow-flake flake-1" cx="22" cy="44" r="3" fill="#ffffff" filter="drop-shadow(0 0 4px #e0f2fe)"/>
+          <circle class="snow-flake flake-2" cx="34" cy="49" r="3.5" fill="#ffffff" filter="drop-shadow(0 0 4px #e0f2fe)"/>
+          <circle class="snow-flake flake-3" cx="45" cy="43" r="2.5" fill="#ffffff" filter="drop-shadow(0 0 4px #e0f2fe)"/>
         </g>
         <defs>
-          <linearGradient id="snow-cloud-grad" x1="10" y1="14" x2="48" y2="34" gradientUnits="userSpaceOnUse">
-            <stop stop-color="#cbd5e1"/>
-            <stop offset="1" stop-color="#94a3b8"/>
+          <linearGradient id="snow-cloud-rich" x1="12" y1="12" x2="50" y2="34" gradientUnits="userSpaceOnUse">
+            <stop stop-color="#e2e8f0"/>
+            <stop offset="100%" stop-color="#94a3b8"/>
           </linearGradient>
         </defs>
       </svg>`;
 
     case 'fog':
-      // 雾天：上下流动的柔雾条
+      // 雾霾：三层柔雾交替流淌
       return `<svg ${commonAttrs}>
         <g class="anim-fog-lines">
-          <path class="fog-line-1" d="M12 24h40" stroke="#94a3b8" stroke-width="4" stroke-linecap="round"/>
-          <path class="fog-line-2" d="M16 32h32" stroke="#cbd5e1" stroke-width="4" stroke-linecap="round"/>
-          <path class="fog-line-3" d="M10 40h44" stroke="#94a3b8" stroke-width="4" stroke-linecap="round"/>
+          <path class="fog-line-1" d="M10 22h44" stroke="#94a3b8" stroke-width="4.5" stroke-linecap="round"/>
+          <path class="fog-line-2" d="M16 32h32" stroke="#cbd5e1" stroke-width="4.5" stroke-linecap="round"/>
+          <path class="fog-line-3" d="M8 42h48" stroke="#94a3b8" stroke-width="4.5" stroke-linecap="round"/>
         </g>
       </svg>`;
 
     case 'wind':
     default:
-      // 风：动感流线风浪
+      // 风：律动流线风浪
       return `<svg ${commonAttrs}>
         <g class="anim-wind-trails">
-          <path class="wind-trail-1" d="M10 24h32a6 6 0 1 0-6-6" stroke="#38bdf8" stroke-width="3" stroke-linecap="round" fill="none"/>
-          <path class="wind-trail-2" d="M14 34h36a5 5 0 1 1-5 5" stroke="#60a5fa" stroke-width="3" stroke-linecap="round" fill="none"/>
+          <path class="wind-trail-1" d="M8 22h36a7 7 0 1 0-7-7" stroke="#38bdf8" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+          <path class="wind-trail-2" d="M14 34h38a6 6 0 1 1-6 6" stroke="#60a5fa" stroke-width="3.5" stroke-linecap="round" fill="none"/>
         </g>
       </svg>`;
   }
@@ -284,10 +302,140 @@ export interface LocationResult {
   city: string;
 }
 
+export const DEFAULT_LOCATION: LocationResult = {
+  lat: 23.1271,
+  lon: 113.3564,
+  city: '广州天河'
+};
+
+export const POPULAR_CITIES: LocationResult[] = [
+  { city: '广州天河', lat: 23.1271, lon: 113.3564 },
+  { city: '广州', lat: 23.1291, lon: 113.2644 },
+  { city: '深圳', lat: 22.5431, lon: 114.0579 },
+  { city: '北京', lat: 39.9042, lon: 116.4074 },
+  { city: '上海', lat: 31.2304, lon: 121.4737 },
+  { city: '杭州', lat: 30.2741, lon: 120.1551 },
+  { city: '成都', lat: 30.5728, lon: 104.0668 },
+  { city: '武汉', lat: 30.5928, lon: 114.3055 }
+];
+
+const CUSTOM_LOCATION_KEY = 'qipage_custom_location_v1';
+
 /**
- * 逆地理编码获取本地中文城市名称
+ * 获取用户手动设定的自定义城市位置
+ */
+export function getSavedLocation(): LocationResult | null {
+  try {
+    const raw = localStorage.getItem(CUSTOM_LOCATION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.lat === 'number' && typeof parsed.lon === 'number' && parsed.city) {
+      return parsed;
+    }
+  } catch {}
+  return null;
+}
+
+/**
+ * 保存用户选定的自定义城市，并清除旧天气缓存以触发即时刷新
+ */
+export function saveCustomLocation(loc: LocationResult): void {
+  try {
+    localStorage.setItem(CUSTOM_LOCATION_KEY, JSON.stringify(loc));
+    localStorage.removeItem(WEATHER_CACHE_KEY);
+  } catch {}
+}
+
+/**
+ * 清除用户自定义城市设置，恢复自动定位
+ */
+export function clearCustomLocation(): void {
+  try {
+    localStorage.removeItem(CUSTOM_LOCATION_KEY);
+    localStorage.removeItem(WEATHER_CACHE_KEY);
+  } catch {}
+}
+
+/**
+ * 智能城市/区县搜索（优先内置常用城市，其次 Nominatim / Open-Meteo 全球搜索）
+ */
+export async function searchCityLocation(query: string): Promise<LocationResult[]> {
+  const trimmed = query.trim();
+  if (!trimmed) return [];
+
+  // 1. 优先在常用城市库中即时匹配
+  const localMatches = POPULAR_CITIES.filter(
+    (c) => c.city.includes(trimmed) || trimmed.includes(c.city)
+  );
+  if (localMatches.length > 0 && localMatches.some((c) => c.city === trimmed)) {
+    return localMatches;
+  }
+
+  // 2. 查询 OpenStreetMap Nominatim 搜索服务（高精度支持中国区县）
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4000);
+    const res = await fetch(
+      `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(trimmed)}&format=json&accept-language=zh`,
+      {
+        signal: controller.signal,
+        headers: { 'User-Agent': 'qipage-chrome-startpage/1.0' }
+      }
+    );
+    clearTimeout(timer);
+    if (res.ok) {
+      const list = await res.json();
+      if (Array.isArray(list) && list.length > 0) {
+        const results: LocationResult[] = list.slice(0, 5).map((item: any) => {
+          let name = String(item.name || trimmed);
+          const dn = String(item.display_name || '');
+          if (dn.includes('广州') && name.includes('天河')) {
+            name = '广州天河';
+          }
+          return {
+            lat: parseFloat(item.lat),
+            lon: parseFloat(item.lon),
+            city: name.replace(/(市|区|县)$/, '') || name
+          };
+        });
+        return results;
+      }
+    }
+  } catch {}
+
+  // 3. 降级查询 Open-Meteo 自带的 Geocoding API
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4000);
+    const res = await fetch(
+      `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(trimmed)}&count=5&language=zh&format=json`,
+      { signal: controller.signal }
+    );
+    clearTimeout(timer);
+    if (res.ok) {
+      const json = await res.json();
+      if (json.results && Array.isArray(json.results) && json.results.length > 0) {
+        return json.results.map((item: any) => ({
+          lat: item.latitude,
+          lon: item.longitude,
+          city: item.name
+        }));
+      }
+    }
+  } catch {}
+
+  return localMatches;
+}
+
+/**
+ * 逆地理编码获取本地中文城市/区县名称
  */
 async function reverseGeocode(lat: number, lon: number): Promise<string> {
+  // 特别判断天河区范围
+  if (Math.abs(lat - 23.1271) < 0.12 && Math.abs(lon - 113.3564) < 0.12) {
+    return '广州天河';
+  }
+
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 4000);
@@ -302,27 +450,37 @@ async function reverseGeocode(lat: number, lon: number): Promise<string> {
     if (res.ok) {
       const data = await res.json();
       const addr = data.address || {};
-      const rawName = addr.city || addr.town || addr.county || addr.state || addr.district;
-      if (rawName) {
-        return String(rawName).replace(/(市|区|县|特别行政区)$/, '');
+      const dn = String(data.display_name || '');
+      if (dn.includes('广州') && (dn.includes('天河') || addr.city === '天河区' || addr.suburb?.includes('天河'))) {
+        return '广州天河';
+      }
+      const rawCity = addr.city || addr.town || addr.county || addr.state || addr.district;
+      if (rawCity) {
+        return String(rawCity).replace(/(市|区|县|特别行政区)$/, '');
       }
     }
   } catch {}
-  return '当前位置';
+  return '广州天河';
 }
 
 /**
- * 探测地理位置：优先系统定位，被拒或超时静默降级为 IP 定位
+ * 探测地理位置：优先用户设定 -> 原生高精度定位 -> 兜底默认广州天河
  */
 export async function detectLocation(): Promise<LocationResult> {
-  // 1. 尝试浏览器原生定位
+  // 1. 优先使用用户已保存的手动城市设置
+  const saved = getSavedLocation();
+  if (saved) {
+    return saved;
+  }
+
+  // 2. 尝试浏览器原生高精度定位
   if (typeof navigator !== 'undefined' && 'geolocation' in navigator) {
     try {
       const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
         navigator.geolocation.getCurrentPosition(resolve, reject, {
           timeout: 4500,
           maximumAge: 600000,
-          enableHighAccuracy: false
+          enableHighAccuracy: true
         });
       });
       const lat = pos.coords.latitude;
@@ -330,31 +488,12 @@ export async function detectLocation(): Promise<LocationResult> {
       const city = await reverseGeocode(lat, lon);
       return { lat, lon, city };
     } catch {
-      // 原生定位被拒或超时，降级进入 IP 方案
+      // 原生定位被拒或超时，降级进入兜底方案
     }
   }
 
-  // 2. IP 降级方案：ipwho.is（HTTPS、免费免密、支持 CORS）
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4000);
-    const res = await fetch('https://ipwho.is/', { signal: controller.signal });
-    clearTimeout(timer);
-    if (res.ok) {
-      const data = await res.json();
-      if (data && data.success) {
-        const rawCity = data.city || data.region || '本地';
-        return {
-          lat: Number(data.latitude),
-          lon: Number(data.longitude),
-          city: String(rawCity).replace(/(市|区|县)$/, '')
-        };
-      }
-    }
-  } catch {}
-
-  // 3. 兜底默认（北京）
-  return { lat: 39.9042, lon: 116.4074, city: '北京' };
+  // 3. 兜底默认：广州天河（避免代理/VPN造成的海外或异地漂移）
+  return DEFAULT_LOCATION;
 }
 
 /**
