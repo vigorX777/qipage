@@ -11,12 +11,11 @@ import { saveBackgroundImage, getBackgroundImage, removeBackgroundImage } from '
 import { normalizeUrl, isValidUrl } from '../utils/url';
 import { getFaviconUrl, getFallbackLetter, getLetterColor } from '../utils/favicon';
 import { processIconFile } from '../utils/icons';
-import { brandSuggestions, catalogDataUrl } from '../utils/icon-catalog';
-import { discoverIcons } from '../utils/icon-discovery';
+import { getBrandCandidates, getOnlineFaviconChannels } from '../utils/brand-icons';
+import { discoverIcons, type IconCandidate } from '../utils/icon-discovery';
 import { appearance } from '../utils/appearance';
 import { normalizeLayout, sameShortcuts, type ShortcutLayout } from '../utils/layout';
 import { createShortcutGrid } from './shortcut-grid';
-import { createIconLibrary } from './icon-library';
 import {
   detectLocation,
   fetchWeather,
@@ -486,7 +485,9 @@ const gridController = createShortcutGrid({
   grid: shortcutsGrid, pages: document.getElementById('shortcut-pages')!, status: document.getElementById('sort-status')!,
   renderIcon: (box, item) => {
     renderIconIntoContainer(box, item.url, item.name, item.customIcon);
-    box.style.backgroundColor = item.bgColor || '';
+    const isTrans = item.bgColor === 'transparent';
+    box.classList.toggle('is-transparent', isTrans);
+    box.style.backgroundColor = isTrans ? 'transparent' : (item.bgColor || '');
   },
   edit: openEditShortcutDialog,
   save: async items => { await updateConfig({ shortcuts: items }); },
@@ -504,64 +505,112 @@ function cancelIconRequest() {
 }
 async function fetchDialogIcons(origins?: string[]) {
   const url = normalizeUrl(scUrlInput.value.trim());
-  if (!scUrlInput.value.trim() || !isValidUrl(url)) { iconStatus.textContent = '请输入有效的 HTTP 或 HTTPS 网址'; return; }
+  const name = scNameInput.value.trim();
+  if (!scUrlInput.value.trim() || !isValidUrl(url)) {
+    iconStatus.textContent = '请输入有效的 HTTP 或 HTTPS 网址';
+    return;
+  }
   cancelIconRequest();
-  const controller = new AbortController(); iconRequest = controller;
-  btnFetchIcon.disabled = true; iconStatus.textContent = '正在获取图标…';
+  const controller = new AbortController();
+  iconRequest = controller;
+  btnFetchIcon.disabled = true;
+  iconStatus.textContent = '正在获取图标（聚合品牌库与多源服务）…';
+
   try {
-    // Called directly by a user click so the browser can display its permission prompt.
-    const granted = await chrome.permissions.request({ origins: origins || [`${new URL(url).origin}/*`] });
+    // 1. 国内外品牌大库矢量匹配（涵盖主流国内平台与国际大牌）
+    const brandTask = getBrandCandidates(url, name).catch(() => []);
+    // 2. 主流免授权 Favicon 渠道 (Chrome 本地缓存 / Google S2 128px / DuckDuckGo / Unavatar)
+    const onlineChannels = getOnlineFaviconChannels(url);
+
+    // 3. 网站原站深度 HTML / Apple-Touch-Icon / Manifest 提取（若获得权限）
+    let inPageResult: { candidates: IconCandidate[]; permissionOrigins: string[] } = { candidates: [], permissionOrigins: [] };
+    try {
+      const granted = await chrome.permissions.request({ origins: origins || [`${new URL(url).origin}/*`] });
+      if (granted && !controller.signal.aborted) {
+        inPageResult = await discoverIcons(url, controller.signal);
+      }
+    } catch {
+      // 权限未授予或用户取消时，依然保留品牌库与在线渠道
+    }
+
     if (controller.signal.aborted) return;
-    const result = granted ? await discoverIcons(url, controller.signal) : { candidates: [], permissionOrigins: [], failures: 0 };
-    const brands = await brandSuggestions(url).catch(() => []);
-    const candidates = [
-      ...result.candidates.map(candidate => ({ ...candidate, libraryIcon: undefined as LibrarySelection | undefined })),
-      ...brands.map(({ icon, selection }) => ({ url: 'https://simpleicons.org', source: `品牌图库 · ${icon.name}`, vector: true, width: icon.width, height: icon.height, dataUrl: catalogDataUrl(icon), libraryIcon: selection })),
+    const brandCandidates = await brandTask;
+    if (controller.signal.aborted) return;
+
+    // 聚合去重：品牌官方矢量优先，原站深度声明次之，主流高清在线源补充
+    const allCandidates: IconCandidate[] = [
+      ...brandCandidates,
+      ...inPageResult.candidates,
+      ...onlineChannels
     ];
-    if (controller.signal.aborted) return;
-    iconStatus.textContent = `${granted ? '' : '未授权网站访问；'}${candidates.length ? `找到 ${candidates.length} 个图标` : '未找到匹配图标，可搜索图标库或上传图片'}`;
+
+    const seen = new Set<string>();
+    const candidates: IconCandidate[] = [];
+    for (const c of allCandidates) {
+      const key = c.dataUrl || c.url;
+      if (!seen.has(key)) {
+        seen.add(key);
+        candidates.push(c);
+      }
+    }
+
+    iconStatus.textContent = candidates.length
+      ? `已通过多渠道找到 ${candidates.length} 个图标方案，点击即可选用`
+      : '未获取到匹配图标，可直接上传本地图片';
+
     for (const candidate of candidates) {
-      const button = document.createElement('button'); button.type = 'button'; button.className = 'icon-candidate';
-      const img = document.createElement('img'); img.src = candidate.dataUrl; img.alt = ''; img.draggable = false;
-      const label = document.createElement('span'); label.textContent = `${candidate.vector ? '矢量 · ' : ''}${candidate.width}×${candidate.height}`;
-      const source = document.createElement('small'); source.textContent = `${candidate.source} · ${new URL(candidate.url).hostname}`;
-      button.title = candidate.url; button.setAttribute('aria-pressed', 'false'); button.append(img, label, source);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'icon-candidate';
+      const img = document.createElement('img');
+      img.src = candidate.dataUrl;
+      img.alt = '';
+      img.draggable = false;
+      const label = document.createElement('span');
+      label.textContent = `${candidate.vector ? '矢量 · ' : ''}${candidate.width || 128}×${candidate.height || 128}`;
+      const source = document.createElement('small');
+      source.textContent = candidate.source;
+      button.title = candidate.source;
+      button.setAttribute('aria-pressed', 'false');
+      button.append(img, label, source);
       button.addEventListener('click', () => {
-        currentDialogLibraryIcon = candidate.libraryIcon;
-        currentDialogCustomIcon = candidate.dataUrl; btnResetIcon.classList.remove('hidden');
+        currentDialogLibraryIcon = undefined;
+        currentDialogCustomIcon = candidate.dataUrl;
+        btnResetIcon.classList.remove('hidden');
         iconCandidates.querySelectorAll('button').forEach(el => el.setAttribute('aria-pressed', String(el === button)));
         renderIconIntoContainer(dialogIconPreviewBox, url, scNameInput.value, candidate.dataUrl);
       });
       iconCandidates.append(button);
     }
-    for (const origin of result.permissionOrigins) {
-      const button = document.createElement('button'); button.type = 'button'; button.className = 'btn btn-secondary btn-sm';
-      button.textContent = `授权获取 ${new URL(origin).hostname} 图标`;
-      button.addEventListener('click', () => void fetchDialogIcons([origin])); iconPermissions.append(button);
+
+    for (const origin of inPageResult.permissionOrigins) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn btn-secondary btn-sm';
+      button.textContent = `授权获取 ${new URL(origin).hostname} 深度图标`;
+      button.addEventListener('click', () => void fetchDialogIcons([origin]));
+      iconPermissions.append(button);
     }
   } catch (err) {
-    if (!controller.signal.aborted) iconStatus.textContent = `获取失败：${err instanceof Error ? err.message : String(err)}`;
-  } finally { if (iconRequest === controller) btnFetchIcon.disabled = false; }
+    if (!controller.signal.aborted) {
+      iconStatus.textContent = `获取失败：${err instanceof Error ? err.message : String(err)}`;
+    }
+  } finally {
+    if (iconRequest === controller) btnFetchIcon.disabled = false;
+  }
 }
 
 // ==========================================
-// 快捷方式弹窗与增删改（支持获取与自定义上传）
+// 快捷方式弹窗与增删改（支持多渠道获取与自定义上传）
 // ==========================================
 function initShortcutDialogIconHandlers() {
-  const library = createIconLibrary((dataUrl, selection) => {
-    currentDialogLibraryIcon = selection;
-    currentDialogCustomIcon = dataUrl; btnResetIcon.classList.remove('hidden');
-    renderIconIntoContainer(dialogIconPreviewBox, scUrlInput.value, scNameInput.value, dataUrl);
-  }, cancelIconRequest, () => currentDialogLibraryIcon);
-  shortcutDialog.addEventListener('close', () => library.close());
-  btnFetchIcon.addEventListener('click', () => library.close());
-  btnUploadIcon.addEventListener('click', () => library.close());
-  btnResetIcon.addEventListener('click', () => library.close());
   btnFetchIcon.addEventListener('click', () => void fetchDialogIcons());
   shortcutDialog.addEventListener('close', cancelIconRequest);
   scUrlInput.addEventListener('input', () => {
-    library.close();
-    cancelIconRequest(); currentDialogCustomIcon = null; currentDialogLibraryIcon = undefined; btnResetIcon.classList.add('hidden');
+    cancelIconRequest();
+    currentDialogCustomIcon = null;
+    currentDialogLibraryIcon = undefined;
+    btnResetIcon.classList.add('hidden');
     renderIconIntoContainer(dialogIconPreviewBox, '', scNameInput.value);
   });
   // 2. 点击“上传图标”按钮
@@ -634,7 +683,9 @@ function initShortcutDialogIconHandlers() {
 function setDialogBgColor(color: string | undefined) {
   currentDialogBgColor = color ? color.trim() : undefined;
   if (dialogIconPreviewBox) {
-    dialogIconPreviewBox.style.backgroundColor = currentDialogBgColor || '';
+    const isTrans = currentDialogBgColor === 'transparent';
+    dialogIconPreviewBox.classList.toggle('is-transparent', isTrans);
+    dialogIconPreviewBox.style.backgroundColor = isTrans ? 'transparent' : (currentDialogBgColor || '');
   }
   if (shortcutColorSwatches) {
     const buttons = shortcutColorSwatches.querySelectorAll<HTMLButtonElement>('.color-swatch-btn');

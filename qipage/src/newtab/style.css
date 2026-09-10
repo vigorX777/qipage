@@ -1125,14 +1125,61 @@ dialog:not([open]) {
 .swatch-inner {
   width: 100%;
   height: 100%;
+  aspect-ratio: 1;
   border-radius: 50%;
+  box-sizing: border-box;
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
   display: block;
 }
 
+/* 默认自适应色块：双色对半，绝对正圆 */
 .swatch-inner.swatch-auto {
-  background: linear-gradient(135deg, #ffffff 50%, #0f172a 50%);
-  border: 1px solid rgba(0, 0, 0, 0.15);
+  background: linear-gradient(135deg, #ffffff 50%, #475569 50%);
+  border: 1.5px solid rgba(0, 0, 0, 0.2);
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+}
+
+[data-theme="dark"] .swatch-inner.swatch-auto {
+  border-color: rgba(255, 255, 255, 0.35);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25);
+}
+
+/* 全透明色块：经典棋盘格，绝对正圆 */
+.swatch-inner.swatch-transparent {
+  background-color: #ffffff;
+  background-image:
+    linear-gradient(45deg, #94a3b8 25%, transparent 25%),
+    linear-gradient(-45deg, #94a3b8 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #94a3b8 75%),
+    linear-gradient(-45deg, transparent 75%, #94a3b8 75%);
+  background-size: 8px 8px;
+  background-position: 0 0, 0 4px, 4px -4px, -4px 0;
+  border: 1.5px solid rgba(0, 0, 0, 0.15);
+  overflow: hidden;
+}
+
+[data-theme="dark"] .swatch-inner.swatch-transparent {
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+/* 全透明底盘快捷方式与预览 */
+.shortcut-icon-box.is-transparent {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+.shortcut-card:hover .shortcut-icon-box.is-transparent {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+
+.dialog-icon-preview.is-transparent {
+  background: transparent !important;
+  border-color: rgba(255, 255, 255, 0.2) !important;
+  border-style: dashed !important;
+  box-shadow: none !important;
 }
 
 .custom-color-picker-wrap {
@@ -1216,26 +1263,6 @@ button:disabled { opacity: .45; cursor: default; }
 
 .shortcut-row { grid-column: 1 / -1; display: flex; justify-content: center; gap: 16px; }
 .shortcut-row .shortcut-card { flex-shrink: 0; }
-.library-controls { display: flex; gap: 8px; }
-.library-controls input { min-width: 0; flex: 1; }
-.library-controls select { max-width: 110px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-primary); border-radius: 8px; }
-.library-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; max-height: 250px; overflow-y: auto; padding: 3px; margin: 8px 0; }
-.library-icon { min-height: 64px; padding: 8px 4px; gap: 4px; }
-.library-icon img { width: 30px; height: 30px; }
-.library-icon span { max-width: 100%; font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-.library-controls input { padding: 10px 12px; border: 1px solid var(--border-color); border-radius: 8px; color: var(--text-primary); background: var(--bg-surface); font: inherit; }
-.library-controls input:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 1px; }
-
-.library-filters { margin-top: 8px; }
-.library-filters select { max-width: none; min-width: 0; flex: 1; padding: 8px; }
-.library-filters #library-collection { flex: 1.65; }
-.library-colors { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; font-size: 12px; }
-.library-colors input[type=color] { width: 32px; height: 30px; padding: 0; border: 0; background: transparent; cursor: pointer; }
-#library-swatches { display: flex; gap: 4px; }
-.library-swatch { width: 22px; height: 22px; border: 1px solid var(--border-color); border-radius: 50%; cursor: pointer; }
-.library-swatch:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
-.library-footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 #bg-type-options { flex-wrap: wrap; }
 #bg-type-options .segment-btn { flex: 1 0 40%; }
 #bg-browser-panel { margin-top: 12px; }
@@ -1320,9 +1347,8 @@ button:disabled { opacity: .45; cursor: default; }
   transform: scale(1.05);
 }
 
-/* 默认 / 阴天多云: 天空微蓝通透多阶投影，消解死白与生硬感 */
-.compact-icon-img,
-.weather-compact-icon[data-weather-glow="cloudy"] .compact-icon-img {
+/* 天气图标：纯净矢量展示，无外发光/光晕遮罩 */
+.compact-icon-img {
   width: 100%;
   height: 100%;
   max-width: 150px;
@@ -1331,97 +1357,8 @@ button:disabled { opacity: .45; cursor: default; }
   display: block;
   position: relative;
   z-index: 1;
-  filter: drop-shadow(0 20px 36px rgba(56, 148, 244, 0.20))
-          drop-shadow(0 8px 18px rgba(100, 116, 139, 0.14))
-          drop-shadow(0 2px 4px rgba(100, 116, 139, 0.08));
-  transition: filter 0.4s cubic-bezier(0.4, 0, 0.2, 1), transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-/* 晴天: 日光金辉暖调投影 */
-.weather-compact-icon[data-weather-glow="sunny"] .compact-icon-img {
-  filter: drop-shadow(0 20px 38px rgba(245, 158, 11, 0.28))
-          drop-shadow(0 8px 18px rgba(217, 119, 6, 0.16))
-          drop-shadow(0 2px 4px rgba(100, 116, 139, 0.08));
-}
-
-/* 雨天 / 雷雨: 水汽群青深蓝通透投影 */
-.weather-compact-icon[data-weather-glow="rain"] .compact-icon-img {
-  filter: drop-shadow(0 20px 38px rgba(37, 99, 235, 0.26))
-          drop-shadow(0 8px 18px rgba(71, 85, 105, 0.16))
-          drop-shadow(0 2px 4px rgba(100, 116, 139, 0.08));
-}
-
-/* 雪天: 冰晶淡紫蓝投影 */
-.weather-compact-icon[data-weather-glow="snow"] .compact-icon-img {
-  filter: drop-shadow(0 20px 38px rgba(129, 140, 248, 0.24))
-          drop-shadow(0 8px 18px rgba(148, 163, 184, 0.16))
-          drop-shadow(0 2px 4px rgba(100, 116, 139, 0.08));
-}
-
-/* 夜晚: 静谧靛蓝夜空投影 */
-.weather-compact-icon[data-weather-glow="night"] .compact-icon-img {
-  filter: drop-shadow(0 20px 38px rgba(124, 58, 237, 0.26))
-          drop-shadow(0 8px 18px rgba(67, 56, 202, 0.16))
-          drop-shadow(0 2px 4px rgba(15, 23, 42, 0.10));
-}
-
-/* 悬停微浮动与光泽加深 */
-.weather-compact-card:hover .compact-icon-img,
-.weather-compact-card:hover .weather-compact-icon[data-weather-glow="cloudy"] .compact-icon-img {
-  filter: drop-shadow(0 24px 44px rgba(56, 148, 244, 0.28))
-          drop-shadow(0 10px 22px rgba(100, 116, 139, 0.18))
-          drop-shadow(0 3px 6px rgba(100, 116, 139, 0.10));
-}
-
-.weather-compact-card:hover .weather-compact-icon[data-weather-glow="sunny"] .compact-icon-img {
-  filter: drop-shadow(0 24px 46px rgba(245, 158, 11, 0.36))
-          drop-shadow(0 10px 22px rgba(217, 119, 6, 0.22))
-          drop-shadow(0 3px 6px rgba(100, 116, 139, 0.10));
-}
-
-.weather-compact-card:hover .weather-compact-icon[data-weather-glow="rain"] .compact-icon-img {
-  filter: drop-shadow(0 24px 46px rgba(37, 99, 235, 0.34))
-          drop-shadow(0 10px 22px rgba(71, 85, 105, 0.20))
-          drop-shadow(0 3px 6px rgba(100, 116, 139, 0.10));
-}
-
-.weather-compact-card:hover .weather-compact-icon[data-weather-glow="snow"] .compact-icon-img {
-  filter: drop-shadow(0 24px 46px rgba(129, 140, 248, 0.32))
-          drop-shadow(0 10px 22px rgba(148, 163, 184, 0.20))
-          drop-shadow(0 3px 6px rgba(100, 116, 139, 0.10));
-}
-
-.weather-compact-card:hover .weather-compact-icon[data-weather-glow="night"] .compact-icon-img {
-  filter: drop-shadow(0 24px 46px rgba(124, 58, 237, 0.34))
-          drop-shadow(0 10px 22px rgba(67, 56, 202, 0.22))
-          drop-shadow(0 3px 6px rgba(15, 23, 42, 0.14));
-}
-
-/* 暗色模式下：保持发光通透感并强化实体沉底感 */
-[data-theme="dark"] .compact-icon-img,
-[data-theme="dark"] .weather-compact-icon[data-weather-glow="cloudy"] .compact-icon-img {
-  filter: drop-shadow(0 18px 36px rgba(96, 165, 250, 0.26))
-          drop-shadow(0 4px 12px rgba(0, 0, 0, 0.5));
-}
-
-[data-theme="dark"] .weather-compact-icon[data-weather-glow="sunny"] .compact-icon-img {
-  filter: drop-shadow(0 18px 38px rgba(251, 191, 36, 0.35))
-          drop-shadow(0 4px 12px rgba(0, 0, 0, 0.5));
-}
-
-[data-theme="dark"] .weather-compact-icon[data-weather-glow="rain"] .compact-icon-img {
-  filter: drop-shadow(0 18px 38px rgba(96, 165, 250, 0.32))
-          drop-shadow(0 4px 12px rgba(0, 0, 0, 0.5));
-}
-
-[data-theme="dark"] .weather-compact-icon[data-weather-glow="snow"] .compact-icon-img {
-  filter: drop-shadow(0 18px 38px rgba(165, 180, 252, 0.30))
-          drop-shadow(0 4px 12px rgba(0, 0, 0, 0.5));
-}
-
-[data-theme="dark"] .weather-compact-icon[data-weather-glow="night"] .compact-icon-img {
-  filter: drop-shadow(0 18px 38px rgba(167, 139, 250, 0.35))
-          drop-shadow(0 4px 12px rgba(0, 0, 0, 0.5));
+  filter: none;
+  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .weather-compact-meta {
@@ -2089,14 +2026,12 @@ button:disabled { opacity: .45; cursor: default; }
   max-width: 125px;
   max-height: 125px;
   object-fit: contain;
-  filter: drop-shadow(0 12px 24px rgba(56, 148, 244, 0.20))
-          drop-shadow(0 4px 10px rgba(0, 0, 0, 0.10));
+  filter: none;
   transition: transform 0.3s ease;
 }
 
 [data-theme="dark"] .cwc-hero-icon-img {
-  filter: drop-shadow(0 14px 28px rgba(96, 165, 250, 0.25))
-          drop-shadow(0 4px 12px rgba(0, 0, 0, 0.4));
+  filter: none;
 }
 
 .cwc-today-right {

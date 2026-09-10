@@ -166,7 +166,6 @@
                 </svg>
                 获取图标
               </button>
-              <button type="button" id="btn-library-icon" class="btn btn-secondary btn-sm" aria-expanded="false" aria-controls="icon-library">图标库</button>
               <button type="button" id="btn-upload-icon" class="btn btn-secondary btn-sm" title="上传本地自定义图片">
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
                   <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
@@ -182,30 +181,9 @@
               <input type="file" id="shortcut-icon-file-input" accept="image/png,image/jpeg,image/svg+xml,image/webp" style="display: none;" />
             </div>
           </div>
-          <span class="form-hint">支持获取网站图标、搜索离线图标库，或上传图片</span>
+          <span class="form-hint">支持智能获取国内外高清网站图标，或直接上传本地图片</span>
         </div>
 
-        <div id="icon-library" class="hidden">
-          <div class="library-controls">
-            <input id="library-search" type="search" aria-label="搜索通用图标" placeholder="搜索图标：主页、邮件、GitHub…" autocomplete="off" />
-          </div>
-          <div class="library-controls library-filters">
-            <select id="library-collection" aria-label="图标库"></select>
-            <select id="library-style" aria-label="图标风格"></select>
-          </div>
-          <div class="library-colors">
-            <label for="library-color">图标颜色</label>
-            <input id="library-color" type="color" value="#2563eb" />
-            <div id="library-swatches" aria-label="常用图标颜色"></div>
-            <button id="library-original" type="button" class="btn btn-ghost btn-sm">原始配色</button>
-          </div>
-          <p id="library-count" class="form-hint" role="status"></p>
-          <div id="library-grid" class="library-grid" aria-label="通用图标"></div>
-          <div class="library-footer">
-            <a id="library-source" class="form-hint" target="_blank" rel="noopener noreferrer"></a>
-            <button id="library-more" type="button" class="btn btn-secondary btn-sm hidden">加载更多</button>
-          </div>
-        </div>
         <div id="icon-status" role="status" aria-live="polite"></div>
         <div id="icon-candidates" class="icon-candidates" aria-label="可选图标"></div>
         <div id="icon-permissions" class="icon-permissions"></div>
@@ -215,8 +193,11 @@
           <label>图标背景色</label>
           <div class="shortcut-bgcolor-row">
             <div class="shortcut-color-swatches" id="shortcut-color-swatches" role="radiogroup" aria-label="快捷方式背景色预设">
-              <button type="button" class="color-swatch-btn active" data-color="" title="默认（自适应高对比底色）">
+              <button type="button" class="color-swatch-btn active" data-color="" title="默认（自适应底色）">
                 <span class="swatch-inner swatch-auto" title="默认底色"></span>
+              </button>
+              <button type="button" class="color-swatch-btn" data-color="transparent" title="全透明（无底盘与边框）">
+                <span class="swatch-inner swatch-transparent" title="全透明"></span>
               </button>
               <button type="button" class="color-swatch-btn" data-color="#ffffff" title="纯白">
                 <span class="swatch-inner" style="background: #ffffff; border: 1px solid rgba(0,0,0,0.15);"></span>
