@@ -355,9 +355,50 @@ async function applyBackground(config: UserConfig) {
 // 搜索板块交互
 // ==========================================
 function initSearch() {
+  const glider = document.getElementById('engine-tab-glider') as HTMLElement | null;
+
+  function updateGlider(tab: HTMLElement | null, immediate = false) {
+    if (!glider || !tab) return;
+    const left = tab.offsetLeft;
+    const width = tab.offsetWidth;
+    if (immediate) {
+      glider.style.transition = 'none';
+    }
+    glider.style.transform = `translateX(${left}px)`;
+    glider.style.width = `${width}px`;
+    if (immediate) {
+      void glider.offsetHeight;
+      glider.style.transition = '';
+    }
+  }
+
   if (searchSection) {
     searchSection.dataset.engine = currentEngine;
   }
+
+  const initialTab = Array.from(engineTabs).find(t => t.dataset.engine === currentEngine) || engineTabs[0];
+  if (initialTab) {
+    engineTabs.forEach(t => {
+      const isActive = t === initialTab;
+      t.classList.toggle('active', isActive);
+      t.setAttribute('aria-selected', String(isActive));
+    });
+    updateGlider(initialTab, true);
+    requestAnimationFrame(() => updateGlider(initialTab, true));
+  }
+
+  window.addEventListener('resize', () => {
+    const currentActive = Array.from(engineTabs).find(t => t.classList.contains('active'));
+    if (currentActive) updateGlider(currentActive, true);
+  });
+
+  if (document.fonts) {
+    document.fonts.ready.then(() => {
+      const currentActive = Array.from(engineTabs).find(t => t.classList.contains('active'));
+      if (currentActive) updateGlider(currentActive, true);
+    });
+  }
+
   engineTabs.forEach((tab) => {
     tab.addEventListener('click', () => {
       const engine = tab.dataset.engine as SearchEngine;
@@ -373,6 +414,7 @@ function initSearch() {
         t.setAttribute('aria-selected', String(isActive));
       });
 
+      updateGlider(tab);
       searchInput.focus();
       updateSearchPlaceholder();
     });

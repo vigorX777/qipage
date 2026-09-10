@@ -302,68 +302,124 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
   }
 }
 
-/* 搜索源切换 Tabs */
+/* 搜索源切换 Tabs: 苹果动态拟物微光玻璃基座 */
 .search-engine-tabs {
+  position: relative;
   display: inline-flex;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-color);
-  padding: 4px;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.55);
+  backdrop-filter: blur(24px) saturate(190%);
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  padding: 3.5px;
   border-radius: var(--radius-full);
-  box-shadow: var(--shadow-sm);
-  gap: 4px;
+  box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.06), 
+              0 1px 3px rgba(0, 0, 0, 0.04),
+              inset 0 1px 1px rgba(255, 255, 255, 0.8);
+  gap: 2px;
+  isolation: isolate;
+  user-select: none;
+}
+
+[data-theme="dark"] .search-engine-tabs {
+  background: rgba(15, 23, 42, 0.58);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.5), 
+              0 2px 6px rgba(0, 0, 0, 0.3),
+              inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .search-engine-tabs {
+    background: rgba(15, 23, 42, 0.58);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.5), 
+                0 2px 6px rgba(0, 0, 0, 0.3),
+                inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  }
+}
+
+/* 动态滑动的苹果液态玻璃胶囊 */
+.engine-tab-glider {
+  position: absolute;
+  top: 3.5px;
+  left: 0;
+  height: calc(100% - 7px);
+  border-radius: var(--radius-full);
+  pointer-events: none;
+  z-index: 1;
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 0.5px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.09), 
+              0 1px 3px rgba(0, 0, 0, 0.05), 
+              inset 0 1px 0.5px #ffffff,
+              0 0 18px var(--engine-glow);
+  transition: transform 0.38s cubic-bezier(0.2, 0.9, 0.3, 1),
+              width 0.38s cubic-bezier(0.2, 0.9, 0.3, 1),
+              box-shadow 0.35s ease,
+              background 0.3s ease;
+  will-change: transform, width;
+}
+
+[data-theme="dark"] .engine-tab-glider {
+  background: rgba(255, 255, 255, 0.16);
+  border: 0.5px solid rgba(255, 255, 255, 0.25);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4), 
+              inset 0 1px 0.5px rgba(255, 255, 255, 0.4), 
+              inset 0 -1px 0 rgba(0, 0, 0, 0.25),
+              0 0 22px var(--engine-glow);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .engine-tab-glider {
+    background: rgba(255, 255, 255, 0.16);
+    border: 0.5px solid rgba(255, 255, 255, 0.25);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4), 
+                inset 0 1px 0.5px rgba(255, 255, 255, 0.4), 
+                inset 0 -1px 0 rgba(0, 0, 0, 0.25),
+                0 0 22px var(--engine-glow);
+  }
 }
 
 .engine-tab {
+  position: relative;
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   background: transparent;
-  border: 1px solid transparent;
-  padding: 6px 14px;
+  border: none;
+  padding: 6px 15px;
   border-radius: var(--radius-full);
   font-size: 13px;
   font-weight: 500;
   color: var(--text-secondary);
   cursor: pointer;
-  transition: all 0.2s ease;
+  user-select: none;
+  transition: color 0.25s ease, opacity 0.25s ease, transform 0.15s ease;
 }
 
 .engine-tab:hover {
   color: var(--text-primary);
+  opacity: 1;
 }
 
-.engine-tab[data-engine="google"] .engine-dot { background-color: #4285f4; }
-.engine-tab[data-engine="chatgpt"] .engine-dot { background-color: #10a37f; }
-.engine-tab[data-engine="grok"] .engine-dot { background-color: #0f1419; }
-.engine-tab[data-engine="gemini"] .engine-dot { background-color: #7c3aed; }
-
-[data-theme="dark"] .engine-tab[data-engine="grok"] .engine-dot,
-html:not([data-theme="light"]) .engine-tab[data-engine="grok"] .engine-dot {
-  background-color: #e4e4e7;
+.engine-tab:active {
+  transform: scale(0.96);
 }
 
 .engine-tab.active {
-  background: var(--engine-accent);
+  background: transparent;
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow: none;
+}
+
+[data-theme="dark"] .engine-tab.active,
+html:not([data-theme="light"]) .engine-tab.active {
   color: #ffffff;
-  box-shadow: 0 2px 8px var(--engine-glow);
-}
-
-.engine-tab.active .engine-dot {
-  background-color: #ffffff;
-}
-
-.engine-tab[data-engine="grok"].active {
-  background: #0f1419;
-  color: #ffffff;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
-}
-
-[data-theme="dark"] .engine-tab[data-engine="grok"].active,
-html:not([data-theme="light"]) .engine-tab[data-engine="grok"].active {
-  background: #09090b;
-  color: #f4f4f5;
-  border-color: rgba(255, 255, 255, 0.3);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.1);
 }
 
 .engine-dot {
@@ -371,8 +427,25 @@ html:not([data-theme="light"]) .engine-tab[data-engine="grok"].active {
   height: 6px;
   border-radius: 50%;
   background-color: currentColor;
-  opacity: 0.85;
-  transition: background-color 0.2s ease;
+  opacity: 0.75;
+  transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.25s ease, box-shadow 0.28s ease;
+}
+
+.engine-tab.active .engine-dot {
+  opacity: 1;
+  transform: scale(1.25);
+  box-shadow: 0 0 8px currentColor;
+}
+
+.engine-tab[data-engine="google"] .engine-dot { background-color: #4285f4; color: #4285f4; }
+.engine-tab[data-engine="chatgpt"] .engine-dot { background-color: #10a37f; color: #10a37f; }
+.engine-tab[data-engine="grok"] .engine-dot { background-color: #0f1419; color: #0f1419; }
+.engine-tab[data-engine="gemini"] .engine-dot { background-color: #7c3aed; color: #7c3aed; }
+
+[data-theme="dark"] .engine-tab[data-engine="grok"] .engine-dot,
+html:not([data-theme="light"]) .engine-tab[data-engine="grok"] .engine-dot {
+  background-color: #f4f4f5;
+  color: #f4f4f5;
 }
 
 /* 搜索框容器 */
