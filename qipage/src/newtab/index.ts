@@ -22,6 +22,9 @@ import {
   fetchWeather,
   getCachedWeather,
   getWeatherIconSvg,
+  getSunStatusText,
+  getCardThemeClass,
+  getCinematicSceneHtml,
   saveCustomLocation,
   clearCustomLocation,
   searchCityLocation,
@@ -134,16 +137,17 @@ const imagePreview = document.getElementById('image-preview') as HTMLImageElemen
 const removeImageBtn = document.getElementById('remove-image-btn') as HTMLButtonElement;
 const toastContainer = document.getElementById('toast-container') as HTMLDivElement;
 
-// 天气组件与详情弹窗 DOM
+// 天气卡片与详情弹窗 DOM
 const weatherWidget = document.getElementById('weather-widget') as HTMLDivElement | null;
 const weatherLoading = document.getElementById('weather-loading') as HTMLDivElement | null;
 const weatherContent = document.getElementById('weather-content') as HTMLDivElement | null;
-const weatherIconSlot = document.getElementById('weather-icon-slot') as HTMLDivElement | null;
+const weatherSceneLayer = document.getElementById('weather-scene-layer') as HTMLDivElement | null;
 const weatherTemp = document.getElementById('weather-temp') as HTMLSpanElement | null;
-const weatherDesc = document.getElementById('weather-desc') as HTMLSpanElement | null;
 const weatherCity = document.getElementById('weather-city') as HTMLSpanElement | null;
-const weatherRange = document.getElementById('weather-range') as HTMLSpanElement | null;
-const weatherExtra = document.getElementById('weather-extra') as HTMLSpanElement | null;
+const weatherSunStatus = document.getElementById('weather-sun-status') as HTMLDivElement | null;
+const dockWind = document.getElementById('dock-wind') as HTMLSpanElement | null;
+const dockHumidity = document.getElementById('dock-humidity') as HTMLSpanElement | null;
+const dockUvi = document.getElementById('dock-uvi') as HTMLSpanElement | null;
 
 const weatherDialog = document.getElementById('weather-dialog') as HTMLDialogElement | null;
 const weatherDialogCloseBtn = document.getElementById('weather-dialog-close-btn') as HTMLButtonElement | null;
@@ -925,18 +929,30 @@ function showToast(
 // 天气系统核心交互与呈现
 // ==========================================
 function renderWeatherWidget(data: WeatherData) {
-  if (!weatherContent || !weatherIconSlot || !weatherTemp || !weatherDesc || !weatherCity || !weatherLoading) return;
+  if (!weatherContent || !weatherTemp || !weatherCity || !weatherLoading) return;
 
-  weatherIconSlot.innerHTML = getWeatherIconSvg(data.conditionType, 52);
-  weatherTemp.textContent = `${data.temperature}°`;
-  weatherDesc.textContent = data.conditionText;
+  // 1. 设置自适应主题色背景
+  if (weatherWidget) {
+    const themeClass = getCardThemeClass(data.conditionType, data.isDay);
+    weatherWidget.className = `weather-card ${themeClass}`;
+  }
+
+  // 2. 渲染拟真天气场景矢量图
+  if (weatherSceneLayer) {
+    weatherSceneLayer.innerHTML = getCinematicSceneHtml(data.conditionType, data.isDay);
+  }
+
+  // 3. 渲染核心气象信息
+  weatherTemp.textContent = `${data.temperature}`;
   weatherCity.textContent = data.city;
-  if (weatherRange) {
-    weatherRange.textContent = `${data.tempMax}° / ${data.tempMin}°`;
+  if (weatherSunStatus) {
+    weatherSunStatus.textContent = getSunStatusText(data);
   }
-  if (weatherExtra) {
-    weatherExtra.textContent = `体感 ${data.apparentTemperature}° · 湿度 ${data.humidity}%`;
-  }
+
+  // 4. 渲染底部三列数据 Dock 栏
+  if (dockWind) dockWind.textContent = `${data.windSpeed} km/h`;
+  if (dockHumidity) dockHumidity.textContent = `${data.humidity}%`;
+  if (dockUvi) dockUvi.textContent = `${data.uvIndex}`;
 
   weatherLoading.classList.add('hidden');
   weatherContent.classList.remove('hidden');

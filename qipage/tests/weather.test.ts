@@ -185,5 +185,42 @@ describe('weather utility module', () => {
       expect(results.some(r => r.city.includes('广州'))).toBe(true);
     });
   });
+
+  describe('cinematic card helpers', () => {
+    it('formats sun status text for day and night', async () => {
+      const { getSunStatusText } = await import('../src/utils/weather');
+      const dayData = { isDay: true, sunset: '18:08', sunrise: '06:12' } as any;
+      expect(getSunStatusText(dayData)).toBe('Sunset at 18:08');
+
+      const nightData = { isDay: false, sunset: '18:08', sunrise: '06:12' } as any;
+      expect(getSunStatusText(nightData)).toBe('Sunrise at 06:12');
+    });
+
+    it('maps condition to correct card theme class', async () => {
+      const { getCardThemeClass } = await import('../src/utils/weather');
+      expect(getCardThemeClass('clear', true)).toBe('weather-card-sunny');
+      expect(getCardThemeClass('clear', false)).toBe('weather-card-night');
+      expect(getCardThemeClass('clear-night', false)).toBe('weather-card-night');
+      expect(getCardThemeClass('rain', true)).toBe('weather-card-rainy');
+      expect(getCardThemeClass('thunderstorm', true)).toBe('weather-card-thunder');
+      expect(getCardThemeClass('cloudy', true)).toBe('weather-card-cloudy');
+    });
+
+    it('generates valid cinematic scene svg for sunny, night and rain', async () => {
+      const { getCinematicSceneHtml } = await import('../src/utils/weather');
+      const sunScene = getCinematicSceneHtml('clear', true);
+      expect(sunScene).toContain('scene-sun');
+      expect(sunScene).toContain('anim-sun-pulse');
+
+      const moonScene = getCinematicSceneHtml('clear', false);
+      expect(moonScene).toContain('scene-moon');
+      expect(moonScene).toContain('anim-moon');
+
+      const rainScene = getCinematicSceneHtml('rain', true);
+      expect(rainScene).toContain('scene-rain');
+      expect(rainScene).toContain('anim-rain-streaks');
+    });
+  });
 });
+
 

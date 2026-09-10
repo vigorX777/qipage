@@ -1175,138 +1175,221 @@ button:disabled { opacity: .45; cursor: default; }
    天气组件与动态矢量图标动画系统
    ========================================================================== */
 
-/* 顶部左上角天气卡片 */
-/* 顶部左上角无缝大尺寸天气组件 */
-.weather-widget {
-  display: inline-flex;
-  align-items: center;
-  background: transparent !important;
-  border: none !important;
-  border-radius: 0 !important;
-  padding: 0 !important;
-  box-shadow: none !important;
+/* ==========================================================================
+   拟真质感天气卡片系统 (Cinematic Glassmorphic Weather Card)
+   ========================================================================== */
+
+.weather-card {
+  width: 228px;
+  height: 242px;
+  border-radius: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 16px 36px -8px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(255, 255, 255, 0.05) inset;
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   cursor: pointer;
   user-select: none;
-  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  gap: 12px;
-  min-height: 48px;
+  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.28s ease;
+  position: relative;
 }
 
-.weather-widget:hover {
-  background: transparent !important;
-  transform: translateY(-2px);
-  box-shadow: none !important;
+.weather-card:hover {
+  transform: translateY(-3px) scale(1.015);
+  box-shadow: 0 22px 44px -6px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.16) inset;
 }
 
-.weather-widget:focus-visible {
+.weather-card:focus-visible {
   outline: 2px solid var(--border-focus);
-  outline-offset: 6px;
-  border-radius: var(--radius-md);
+  outline-offset: 4px;
 }
 
-.weather-loading {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-secondary);
-  padding: 4px 0;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+/* 依据气象状态自适应的深沉大气背景 */
+.weather-card.weather-card-sunny {
+  background: linear-gradient(168deg, #383124 0%, #1f1b14 55%, #13120f 100%);
 }
 
-.weather-dot-pulse {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background-color: var(--accent-color);
-  box-shadow: 0 0 10px var(--accent-color);
-  animation: weather-pulse 1.4s ease-in-out infinite;
+.weather-card.weather-card-night {
+  background: linear-gradient(168deg, #151924 0%, #0d1018 55%, #07090e 100%);
 }
 
-@keyframes weather-pulse {
-  0%, 100% { opacity: 0.35; transform: scale(0.85); }
-  50% { opacity: 1; transform: scale(1.25); }
+.weather-card.weather-card-rainy {
+  background: linear-gradient(168deg, #1d2531 0%, #121822 55%, #0b0f16 100%);
 }
 
-.weather-content {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
+.weather-card.weather-card-thunder {
+  background: linear-gradient(168deg, #251d32 0%, #16111f 55%, #0c0913 100%);
 }
 
-.weather-icon-slot {
-  width: 52px;
-  height: 52px;
+.weather-card.weather-card-cloudy {
+  background: linear-gradient(168deg, #252b34 0%, #171b21 55%, #0e1115 100%);
+}
+
+/* 加载中状态 */
+.weather-card-loading {
   display: flex;
   align-items: center;
   justify-content: center;
-  flex-shrink: 0;
-  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.16));
-  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  height: 100%;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.7);
 }
 
-.weather-widget:hover .weather-icon-slot {
-  transform: scale(1.08);
-}
-
-.weather-info-group {
+.weather-card-body {
   display: flex;
   flex-direction: column;
+  height: 100%;
+  width: 100%;
+}
+
+/* 上半部：气象场景 Hero 区 */
+.weather-card-hero {
+  position: relative;
+  flex: 1;
+  min-height: 174px;
+  overflow: hidden;
+}
+
+.weather-scene-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.scene-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* 右上角/右侧主要气象文字信息 */
+.weather-card-meta {
+  position: absolute;
+  right: 18px;
+  top: 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.weather-card-temp-wrap {
+  display: flex;
+  align-items: flex-start;
+  line-height: 1;
+}
+
+.weather-card-temp {
+  font-size: 40px;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+.weather-degree {
+  font-size: 22px;
+  font-weight: 400;
+  color: #ffffff;
+  margin-top: 2px;
+  margin-left: 2px;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+.weather-card-location {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.92);
+  margin-top: 6px;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+
+.location-pin-icon {
+  stroke: rgba(255, 255, 255, 0.85);
+  flex-shrink: 0;
+}
+
+.weather-card-sun-status {
+  font-size: 12px;
+  font-weight: 450;
+  color: rgba(255, 255, 255, 0.65);
+  margin-top: 8px;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+
+/* 下半部：三列数据指标栏 Dock */
+.weather-card-dock {
+  height: 68px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  align-items: center;
+  background: rgba(0, 0, 0, 0.38);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 0 8px;
+}
+
+.weather-dock-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   gap: 3px;
 }
 
-.weather-primary-line {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-}
-
-.weather-temp {
-  font-size: 44px;
-  font-weight: 600;
-  line-height: 1;
-  letter-spacing: -0.035em;
-  color: var(--text-primary);
-  font-variant-numeric: tabular-nums;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.18), 0 2px 8px rgba(0, 0, 0, 0.08);
-}
-
-.weather-status-box {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.25;
-}
-
-.weather-desc {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--text-primary);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
-}
-
-.weather-city {
-  font-size: 13px;
+.dock-label {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.52);
   font-weight: 500;
-  color: var(--text-secondary);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
 }
 
-.weather-secondary-line {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.dock-val {
   font-size: 12px;
-  font-weight: 450;
-  color: var(--text-secondary);
-  opacity: 0.9;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  color: #ffffff;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
 }
 
-.weather-dot-divider {
-  opacity: 0.6;
+/* 雨丝连续急促下落关键帧动画 */
+.anim-rain-streaks .rain-line {
+  animation: anim-rain-pour 0.95s linear infinite;
+}
+
+.rline-1 { animation-delay: 0s; }
+.rline-2 { animation-delay: 0.12s; }
+.rline-3 { animation-delay: 0.24s; }
+.rline-4 { animation-delay: 0.36s; }
+.rline-5 { animation-delay: 0.48s; }
+.rline-6 { animation-delay: 0.60s; }
+.rline-7 { animation-delay: 0.72s; }
+.rline-8 { animation-delay: 0.84s; }
+
+@keyframes anim-rain-pour {
+  0% { opacity: 0; transform: translateY(-16px) translateX(6px); }
+  35% { opacity: 0.85; }
+  100% { opacity: 0; transform: translateY(24px) translateX(-9px); }
+}
+
+.anim-sun-flare {
+  animation: anim-flare 3.5s ease-in-out infinite alternate;
+}
+
+@keyframes anim-flare {
+  0% { transform: scale(0.96); opacity: 0.26; }
+  100% { transform: scale(1.08); opacity: 0.42; }
 }
 
 /* 天气矢量 SVG 动画 */

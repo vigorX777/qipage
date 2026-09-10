@@ -273,6 +273,186 @@ export function getWeatherIconSvg(type: WeatherConditionType, size = 52): string
 }
 
 /**
+ * 格式化日出或日落时刻提示（如：Sunset at 18:08 / Sunrise at 8:02）
+ */
+export function getSunStatusText(data: WeatherData): string {
+  if (data.isDay) {
+    return `Sunset at ${data.sunset}`;
+  }
+  return `Sunrise at ${data.sunrise}`;
+}
+
+/**
+ * 获取对应气象卡片的主题色系 Class
+ */
+export function getCardThemeClass(type: WeatherConditionType, isDay = true): string {
+  if (type === 'thunderstorm') return 'weather-card-thunder';
+  if (type === 'rain') return 'weather-card-rainy';
+  if (!isDay || type === 'clear-night') return 'weather-card-night';
+  if (type === 'clear') return 'weather-card-sunny';
+  return 'weather-card-cloudy';
+}
+
+/**
+ * 获取参考图风格的拟真场景背景矢量图 (Cinematic Weather Scene)
+ */
+export function getCinematicSceneHtml(type: WeatherConditionType, isDay = true): string {
+  const isNight = !isDay || type === 'clear-night';
+
+  if (!isNight && type === 'clear') {
+    // 晴天：左上角温暖金阳，漫射强烈大气光晕
+    return `<svg class="scene-canvas scene-sun" viewBox="0 0 228 174" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <radialGradient id="sunAtmosphere" cx="15%" cy="15%" r="75%">
+          <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.48"/>
+          <stop offset="40%" stop-color="#fbbf24" stop-opacity="0.22"/>
+          <stop offset="100%" stop-color="#d97706" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="sunCore" cx="30%" cy="30%" r="70%">
+          <stop offset="0%" stop-color="#fffbeb"/>
+          <stop offset="25%" stop-color="#fef08a"/>
+          <stop offset="65%" stop-color="#fbbf24"/>
+          <stop offset="100%" stop-color="#f59e0b"/>
+        </radialGradient>
+      </defs>
+      <rect width="228" height="174" fill="url(#sunAtmosphere)"/>
+      <circle cx="34" cy="32" r="50" fill="#f59e0b" opacity="0.35" class="anim-sun-corona"/>
+      <circle cx="34" cy="32" r="34" fill="url(#sunCore)" class="anim-sun-pulse" filter="drop-shadow(0 0 20px rgba(245, 158, 11, 0.8))"/>
+    </svg>`;
+  }
+
+  if (isNight) {
+    // 晴夜：左上角质感月球，带陨石坑光影与微弱星芒
+    return `<svg class="scene-canvas scene-moon" viewBox="0 0 228 174" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <radialGradient id="moonGlow" cx="38" cy="42" r="54" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#e0f2fe" stop-opacity="0.35"/>
+          <stop offset="60%" stop-color="#38bdf8" stop-opacity="0.09"/>
+          <stop offset="100%" stop-color="#0284c7" stop-opacity="0"/>
+        </radialGradient>
+        <linearGradient id="moonSurface" x1="14" y1="20" x2="62" y2="68" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#f8fafc"/>
+          <stop offset="45%" stop-color="#cbd5e1"/>
+          <stop offset="85%" stop-color="#64748b"/>
+          <stop offset="100%" stop-color="#334155"/>
+        </linearGradient>
+        <radialGradient id="craterGrad" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#475569" stop-opacity="0.8"/>
+          <stop offset="100%" stop-color="#334155" stop-opacity="0.4"/>
+        </radialGradient>
+      </defs>
+      <circle cx="38" cy="42" r="52" fill="url(#moonGlow)"/>
+      <circle cx="120" cy="22" r="1.2" fill="#ffffff" opacity="0.75" class="anim-star star-1"/>
+      <circle cx="180" cy="38" r="1.4" fill="#ffffff" opacity="0.9" class="anim-star star-2"/>
+      <circle cx="106" cy="68" r="0.9" fill="#ffffff" opacity="0.6" class="anim-star star-3"/>
+      <!-- 月球实体 -->
+      <circle cx="38" cy="42" r="30" fill="url(#moonSurface)" filter="drop-shadow(0 0 14px rgba(224, 242, 254, 0.5))" class="anim-moon"/>
+      <!-- 月球坑纹理 -->
+      <g opacity="0.52" pointer-events="none">
+        <ellipse cx="29" cy="34" rx="6" ry="8" fill="url(#craterGrad)" transform="rotate(-15 29 34)"/>
+        <ellipse cx="42" cy="50" rx="8" ry="5.5" fill="url(#craterGrad)"/>
+        <circle cx="26" cy="49" r="3.5" fill="url(#craterGrad)"/>
+        <circle cx="49" cy="36" r="4.2" fill="url(#craterGrad)"/>
+        <circle cx="36" cy="26" r="2.6" fill="url(#craterGrad)"/>
+        <circle cx="40" cy="38" r="3" fill="url(#craterGrad)"/>
+      </g>
+    </svg>`;
+  }
+
+  if (type === 'rain' || type === 'thunderstorm') {
+    // 雨天/雷暴：立体体积感积雨云 + 倾斜下落动态雨丝
+    return `<svg class="scene-canvas scene-rain" viewBox="0 0 228 174" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="cloudVolumetric" x1="16" y1="12" x2="72" y2="60" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#f8fafc"/>
+          <stop offset="35%" stop-color="#cbd5e1"/>
+          <stop offset="75%" stop-color="#64748b"/>
+          <stop offset="100%" stop-color="#334155"/>
+        </linearGradient>
+        <linearGradient id="cloudShadow" x1="20" y1="36" x2="72" y2="64" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#1e293b" stop-opacity="0"/>
+          <stop offset="100%" stop-color="#090d16" stop-opacity="0.6"/>
+        </linearGradient>
+      </defs>
+      <!-- 倾斜动态降雨丝 -->
+      <g class="anim-rain-streaks" stroke="#7dd3fc" stroke-width="1.8" stroke-linecap="round" opacity="0.82">
+        <line class="rain-line rline-1" x1="22" y1="56" x2="10" y2="100"/>
+        <line class="rain-line rline-2" x1="34" y1="54" x2="22" y2="98"/>
+        <line class="rain-line rline-3" x1="46" y1="58" x2="34" y2="102"/>
+        <line class="rain-line rline-4" x1="58" y1="52" x2="46" y2="96"/>
+        <line class="rain-line rline-5" x1="70" y1="56" x2="58" y2="100"/>
+        <line class="rain-line rline-6" x1="82" y1="54" x2="70" y2="98"/>
+        <line class="rain-line rline-7" x1="28" y1="88" x2="16" y2="132"/>
+        <line class="rain-line rline-8" x1="52" y1="90" x2="40" y2="134"/>
+      </g>
+      <!-- 立体积雨云 -->
+      <g class="anim-cloud-float">
+        <path d="M82 54H20a13 13 0 0 1-2.8-25.7A20 20 0 0 1 56 20a16 16 0 0 1 26 18 12 12 0 0 1-1 16z" fill="url(#cloudVolumetric)" filter="drop-shadow(0 6px 16px rgba(0,0,0,0.45))"/>
+        <path d="M82 54H20a13 13 0 0 1-2.8-25.7A20 20 0 0 1 56 20a16 16 0 0 1 26 18 12 12 0 0 1-1 16z" fill="url(#cloudShadow)"/>
+        <path d="M25 27a16 16 0 0 1 29-4 13 13 0 0 1 20 14" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" opacity="0.65" fill="none"/>
+      </g>
+      ${type === 'thunderstorm' ? `
+      <!-- 雷暴闪电 -->
+      <polygon class="anim-lightning" points="48,44 36,60 46,60 40,78 56,56 48,56" fill="#facc15" filter="drop-shadow(0 0 10px #facc15)"/>
+      ` : ''}
+    </svg>`;
+  }
+
+  if (type === 'snow') {
+    // 雪天：立体云 + 飘舞雪花
+    return `<svg class="scene-canvas scene-snow" viewBox="0 0 228 174" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="snowCloud" x1="16" y1="12" x2="72" y2="60" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#ffffff"/>
+          <stop offset="45%" stop-color="#e2e8f0"/>
+          <stop offset="100%" stop-color="#94a3b8"/>
+        </linearGradient>
+      </defs>
+      <g class="anim-cloud-float">
+        <path d="M82 54H20a13 13 0 0 1-2.8-25.7A20 20 0 0 1 56 20a16 16 0 0 1 26 18 12 12 0 0 1-1 16z" fill="url(#snowCloud)" filter="drop-shadow(0 4px 14px rgba(0,0,0,0.28))"/>
+      </g>
+      <g class="anim-snowflakes">
+        <circle class="snow-flake flake-1" cx="24" cy="64" r="2.8" fill="#ffffff" filter="drop-shadow(0 0 4px #e0f2fe)"/>
+        <circle class="snow-flake flake-2" cx="44" cy="78" r="3.2" fill="#ffffff" filter="drop-shadow(0 0 4px #e0f2fe)"/>
+        <circle class="snow-flake flake-3" cx="64" cy="68" r="2.5" fill="#ffffff" filter="drop-shadow(0 0 4px #e0f2fe)"/>
+        <circle class="snow-flake flake-1" cx="34" cy="106" r="2.6" fill="#ffffff"/>
+        <circle class="snow-flake flake-2" cx="56" cy="114" r="3" fill="#ffffff"/>
+      </g>
+    </svg>`;
+  }
+
+  // 多云 / 阴天 / 默认
+  return `<svg class="scene-canvas scene-cloudy" viewBox="0 0 228 174" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <radialGradient id="sunPeepCore" cx="30%" cy="30%" r="70%">
+        <stop offset="0%" stop-color="#fffbeb"/>
+        <stop offset="40%" stop-color="#fef08a"/>
+        <stop offset="80%" stop-color="#f59e0b"/>
+        <stop offset="100%" stop-color="#ea580c"/>
+      </radialGradient>
+      <linearGradient id="cloudFront" x1="16" y1="12" x2="75" y2="60" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#ffffff"/>
+        <stop offset="35%" stop-color="#f1f5f9"/>
+        <stop offset="75%" stop-color="#cbd5e1"/>
+        <stop offset="100%" stop-color="#94a3b8"/>
+      </linearGradient>
+      <linearGradient id="cloudUnder" x1="20" y1="36" x2="70" y2="62" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#334155" stop-opacity="0"/>
+        <stop offset="100%" stop-color="#0f172a" stop-opacity="0.5"/>
+      </linearGradient>
+    </defs>
+    <!-- 多云太阳露角 -->
+    <circle cx="32" cy="24" r="22" fill="url(#sunPeepCore)" filter="drop-shadow(0 0 16px rgba(245, 158, 11, 0.7))" class="anim-sun-peep"/>
+    <!-- 飘浮立体云层 -->
+    <g class="anim-cloud-float">
+      <path d="M84 56H20a14 14 0 0 1-3-27.7A22 22 0 0 1 58 20a18 18 0 0 1 27 20 13 13 0 0 1-1 16z" fill="url(#cloudFront)" filter="drop-shadow(0 8px 16px rgba(0,0,0,0.38))"/>
+      <path d="M84 56H20a14 14 0 0 1-3-27.7A22 22 0 0 1 58 20a18 18 0 0 1 27 20 13 13 0 0 1-1 16z" fill="url(#cloudUnder)"/>
+      <path d="M24 26a16 16 0 0 1 30-4 14 14 0 0 1 20 14" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.75" fill="none"/>
+    </g>
+  </svg>`;
+}
+
+/**
  * 获取本地缓存的天气数据（若未过期）
  */
 export function getCachedWeather(): WeatherData | null {
