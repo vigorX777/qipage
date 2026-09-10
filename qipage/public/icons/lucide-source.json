@@ -1,0 +1,35 @@
+{
+  "package": "lucide",
+  "version": "1.2.130",
+  "tarball": "https://registry.npmjs.org/@iconify-json/lucide/-/lucide-1.2.130.tgz",
+  "info": {
+    "prefix": "lucide",
+    "name": "Lucide",
+    "total": 1816,
+    "author": {
+      "name": "Lucide Contributors",
+      "url": "https://github.com/lucide-icons/lucide"
+    },
+    "license": {
+      "title": "ISC",
+      "spdx": "ISC",
+      "url": "https://github.com/lucide-icons/lucide/blob/main/LICENSE"
+    },
+    "samples": [
+      "circle-check",
+      "award",
+      "house",
+      "check",
+      "mountain",
+      "chevron-up"
+    ],
+    "height": 24,
+    "category": "UI 24px",
+    "tags": [
+      "Precise Shapes",
+      "Has Padding",
+      "Uses Stroke"
+    ],
+    "palette": false
+  }
+}

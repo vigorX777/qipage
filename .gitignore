@@ -1,0 +1,10 @@
+node_modules
+dist
+dist-zip
+*.zip
+.DS_Store
+*.log
+.superpowers
+
+qipage/artifacts/
+__pycache__/

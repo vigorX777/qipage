@@ -1,0 +1,822 @@
+import type { LibrarySelection, SearchEngine, ShortcutItem, UserConfig, ThemeMode, BackgroundType } from '../types';
+import {
+  getConfig,
+  normalizeConfig,
+  saveConfig,
+  onConfigChange,
+  DEFAULT_GRADIENTS_LIGHT,
+  DEFAULT_GRADIENTS_DARK
+} from '../storage/config';
+import { saveBackgroundImage, getBackgroundImage, removeBackgroundImage } from '../storage/idb-image';
+import { normalizeUrl, isValidUrl } from '../utils/url';
+import { getFaviconUrl, getFallbackLetter, getLetterColor } from '../utils/favicon';
+import { processIconFile } from '../utils/icons';
+import { brandSuggestions, catalogDataUrl } from '../utils/icon-catalog';
+import { discoverIcons } from '../utils/icon-discovery';
+import { appearance } from '../utils/appearance';
+import { normalizeLayout, sameShortcuts, type ShortcutLayout } from '../utils/layout';
+import { createShortcutGrid } from './shortcut-grid';
+import { createIconLibrary } from './icon-library';
+
+// ==========================================
+// 状态管理
+// ==========================================
+let currentConfig: UserConfig;
+let currentEngine: SearchEngine = 'google';
+let isComposing = false; // 中文输入法状态守卫
+let editingShortcutId: string | null = null;
+let deletingShortcutId: string | null = null;
+let currentWallpaperObjectUrl: string | null = null;
+let backgroundGeneration = 0;
+let wallpaperRevision: string | undefined;
+let iconRequest: AbortController | null = null;
+let pendingWrites = 0;
+let localRevision = 0;
+let currentDialogCustomIcon: string | null = null;
+let currentDialogLibraryIcon: LibrarySelection | undefined;
+
+const AI_ORIGINS: Record<'chatgpt' | 'grok' | 'gemini', string[]> = {
+  chatgpt: ['https://chatgpt.com/*', 'https://*.chatgpt.com/*'],
+  grok: ['https://grok.com/*', 'https://*.grok.com/*', 'https://x.com/*'],
+  gemini: ['https://gemini.google.com/*']
+};
+
+const COLOR_PRESETS_LIGHT = [
+  { color: '#f8fafc', name: '极简灰白' },
+  { color: '#f1f5f9', name: '石板浅灰' },
+  { color: '#e2e8f0', name: '冷银灰' },
+  { color: '#fef3c7', name: '暖阳米杏' },
+  { color: '#ecfdf5', name: '薄荷淡青' },
+  { color: '#eff6ff', name: '冰川淡蓝' }
+];
+
+const COLOR_PRESETS_DARK = [
+  { color: '#0f172a', name: '曜石暗黑' },
+  { color: '#181825', name: '深邃夜空' },
+  { color: '#111827', name: '极夜玄黑' },
+  { color: '#020617', name: '纯黑之境' },
+  { color: '#1e293b', name: '深岩灰蓝' },
+  { color: '#1e1e2e', name: '暗幕魅影' }
+];
+
+// ==========================================
+// DOM 元素引用
+// ==========================================
+const htmlEl = document.documentElement;
+const bgLayer = document.getElementById('bg-layer') as HTMLDivElement;
+const bgScrim = document.getElementById('bg-scrim') as HTMLDivElement;
+const themeToggleBtn = document.getElementById('theme-toggle-btn') as HTMLButtonElement;
+const iconSun = document.getElementById('icon-theme-sun') as unknown as SVGElement;
+const iconMoon = document.getElementById('icon-theme-moon') as unknown as SVGElement;
+
+const searchInput = document.getElementById('search-input') as HTMLInputElement;
+const searchClearBtn = document.getElementById('search-clear-btn') as HTMLButtonElement;
+const searchSubmitBtn = document.getElementById('search-submit-btn') as HTMLButtonElement;
+const engineTabs = document.querySelectorAll<HTMLButtonElement>('.engine-tab');
+
+const shortcutsGrid = document.getElementById('shortcuts-grid') as HTMLDivElement;
+const shortcutDialog = document.getElementById('shortcut-dialog') as HTMLDialogElement;
+const shortcutForm = document.getElementById('shortcut-form') as HTMLFormElement;
+const shortcutDialogTitle = document.getElementById('shortcut-dialog-title') as HTMLHeadingElement;
+const scNameInput = document.getElementById('sc-name-input') as HTMLInputElement;
+const scUrlInput = document.getElementById('sc-url-input') as HTMLInputElement;
+const scEditActions = document.getElementById('sc-edit-actions') as HTMLDivElement;
+const scDeleteBtn = document.getElementById('sc-delete-btn') as HTMLButtonElement;
+const dialogCancelBtn = document.getElementById('dialog-cancel-btn') as HTMLButtonElement;
+const dialogCloseBtn = document.getElementById('dialog-close-btn') as HTMLButtonElement;
+
+// 图标预览与获取/上传 DOM
+const dialogIconPreviewBox = document.getElementById('dialog-icon-preview-box') as HTMLDivElement;
+const btnFetchIcon = document.getElementById('btn-fetch-icon') as HTMLButtonElement;
+const btnUploadIcon = document.getElementById('btn-upload-icon') as HTMLButtonElement;
+const btnResetIcon = document.getElementById('btn-reset-icon') as HTMLButtonElement;
+const shortcutIconFileInput = document.getElementById('shortcut-icon-file-input') as HTMLInputElement;
+
+const confirmDialog = document.getElementById('confirm-dialog') as HTMLDialogElement;
+const confirmCancelBtn = document.getElementById('confirm-cancel-btn') as HTMLButtonElement;
+const confirmOkBtn = document.getElementById('confirm-ok-btn') as HTMLButtonElement;
+
+const settingsOpenBtn = document.getElementById('settings-open-btn') as HTMLButtonElement;
+const settingsCloseBtn = document.getElementById('settings-close-btn') as HTMLButtonElement;
+const settingsDrawer = document.getElementById('settings-drawer') as HTMLElement;
+const settingsOverlay = document.getElementById('settings-overlay') as HTMLDivElement;
+
+const themeSegmentBtns = document.querySelectorAll<HTMLButtonElement>('#theme-options .segment-btn');
+const bgTypeSegmentBtns = document.querySelectorAll<HTMLButtonElement>('#bg-type-options .segment-btn');
+const bgSolidPanel = document.getElementById('bg-solid-panel') as HTMLDivElement;
+const bgGradientPanel = document.getElementById('bg-gradient-panel') as HTMLDivElement;
+const bgImagePanel = document.getElementById('bg-image-panel') as HTMLDivElement;
+const colorPalette = document.querySelector('.color-palette') as HTMLDivElement;
+const customColorInput = document.getElementById('custom-color-input') as HTMLInputElement;
+const gradientPalette = document.getElementById('gradient-palette') as HTMLDivElement;
+
+const uploadDropzone = document.getElementById('upload-dropzone') as HTMLDivElement;
+const imageFileInput = document.getElementById('image-file-input') as HTMLInputElement;
+const imagePreviewWrapper = document.getElementById('image-preview-wrapper') as HTMLDivElement;
+const imagePreview = document.getElementById('image-preview') as HTMLImageElement;
+const removeImageBtn = document.getElementById('remove-image-btn') as HTMLButtonElement;
+const toastContainer = document.getElementById('toast-container') as HTMLDivElement;
+
+// ==========================================
+// 初始化流程
+// ==========================================
+async function init() {
+  currentConfig = await getConfig();
+
+  // 1. 初始化主题与背景
+  applyTheme(currentConfig.theme);
+  await applyBackground(currentConfig);
+
+  // 2. 初始化搜索板块
+  initSearch();
+
+  // 3. 初始化快捷方式网格（高清版）
+  renderShortcuts();
+
+  // 4. 初始化设置抽屉
+  initSettings();
+
+  // 5. 初始化弹窗内图标操作
+  initShortcutDialogIconHandlers();
+
+  requestAnimationFrame(() => requestAnimationFrame(() => htmlEl.classList.add('appearance-ready')));
+  window.addEventListener('unhandledrejection', event => {
+    showToast(`操作失败：${event.reason instanceof Error ? event.reason.message : String(event.reason)}`);
+  });
+  // 6. 监听多标签页同步
+  onConfigChange(newConfig => { if (!pendingWrites) receiveConfig(newConfig); });
+
+  // 7. 系统深浅色联动监听
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+    if (currentConfig.theme === 'system') receiveConfig(currentConfig);
+  });
+}
+
+// ==========================================
+// 主题控制（与首屏缓存同步）
+// ==========================================
+function applyTheme(theme: ThemeMode) {
+  const effectiveTheme = appearance.resolve({ theme }, window.matchMedia('(prefers-color-scheme: dark)').matches).theme;
+  htmlEl.setAttribute('data-theme', effectiveTheme);
+  htmlEl.style.colorScheme = effectiveTheme;
+  if (effectiveTheme === 'dark') {
+    iconSun.classList.add('hidden');
+    iconMoon.classList.remove('hidden');
+  } else {
+    iconSun.classList.remove('hidden');
+    iconMoon.classList.add('hidden');
+  }
+}
+
+function receiveConfig(next: UserConfig) {
+  const gridChanged = !sameShortcuts(currentConfig.shortcuts, next.shortcuts) ||
+    (['iconSize', 'iconRadius', 'rows', 'columns'] as const).some(key => currentConfig.layout[key] !== next.layout[key]);
+  currentConfig = next;
+  applyTheme(next.theme);
+  void applyBackground(next).then(() => { if (currentConfig === next) syncSettingsUI(); });
+  if (gridChanged) renderShortcuts();
+  syncSettingsUI();
+}
+/** Preview immediately; writes remain ordered and stale completions never overwrite newer input. */
+async function updateConfig(patch: Partial<UserConfig>) {
+  const revision = ++localRevision;
+  pendingWrites++;
+  receiveConfig(normalizeConfig({ ...currentConfig, ...patch }));
+  try {
+    const saved = await saveConfig(patch);
+    if (revision === localRevision) receiveConfig(saved);
+  } finally {
+    pendingWrites--;
+    if (!pendingWrites) {
+      const latest = await getConfig();
+      if (!pendingWrites && revision === localRevision) receiveConfig(latest);
+    }
+  }
+}
+async function toggleThemeQuickly() {
+  await updateConfig({ theme: htmlEl.getAttribute('data-theme') === 'dark' ? 'light' : 'dark', ...(currentConfig.bgType === 'browser' ? { bgType: 'solid' as const } : {}) });
+}
+
+// ==========================================
+// 背景控制（自动匹配当前深浅主题）
+// ==========================================
+async function applyBackground(config: UserConfig) {
+  const generation = ++backgroundGeneration;
+  htmlEl.dataset.bgType = config.bgType;
+  appearance.cache(config);
+  const resolved = appearance.resolve(config, matchMedia('(prefers-color-scheme: dark)').matches);
+  htmlEl.style.background = resolved.background;
+  htmlEl.style.setProperty('--initial-background', resolved.background);
+  if (config.bgType !== 'image') {
+    bgLayer.style.background = resolved.background;
+    bgScrim.style.display = 'none';
+    if (currentWallpaperObjectUrl) URL.revokeObjectURL(currentWallpaperObjectUrl);
+    currentWallpaperObjectUrl = null;
+    wallpaperRevision = undefined;
+    return;
+  }
+  if (currentWallpaperObjectUrl && wallpaperRevision === config.wallpaperRevision) {
+    bgScrim.style.display = 'block';
+    return;
+  }
+  bgScrim.style.display = 'block';
+  const blob = await getBackgroundImage();
+  if (generation !== backgroundGeneration) return;
+  if (!blob) {
+    if (currentWallpaperObjectUrl) URL.revokeObjectURL(currentWallpaperObjectUrl);
+    currentWallpaperObjectUrl = null; wallpaperRevision = undefined;
+    bgLayer.style.background = resolved.color; bgScrim.style.display = 'none'; return;
+  }
+  const url = URL.createObjectURL(blob);
+  try {
+    const image = new Image(); image.src = url; await image.decode();
+    if (generation !== backgroundGeneration) { URL.revokeObjectURL(url); return; }
+    const previous = currentWallpaperObjectUrl;
+    currentWallpaperObjectUrl = url; wallpaperRevision = config.wallpaperRevision;
+    bgLayer.style.background = `url("${url}") center/cover no-repeat`;
+    bgScrim.style.display = 'block';
+    imagePreview.src = url;
+    if (!appearance.hasWallpaperPreview(config.wallpaperRevision)) {
+      const canvas = document.createElement('canvas');
+      const scale = Math.min(1, 320 / Math.max(image.naturalWidth, image.naturalHeight));
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+      canvas.getContext('2d')?.drawImage(image, 0, 0, canvas.width, canvas.height);
+      appearance.cacheWallpaper(canvas.toDataURL('image/webp', .7), config.wallpaperRevision);
+    }
+    if (previous) URL.revokeObjectURL(previous);
+  } catch {
+    URL.revokeObjectURL(url);
+    if (generation === backgroundGeneration) showToast('背景图片无法解码');
+  }
+}
+
+// ==========================================
+// 搜索板块交互
+// ==========================================
+function initSearch() {
+  engineTabs.forEach((tab) => {
+    tab.addEventListener('click', () => {
+      const engine = tab.dataset.engine as SearchEngine;
+      if (!engine || engine === currentEngine) return;
+
+      currentEngine = engine;
+      engineTabs.forEach((t) => {
+        const isActive = t === tab;
+        t.classList.toggle('active', isActive);
+        t.setAttribute('aria-selected', String(isActive));
+      });
+
+      searchInput.focus();
+      updateSearchPlaceholder();
+    });
+  });
+
+  searchInput.addEventListener('compositionstart', () => {
+    isComposing = true;
+  });
+  searchInput.addEventListener('compositionend', () => {
+    isComposing = false;
+  });
+
+  searchInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      if (isComposing || e.isComposing) return;
+      e.preventDefault();
+      executeSearch();
+    }
+  });
+
+  searchInput.addEventListener('input', () => {
+    const hasText = searchInput.value.length > 0;
+    searchClearBtn.classList.toggle('hidden', !hasText);
+  });
+
+  searchClearBtn.addEventListener('click', () => {
+    searchInput.value = '';
+    searchClearBtn.classList.add('hidden');
+    searchInput.focus();
+  });
+
+  searchSubmitBtn.addEventListener('click', () => {
+    executeSearch();
+  });
+}
+
+function updateSearchPlaceholder() {
+  const map: Record<SearchEngine, string> = {
+    google: '搜索 Google 或输入网址...',
+    chatgpt: '向 ChatGPT 提问并自动发送...',
+    grok: '向 Grok 提问并自动发送...',
+    gemini: '向 Gemini 提问并自动发送...'
+  };
+  searchInput.placeholder = map[currentEngine] || '请输入搜索内容...';
+}
+
+async function executeSearch() {
+  const query = searchInput.value.trim();
+  if (!query) return;
+
+  if (currentEngine === 'google') {
+    if (/^(https?:\/\/|[a-zA-Z0-9-]+\.[a-zA-Z]{2,})/i.test(query) && !query.includes(' ')) {
+      window.location.href = normalizeUrl(query);
+      return;
+    }
+    const googleUrl = `https://www.google.com/search?q=${encodeURIComponent(query)}`;
+    window.location.href = googleUrl;
+    return;
+  }
+
+  const origins = AI_ORIGINS[currentEngine];
+  try {
+    const hasPerm = await chrome.permissions.contains({ origins });
+    if (!hasPerm) {
+      const granted = await chrome.permissions.request({ origins });
+      if (!granted) {
+        showToast('需要授权目标网站访问权限才能实现自动发送', 4000, {
+          label: '复制问题',
+          onClick: () => {
+            navigator.clipboard.writeText(query);
+            showToast('问题已复制到剪贴板');
+          }
+        });
+        return;
+      }
+    }
+
+    showToast(`正在前往 ${currentEngine.toUpperCase()} 并自动提交...`);
+    const resp = await chrome.runtime.sendMessage({
+      type: 'START_AI_QUERY',
+      service: currentEngine,
+      query
+    });
+
+    if (!resp?.success) {
+      showToast(`启动任务失败: ${resp?.error || '未知错误'}`);
+    }
+  } catch (err) {
+    console.error('[qipage] AI 查询派发异常:', err);
+    showToast(`操作异常: ${String(err)}`);
+  }
+}
+
+// ==========================================
+// 快捷方式渲染（统一高清渲染器）
+// ==========================================
+function renderIconIntoContainer(container: HTMLElement, url: string, name: string, customIcon?: string | null) {
+  container.replaceChildren();
+  const fallback = document.createElement('div');
+  fallback.className = 'shortcut-fallback-letter'; fallback.style.backgroundColor = getLetterColor(name || url);
+  fallback.textContent = getFallbackLetter(name, url);
+  container.append(fallback);
+  const candidates = [customIcon, getFaviconUrl(url, 128)].filter(Boolean) as string[];
+  const img = document.createElement('img'); img.className = 'shortcut-icon-img'; img.alt = name; img.draggable = false;
+  img.onload = () => { if (container.contains(fallback)) { fallback.remove(); container.append(img); } };
+  img.onerror = () => { const next = candidates.shift(); if (next) img.src = next; };
+  const first = candidates.shift(); if (first) img.src = first;
+}
+const gridController = createShortcutGrid({
+  grid: shortcutsGrid, pages: document.getElementById('shortcut-pages')!, status: document.getElementById('sort-status')!,
+  renderIcon: (box, item) => renderIconIntoContainer(box, item.url, item.name, item.customIcon),
+  edit: openEditShortcutDialog,
+  save: async items => { await updateConfig({ shortcuts: items }); },
+  error: message => showToast(message)
+});
+function renderShortcuts(lastPage = false) { gridController.update(currentConfig.shortcuts, currentConfig.layout, lastPage); }
+document.getElementById('add-shortcut-btn')!.addEventListener('click', openAddShortcutDialog);
+
+const iconStatus = document.getElementById('icon-status')!;
+const iconCandidates = document.getElementById('icon-candidates')!;
+const iconPermissions = document.getElementById('icon-permissions')!;
+function cancelIconRequest() {
+  iconRequest?.abort(); iconRequest = null; btnFetchIcon.disabled = false;
+  iconCandidates.replaceChildren(); iconPermissions.replaceChildren(); iconStatus.textContent = '';
+}
+async function fetchDialogIcons(origins?: string[]) {
+  const url = normalizeUrl(scUrlInput.value.trim());
+  if (!scUrlInput.value.trim() || !isValidUrl(url)) { iconStatus.textContent = '请输入有效的 HTTP 或 HTTPS 网址'; return; }
+  cancelIconRequest();
+  const controller = new AbortController(); iconRequest = controller;
+  btnFetchIcon.disabled = true; iconStatus.textContent = '正在获取图标…';
+  try {
+    // Called directly by a user click so the browser can display its permission prompt.
+    const granted = await chrome.permissions.request({ origins: origins || [`${new URL(url).origin}/*`] });
+    if (controller.signal.aborted) return;
+    const result = granted ? await discoverIcons(url, controller.signal) : { candidates: [], permissionOrigins: [], failures: 0 };
+    const brands = await brandSuggestions(url).catch(() => []);
+    const candidates = [
+      ...result.candidates.map(candidate => ({ ...candidate, libraryIcon: undefined as LibrarySelection | undefined })),
+      ...brands.map(({ icon, selection }) => ({ url: 'https://simpleicons.org', source: `品牌图库 · ${icon.name}`, vector: true, width: icon.width, height: icon.height, dataUrl: catalogDataUrl(icon), libraryIcon: selection })),
+    ];
+    if (controller.signal.aborted) return;
+    iconStatus.textContent = `${granted ? '' : '未授权网站访问；'}${candidates.length ? `找到 ${candidates.length} 个图标` : '未找到匹配图标，可搜索图标库或上传图片'}`;
+    for (const candidate of candidates) {
+      const button = document.createElement('button'); button.type = 'button'; button.className = 'icon-candidate';
+      const img = document.createElement('img'); img.src = candidate.dataUrl; img.alt = ''; img.draggable = false;
+      const label = document.createElement('span'); label.textContent = `${candidate.vector ? '矢量 · ' : ''}${candidate.width}×${candidate.height}`;
+      const source = document.createElement('small'); source.textContent = `${candidate.source} · ${new URL(candidate.url).hostname}`;
+      button.title = candidate.url; button.setAttribute('aria-pressed', 'false'); button.append(img, label, source);
+      button.addEventListener('click', () => {
+        currentDialogLibraryIcon = candidate.libraryIcon;
+        currentDialogCustomIcon = candidate.dataUrl; btnResetIcon.classList.remove('hidden');
+        iconCandidates.querySelectorAll('button').forEach(el => el.setAttribute('aria-pressed', String(el === button)));
+        renderIconIntoContainer(dialogIconPreviewBox, url, scNameInput.value, candidate.dataUrl);
+      });
+      iconCandidates.append(button);
+    }
+    for (const origin of result.permissionOrigins) {
+      const button = document.createElement('button'); button.type = 'button'; button.className = 'btn btn-secondary btn-sm';
+      button.textContent = `授权获取 ${new URL(origin).hostname} 图标`;
+      button.addEventListener('click', () => void fetchDialogIcons([origin])); iconPermissions.append(button);
+    }
+  } catch (err) {
+    if (!controller.signal.aborted) iconStatus.textContent = `获取失败：${err instanceof Error ? err.message : String(err)}`;
+  } finally { if (iconRequest === controller) btnFetchIcon.disabled = false; }
+}
+
+// ==========================================
+// 快捷方式弹窗与增删改（支持获取与自定义上传）
+// ==========================================
+function initShortcutDialogIconHandlers() {
+  const library = createIconLibrary((dataUrl, selection) => {
+    currentDialogLibraryIcon = selection;
+    currentDialogCustomIcon = dataUrl; btnResetIcon.classList.remove('hidden');
+    renderIconIntoContainer(dialogIconPreviewBox, scUrlInput.value, scNameInput.value, dataUrl);
+  }, cancelIconRequest, () => currentDialogLibraryIcon);
+  shortcutDialog.addEventListener('close', () => library.close());
+  btnFetchIcon.addEventListener('click', () => library.close());
+  btnUploadIcon.addEventListener('click', () => library.close());
+  btnResetIcon.addEventListener('click', () => library.close());
+  btnFetchIcon.addEventListener('click', () => void fetchDialogIcons());
+  shortcutDialog.addEventListener('close', cancelIconRequest);
+  scUrlInput.addEventListener('input', () => {
+    library.close();
+    cancelIconRequest(); currentDialogCustomIcon = null; currentDialogLibraryIcon = undefined; btnResetIcon.classList.add('hidden');
+    renderIconIntoContainer(dialogIconPreviewBox, '', scNameInput.value);
+  });
+  // 2. 点击“上传图标”按钮
+  btnUploadIcon.addEventListener('click', () => {
+    shortcutIconFileInput.click();
+  });
+
+  // 3. 文件上传处理
+  shortcutIconFileInput.addEventListener('change', async () => {
+    const file = shortcutIconFileInput.files?.[0];
+    if (!file) return;
+    cancelIconRequest();
+    const controller = new AbortController(); iconRequest = controller;
+    try {
+      showToast('正在处理图标...');
+      const dataUrl = await processIconFile(file);
+      if (controller.signal.aborted) return;
+      currentDialogCustomIcon = dataUrl; currentDialogLibraryIcon = undefined;
+      btnResetIcon.classList.remove('hidden');
+      renderIconIntoContainer(
+        dialogIconPreviewBox,
+        scUrlInput.value.trim(),
+        scNameInput.value.trim(),
+        dataUrl
+      );
+      showToast('自定义图标上传成功');
+    } catch (err) {
+      showToast(String(err) || '图标上传失败');
+    } finally {
+      shortcutIconFileInput.value = '';
+    }
+  });
+
+  // 4. 点击“恢复默认”按钮
+  btnResetIcon.addEventListener('click', () => {
+    cancelIconRequest();
+    currentDialogCustomIcon = null; currentDialogLibraryIcon = undefined;
+    btnResetIcon.classList.add('hidden');
+    const rawUrl = scUrlInput.value.trim();
+    const normalized = rawUrl ? normalizeUrl(rawUrl) : '';
+    renderIconIntoContainer(dialogIconPreviewBox, normalized, scNameInput.value.trim(), null);
+    showToast('已恢复自动获取');
+  });
+
+  // 5. 网址输入框失焦时若未自定义图标，自动尝试渲染预览
+  scUrlInput.addEventListener('blur', () => {
+    if (currentDialogCustomIcon) return;
+    const rawUrl = scUrlInput.value.trim();
+    if (rawUrl) {
+      renderIconIntoContainer(dialogIconPreviewBox, normalizeUrl(rawUrl), scNameInput.value.trim(), null);
+    }
+  });
+}
+
+function openAddShortcutDialog() {
+  cancelIconRequest();
+  editingShortcutId = null;
+  currentDialogCustomIcon = null; currentDialogLibraryIcon = undefined;
+  shortcutDialogTitle.textContent = '新增快捷方式';
+  scNameInput.value = '';
+  scUrlInput.value = '';
+  scEditActions.classList.add('hidden');
+  btnResetIcon.classList.add('hidden');
+  renderIconIntoContainer(dialogIconPreviewBox, '', '', null);
+  shortcutDialog.showModal();
+  scNameInput.focus();
+}
+
+function openEditShortcutDialog(item: ShortcutItem) {
+  cancelIconRequest();
+  editingShortcutId = item.id;
+  currentDialogCustomIcon = item.customIcon || null;
+  currentDialogLibraryIcon = item.libraryIcon;
+  shortcutDialogTitle.textContent = '编辑快捷方式';
+  scNameInput.value = item.name;
+  scUrlInput.value = item.url;
+  scEditActions.classList.remove('hidden');
+  btnResetIcon.classList.toggle('hidden', !item.customIcon);
+  renderIconIntoContainer(dialogIconPreviewBox, item.url, item.name, item.customIcon);
+  shortcutDialog.showModal();
+  scNameInput.focus();
+}
+
+shortcutForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const name = scNameInput.value.trim();
+  const rawUrl = scUrlInput.value.trim();
+
+  if (!name || !rawUrl) {
+    showToast('网站名称和地址不能为空');
+    return;
+  }
+
+  const normalized = normalizeUrl(rawUrl);
+  if (!isValidUrl(normalized)) {
+    showToast('请输入有效的 HTTP 或 HTTPS 网址');
+    return;
+  }
+
+  const list = [...(currentConfig.shortcuts || [])];
+
+  if (editingShortcutId) {
+    const idx = list.findIndex((s) => s.id === editingShortcutId);
+    if (idx !== -1) {
+      list[idx] = {
+        ...list[idx],
+        name,
+        url: normalized,
+        libraryIcon: currentDialogLibraryIcon,
+        customIcon: currentDialogCustomIcon || undefined
+      };
+    }
+  } else {
+    const newItem: ShortcutItem = {
+      id: `sc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      name,
+      url: normalized,
+      libraryIcon: currentDialogLibraryIcon,
+        customIcon: currentDialogCustomIcon || undefined,
+      createdAt: Date.now()
+    };
+    list.push(newItem);
+  }
+
+  await updateConfig({ shortcuts: list });
+  renderShortcuts(!editingShortcutId);
+  shortcutDialog.close();
+  showToast(editingShortcutId ? '快捷方式已更新' : '快捷方式已添加');
+});
+
+dialogCancelBtn.addEventListener('click', () => shortcutDialog.close());
+dialogCloseBtn.addEventListener('click', () => shortcutDialog.close());
+
+scDeleteBtn.addEventListener('click', () => {
+  if (!editingShortcutId) return;
+  deletingShortcutId = editingShortcutId;
+  shortcutDialog.close();
+  confirmDialog.showModal();
+});
+
+confirmCancelBtn.addEventListener('click', () => {
+  deletingShortcutId = null;
+  confirmDialog.close();
+});
+
+confirmOkBtn.addEventListener('click', async () => {
+  if (!deletingShortcutId) return;
+  const list = (currentConfig.shortcuts || []).filter((s) => s.id !== deletingShortcutId);
+  await updateConfig({ shortcuts: list });
+  deletingShortcutId = null;
+  confirmDialog.close();
+  renderShortcuts();
+  showToast('快捷方式已删除');
+});
+
+// ==========================================
+// 设置抽屉交互
+// ==========================================
+function initSettings() {
+  themeToggleBtn.addEventListener('click', toggleThemeQuickly);
+  for (const key of ['iconSize', 'iconRadius', 'rows', 'columns'] as const) {
+    const input = document.getElementById(`layout-${key}`) as HTMLInputElement;
+    input.addEventListener('input', async () => {
+      if (!input.value || !input.validity.valid) return;
+      const layout: ShortcutLayout = normalizeLayout({ ...currentConfig.layout, [key]: Number(input.value) });
+      await updateConfig({ layout });
+    });
+    input.addEventListener('change', () => { input.value = String(currentConfig.layout[key]); });
+  }
+
+  settingsOpenBtn.addEventListener('click', () => {
+    settingsDrawer.classList.add('open');
+    settingsDrawer.setAttribute('aria-hidden', 'false');
+    settingsDrawer.inert = false;
+    settingsOverlay.classList.remove('hidden');
+    syncSettingsUI();
+  });
+
+  const closeDrawer = () => {
+    settingsDrawer.classList.remove('open');
+    settingsDrawer.setAttribute('aria-hidden', 'true');
+    settingsDrawer.inert = true;
+    settingsOpenBtn.focus();
+    settingsOverlay.classList.add('hidden');
+  };
+
+  settingsDrawer.inert = true;
+  settingsCloseBtn.addEventListener('click', closeDrawer);
+  settingsDrawer.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });
+  settingsOverlay.addEventListener('click', closeDrawer);
+
+  themeSegmentBtns.forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const mode = btn.dataset.themeVal as ThemeMode;
+      await updateConfig({ theme: mode, ...(mode !== 'system' && currentConfig.bgType === 'browser' ? { bgType: 'solid' as const } : {}) });
+    });
+  });
+
+  bgTypeSegmentBtns.forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const type = btn.dataset.bgType as BackgroundType;
+      await updateConfig({ bgType: type, ...(type === 'browser' ? { theme: 'system' as const } : {}) });
+    });
+  });
+
+  customColorInput.addEventListener('input', async () => {
+    const color = customColorInput.value;
+    const isDark = htmlEl.getAttribute('data-theme') === 'dark';
+    if (isDark) {
+      await updateConfig({ bgType: 'solid', bgColorDark: color });
+    } else {
+      await updateConfig({ bgType: 'solid', bgColorLight: color });
+    }
+  });
+
+  uploadDropzone.addEventListener('click', e => { if (e.target !== imageFileInput) imageFileInput.click(); });
+  uploadDropzone.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); imageFileInput.click(); } });
+  uploadDropzone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    uploadDropzone.classList.add('dragover');
+  });
+  uploadDropzone.addEventListener('dragleave', () => {
+    uploadDropzone.classList.remove('dragover');
+  });
+  uploadDropzone.addEventListener('drop', async (e) => {
+    e.preventDefault();
+    uploadDropzone.classList.remove('dragover');
+    const file = e.dataTransfer?.files?.[0];
+    if (file) await handleImageUpload(file);
+  });
+
+  imageFileInput.addEventListener('change', async () => {
+    const file = imageFileInput.files?.[0];
+    if (file) await handleImageUpload(file);
+    imageFileInput.value = '';
+  });
+
+  removeImageBtn.addEventListener('click', async () => {
+    await removeBackgroundImage();
+    await updateConfig({ bgType: 'solid' });
+
+    showToast('自定义图片已移除');
+  });
+}
+
+async function handleImageUpload(file: File) {
+  try {
+    showToast('正在解析并保存图片...');
+    await saveBackgroundImage(file);
+    await updateConfig({ bgType: 'image', wallpaperRevision: crypto.randomUUID() });
+
+    showToast('背景图片上传成功');
+  } catch (err) {
+    showToast(String(err) || '图片上传失败');
+  }
+}
+
+function syncSettingsUI() {
+  const isDark = htmlEl.getAttribute('data-theme') === 'dark';
+
+  themeSegmentBtns.forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.themeVal === currentConfig.theme);
+  });
+
+  bgTypeSegmentBtns.forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.bgType === currentConfig.bgType);
+  });
+
+  document.getElementById('bg-browser-panel')!.classList.toggle('hidden', currentConfig.bgType !== 'browser');
+  bgSolidPanel.classList.toggle('hidden', currentConfig.bgType !== 'solid');
+  bgGradientPanel.classList.toggle('hidden', currentConfig.bgType !== 'gradient');
+  bgImagePanel.classList.toggle('hidden', currentConfig.bgType !== 'image');
+
+  const presets = isDark ? COLOR_PRESETS_DARK : COLOR_PRESETS_LIGHT;
+  colorPalette.innerHTML = '';
+  const activeColor = isDark ? (currentConfig.bgColorDark || '#0f172a') : (currentConfig.bgColorLight || '#f8fafc');
+
+  presets.forEach((p) => {
+    const circle = document.createElement('button');
+    circle.type = 'button';
+    circle.className = `color-circle ${p.color.toLowerCase() === activeColor.toLowerCase() ? 'active' : ''}`;
+    circle.style.backgroundColor = p.color;
+    circle.title = p.name;
+    circle.addEventListener('click', async () => {
+      if (isDark) {
+        await updateConfig({ bgType: 'solid', bgColorDark: p.color });
+      } else {
+        await updateConfig({ bgType: 'solid', bgColorLight: p.color });
+      }
+    });
+    colorPalette.appendChild(circle);
+  });
+
+  customColorInput.value = activeColor;
+
+  const gradients = isDark ? DEFAULT_GRADIENTS_DARK : DEFAULT_GRADIENTS_LIGHT;
+  gradientPalette.innerHTML = '';
+  const activeGrad = isDark ? (currentConfig.bgGradientDark || DEFAULT_GRADIENTS_DARK[0]) : (currentConfig.bgGradientLight || DEFAULT_GRADIENTS_LIGHT[0]);
+
+  gradients.forEach((grad) => {
+    const box = document.createElement('button');
+    box.type = 'button'; box.setAttribute('aria-label', `渐变 ${gradients.indexOf(grad) + 1}`);
+    box.className = `gradient-box ${grad === activeGrad ? 'active' : ''}`;
+    box.style.background = grad;
+    box.addEventListener('click', async () => {
+      if (isDark) {
+        await updateConfig({ bgType: 'gradient', bgGradientDark: grad });
+      } else {
+        await updateConfig({ bgType: 'gradient', bgGradientLight: grad });
+      }
+    });
+    gradientPalette.appendChild(box);
+  });
+
+  imagePreviewWrapper.classList.toggle('hidden', currentConfig.bgType !== 'image' || !currentWallpaperObjectUrl);
+  if (currentWallpaperObjectUrl) imagePreview.src = currentWallpaperObjectUrl;
+  for (const key of ['iconSize', 'iconRadius', 'rows', 'columns'] as const) {
+    const input = document.getElementById(`layout-${key}`) as HTMLInputElement;
+    if (document.activeElement !== input) input.value = String(currentConfig.layout[key]);
+    const output = document.getElementById(`value-${key}`);
+    if (output) output.textContent = `${currentConfig.layout[key]}${key === 'iconSize' ? 'px' : '%'}`;
+  }
+}
+
+// ==========================================
+// Toast 提示条
+// ==========================================
+function showToast(
+  message: string,
+  duration = 3000,
+  action?: { label: string; onClick: () => void }
+) {
+  const toast = document.createElement('div');
+  toast.className = 'toast';
+
+  const textSpan = document.createElement('span');
+  textSpan.textContent = message;
+  toast.appendChild(textSpan);
+
+  if (action) {
+    const actBtn = document.createElement('button');
+    actBtn.type = 'button';
+    actBtn.className = 'btn btn-primary btn-sm';
+    actBtn.style.marginLeft = '8px';
+    actBtn.textContent = action.label;
+    actBtn.addEventListener('click', () => {
+      action.onClick();
+      toast.remove();
+    });
+    toast.appendChild(actBtn);
+  }
+
+  toastContainer.appendChild(toast);
+
+  setTimeout(() => {
+    toast.style.opacity = '0';
+    toast.style.transform = 'translateY(12px)';
+    toast.style.transition = 'all 0.25s ease';
+    setTimeout(() => toast.remove(), 250);
+  }, duration);
+}
+
+// 页面加载启动
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', init);
+} else {
+  init();
+}

@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="color-scheme" content="light dark" />
+  <style>html{color-scheme:light dark;background:Canvas}body{background:transparent}</style>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>新标签页</title>
+
+  <script src="/appearance.js"></script>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <!-- 背景层 -->
+  <div id="bg-layer" class="bg-layer" aria-hidden="true"></div>
+  <!-- 对比度遮罩层 -->
+  <div id="bg-scrim" class="bg-scrim" aria-hidden="true"></div>
+
+  <div class="app-layout">
+    <!-- 顶部导航区 -->
+    <header class="top-bar">
+      <div class="top-spacer"></div>
+      <div class="top-actions">
+        <button id="add-shortcut-btn" class="icon-btn" title="添加快捷方式" aria-label="添加快捷方式">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+        <button id="theme-toggle-btn" class="icon-btn" title="切换深浅主题" aria-label="切换深浅主题">
+          <svg id="icon-theme-sun" class="theme-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="5"></circle>
+            <line x1="12" y1="1" x2="12" y2="3"></line>
+            <line x1="12" y1="21" x2="12" y2="23"></line>
+            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+            <line x1="1" y1="12" x2="3" y2="12"></line>
+            <line x1="21" y1="12" x2="23" y2="12"></line>
+            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+          </svg>
+          <svg id="icon-theme-moon" class="theme-icon hidden" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+        <button id="settings-open-btn" class="icon-btn" title="打开设置" aria-label="打开设置">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- 核心内容区 -->
+    <main class="main-content">
+      <!-- 搜索板块 -->
+      <section class="search-section" aria-label="网页搜索">
+        <div class="search-engine-tabs" role="tablist" aria-label="搜索源选择">
+          <button class="engine-tab active" role="tab" aria-selected="true" data-engine="google">
+            <span class="engine-dot"></span>Google
+          </button>
+          <button class="engine-tab" role="tab" aria-selected="false" data-engine="chatgpt">
+            <span class="engine-dot"></span>ChatGPT
+          </button>
+          <button class="engine-tab" role="tab" aria-selected="false" data-engine="grok">
+            <span class="engine-dot"></span>Grok
+          </button>
+          <button class="engine-tab" role="tab" aria-selected="false" data-engine="gemini">
+            <span class="engine-dot"></span>Gemini
+          </button>
+        </div>
+
+        <div class="search-box-wrapper">
+          <div class="search-icon-slot" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+          </div>
+          <input
+            id="search-input"
+            type="text"
+            class="search-input"
+            placeholder="搜索 Google 或向 AI 提问..."
+            autocomplete="off"
+            spellcheck="false"
+            autofocus
+            aria-label="搜索输入框"
+          />
+          <button id="search-clear-btn" class="search-action-btn hidden" title="清空内容" aria-label="清空输入框">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+          <button id="search-submit-btn" class="search-action-btn search-submit" title="执行搜索" aria-label="执行搜索">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+              <polyline points="12 5 19 12 12 19"></polyline>
+            </svg>
+          </button>
+        </div>
+      </section>
+
+      <!-- 网站快捷方式板块 -->
+      <section class="shortcuts-section" aria-label="网站快捷方式">
+        <div id="shortcuts-grid" class="shortcuts-grid"></div>
+        <div class="shortcut-toolbar">
+          <nav id="shortcut-pages" aria-label="快捷方式分页"></nav>
+        </div>
+        <div id="sort-status" class="sr-only" role="status" aria-live="polite"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 快捷方式 新增/编辑 对话框 -->
+  <dialog id="shortcut-dialog" class="custom-dialog">
+    <form id="shortcut-form" method="dialog">
+      <div class="dialog-header">
+        <h2 id="shortcut-dialog-title">新增快捷方式</h2>
+        <button type="button" id="dialog-close-btn" class="dialog-close-icon" aria-label="关闭">×</button>
+      </div>
+      <div class="dialog-body">
+        <div class="form-group">
+          <label for="sc-name-input">网站名称</label>
+          <input id="sc-name-input" type="text" required placeholder="例如：GitHub" autocomplete="off" />
+        </div>
+        <div class="form-group">
+          <label for="sc-url-input">网站地址</label>
+          <input id="sc-url-input" type="text" required placeholder="例如：github.com" autocomplete="off" />
+          <span class="form-hint">未填写协议时将自动补充 https://</span>
+        </div>
+
+        <!-- 网站图标预览与获取/上传区域 -->
+        <div class="form-group icon-config-group">
+          <label>网站图标</label>
+          <div class="icon-selector-row">
+            <div id="dialog-icon-preview-box" class="shortcut-icon-box dialog-icon-preview" title="当前图标预览">
+              <!-- 动态渲染图标预览 -->
+            </div>
+            <div class="icon-selector-actions">
+              <button type="button" id="btn-fetch-icon" class="btn btn-secondary btn-sm" title="根据网址智能获取高清图标">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
+                </svg>
+                获取图标
+              </button>
+              <button type="button" id="btn-library-icon" class="btn btn-secondary btn-sm" aria-expanded="false" aria-controls="icon-library">图标库</button>
+              <button type="button" id="btn-upload-icon" class="btn btn-secondary btn-sm" title="上传本地自定义图片">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                  <polyline points="17 8 12 3 7 8"/>
+                  <line x1="12" y1="3" x2="12" y2="15"/>
+                </svg>
+                上传图标
+              </button>
+              <button type="button" id="btn-reset-icon" class="btn btn-ghost btn-sm hidden" title="恢复自动获取">
+                恢复默认
+              </button>
+              <!-- 隐藏的真实文件输入控件，绝不使用 position:absolute 覆盖其它按钮 -->
+              <input type="file" id="shortcut-icon-file-input" accept="image/png,image/jpeg,image/svg+xml,image/webp" style="display: none;" />
+            </div>
+          </div>
+          <span class="form-hint">支持获取网站图标、搜索离线图标库，或上传图片</span>
+        </div>
+
+        <div id="icon-library" class="hidden">
+          <div class="library-controls">
+            <input id="library-search" type="search" aria-label="搜索通用图标" placeholder="搜索图标：主页、邮件、GitHub…" autocomplete="off" />
+          </div>
+          <div class="library-controls library-filters">
+            <select id="library-collection" aria-label="图标库"></select>
+            <select id="library-style" aria-label="图标风格"></select>
+          </div>
+          <div class="library-colors">
+            <label for="library-color">图标颜色</label>
+            <input id="library-color" type="color" value="#2563eb" />
+            <div id="library-swatches" aria-label="常用图标颜色"></div>
+            <button id="library-original" type="button" class="btn btn-ghost btn-sm">原始配色</button>
+          </div>
+          <p id="library-count" class="form-hint" role="status"></p>
+          <div id="library-grid" class="library-grid" aria-label="通用图标"></div>
+          <div class="library-footer">
+            <a id="library-source" class="form-hint" target="_blank" rel="noopener noreferrer"></a>
+            <button id="library-more" type="button" class="btn btn-secondary btn-sm hidden">加载更多</button>
+          </div>
+        </div>
+        <div id="icon-status" role="status" aria-live="polite"></div>
+        <div id="icon-candidates" class="icon-candidates" aria-label="可选图标"></div>
+        <div id="icon-permissions" class="icon-permissions"></div>
+        <!-- 编辑时显示删除操作 -->
+        <div id="sc-edit-actions" class="sc-edit-actions hidden">
+          <button type="button" id="sc-delete-btn" class="btn btn-danger btn-sm">删除此快捷方式</button>
+        </div>
+      </div>
+      <div class="dialog-footer">
+        <button type="button" id="dialog-cancel-btn" class="btn btn-secondary">取消</button>
+        <button type="submit" id="dialog-save-btn" class="btn btn-primary">保存</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 确认删除弹窗 -->
+  <dialog id="confirm-dialog" class="custom-dialog">
+    <div class="dialog-header">
+      <h2>确认删除</h2>
+    </div>
+    <div class="dialog-body">
+      <p id="confirm-message">确定要删除该快捷方式吗？</p>
+    </div>
+    <div class="dialog-footer">
+      <button type="button" id="confirm-cancel-btn" class="btn btn-secondary">取消</button>
+      <button type="button" id="confirm-ok-btn" class="btn btn-danger">确认删除</button>
+    </div>
+  </dialog>
+
+  <!-- 设置侧边栏抽屉 -->
+  <div id="settings-overlay" class="drawer-overlay hidden"></div>
+  <aside id="settings-drawer" class="settings-drawer" aria-label="主页设置侧边栏" aria-hidden="true">
+    <div class="drawer-header">
+      <h2>启页设置</h2>
+      <button id="settings-close-btn" class="icon-btn" aria-label="关闭设置">×</button>
+    </div>
+    <div class="drawer-content">
+      <!-- 1. 外观主题 -->
+      <section class="drawer-section">
+        <h3>外观主题</h3>
+        <div class="segmented-control" id="theme-options">
+          <button class="segment-btn" data-theme-val="system">跟随系统</button>
+          <button class="segment-btn" data-theme-val="light">浅色模式</button>
+          <button class="segment-btn" data-theme-val="dark">深色模式</button>
+        </div>
+      </section>
+
+      <!-- 2. 背景设置 -->
+      <section class="drawer-section">
+        <h3>背景风格</h3>
+        <div class="segmented-control" id="bg-type-options">
+          <button class="segment-btn" data-bg-type="browser">浏览器默认</button>
+          <button class="segment-btn" data-bg-type="solid">纯色</button>
+          <button class="segment-btn" data-bg-type="gradient">渐变</button>
+          <button class="segment-btn" data-bg-type="image">自定义图片</button>
+        </div>
+
+        <p id="bg-browser-panel" class="form-hint hidden">使用浏览器默认底色，随浏览器提供的明暗偏好变化。</p>
+        <!-- 纯色选择器 -->
+        <div id="bg-solid-panel" class="bg-panel">
+          <div class="color-palette">
+            <!-- 动态渲染当前主题对应的颜色圆点 -->
+          </div>
+          <div class="custom-color-row">
+            <label for="custom-color-input">自定义颜色：</label>
+            <input type="color" id="custom-color-input" value="#f8fafc" />
+          </div>
+        </div>
+
+        <!-- 渐变选择器 -->
+        <div id="bg-gradient-panel" class="bg-panel hidden">
+          <div class="gradient-palette" id="gradient-palette">
+            <!-- 动态生成内置渐变按钮 -->
+          </div>
+        </div>
+
+        <!-- 图片上传面板 -->
+        <div id="bg-image-panel" class="bg-panel hidden">
+          <div class="upload-box" id="upload-dropzone" role="button" tabindex="0" aria-label="上传图片">
+            <input type="file" id="image-file-input" accept="image/jpeg,image/png,image/webp" class="file-hidden-input" />
+            <div class="upload-prompt">
+              <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                <polyline points="21 15 16 10 5 21"></polyline>
+              </svg>
+              <span>上传图片</span>
+            </div>
+          </div>
+          <div id="image-preview-wrapper" class="image-preview-wrapper hidden">
+            <img id="image-preview" alt="背景预览" />
+            <button type="button" id="remove-image-btn" class="btn btn-danger btn-sm">移除自定义图片</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="drawer-section">
+        <h3>快捷方式布局</h3>
+        <div class="layout-controls">
+          <label for="layout-iconSize">图标大小 <output id="value-iconSize">52px</output></label>
+          <input id="layout-iconSize" type="range" min="32" max="96" step="1" />
+          <label for="layout-iconRadius">圆角 <output id="value-iconRadius">23%</output></label>
+          <input id="layout-iconRadius" type="range" min="0" max="50" step="1" />
+          <label for="layout-rows">每页行数</label><input id="layout-rows" type="number" min="1" max="6" />
+          <label for="layout-columns">每页列数</label><input id="layout-columns" type="number" min="2" max="12" />
+        </div>
+      </section>
+    </div>
+  </aside>
+
+  <!-- 提示信息容器 -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script type="module" src="./index.ts"></script>
+</body>
+</html>

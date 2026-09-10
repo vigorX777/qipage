@@ -1,0 +1,45 @@
+import type { ShortcutLayout } from '../utils/layout';
+export type SearchEngine = 'google' | 'chatgpt' | 'grok' | 'gemini';
+
+export interface LibrarySelection { collection: string; name: string; color: string | null }
+
+export interface ShortcutItem {
+  id: string;
+  name: string;
+  url: string;
+  customIcon?: string; // 自定义上传的图标 Data URL 或选定图标
+  libraryIcon?: LibrarySelection;
+  createdAt: number;
+}
+
+export type ThemeMode = 'light' | 'dark' | 'system';
+export type BackgroundType = 'solid' | 'gradient' | 'image' | 'browser';
+
+export interface UserConfig {
+  layout: ShortcutLayout;
+  wallpaperRevision?: string;
+  theme: ThemeMode;
+  bgType: BackgroundType;
+  bgColorLight: string;
+  bgColorDark: string;
+  bgColor?: string;
+  bgGradientLight: string;
+  bgGradientDark: string;
+  bgGradient?: string;
+  shortcuts: ShortcutItem[];
+}
+
+export interface AISearchTask {
+  taskId: string;
+  service: 'chatgpt' | 'grok' | 'gemini';
+  query: string;
+  targetTabId: number;
+  createdAt: number;
+  status: 'pending' | 'submitting' | 'done' | 'failed';
+  error?: string;
+}
+
+export type RuntimeMessage =
+  | { type: 'START_AI_QUERY'; service: 'chatgpt' | 'grok' | 'gemini'; query: string; tabId?: number }
+  | { type: 'AI_QUERY_COMPLETED'; taskId: string; success: boolean; error?: string }
+  | { type: 'GET_ACTIVE_TASK'; tabId: number };
