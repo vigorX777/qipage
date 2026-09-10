@@ -19,7 +19,27 @@
   <div class="app-layout">
     <!-- 顶部导航区 -->
     <header class="top-bar">
-      <div class="top-spacer"></div>
+      <!-- 左上角动态天气组件 -->
+      <div id="weather-widget" class="weather-widget" role="button" tabindex="0" title="点击查看天气详情" aria-label="天气状况">
+        <div id="weather-loading" class="weather-loading">
+          <span class="weather-dot-pulse"></span>
+          <span class="weather-loading-text">天气获取中...</span>
+        </div>
+        <div id="weather-content" class="weather-content hidden">
+          <div id="weather-icon-slot" class="weather-icon-slot" aria-hidden="true"></div>
+          <div class="weather-meta">
+            <div class="weather-temp-row">
+              <span id="weather-temp" class="weather-temp">--°</span>
+              <span id="weather-desc" class="weather-desc">--</span>
+            </div>
+            <div class="weather-sub-row">
+              <span id="weather-city" class="weather-city">--</span>
+              <span class="weather-separator">·</span>
+              <span id="weather-extra" class="weather-extra">--</span>
+            </div>
+          </div>
+        </div>
+      </div>
       <div class="top-actions">
         <button id="add-shortcut-btn" class="icon-btn" title="添加快捷方式" aria-label="添加快捷方式">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
@@ -251,6 +271,93 @@
     <div class="dialog-footer">
       <button type="button" id="confirm-cancel-btn" class="btn btn-secondary">取消</button>
       <button type="button" id="confirm-ok-btn" class="btn btn-danger">确认删除</button>
+    </div>
+  </dialog>
+
+  <!-- 天气详情弹窗 -->
+  <dialog id="weather-dialog" class="custom-dialog weather-dialog">
+    <div class="weather-modal-wrapper">
+      <div class="weather-modal-header">
+        <div class="weather-modal-city-box">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M12 2a8 8 0 0 0-8 8c0 5.25 8 12 8 12s8-6.75 8-12a8 8 0 0 0-8-8z"/>
+            <circle cx="12" cy="10" r="3"/>
+          </svg>
+          <span id="weather-detail-city" class="weather-detail-city">--</span>
+          <button type="button" id="weather-refresh-btn" class="weather-mini-btn" title="刷新天气" aria-label="刷新天气">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+            </svg>
+          </button>
+        </div>
+        <div class="weather-header-right">
+          <span id="weather-update-time" class="weather-update-time">--:-- 更新</span>
+          <button type="button" id="weather-dialog-close-btn" class="dialog-close-icon" aria-label="关闭天气详情">×</button>
+        </div>
+      </div>
+
+      <!-- Hero 概览区 -->
+      <div class="weather-hero-section">
+        <div id="weather-hero-icon" class="weather-hero-icon-slot" aria-hidden="true"></div>
+        <div class="weather-hero-data">
+          <div class="weather-hero-temp-line">
+            <span id="weather-hero-temp" class="weather-hero-temp">--°</span>
+            <span id="weather-hero-desc" class="weather-hero-desc">--</span>
+          </div>
+          <div id="weather-hero-range" class="weather-hero-range">最高 --° · 最低 --°</div>
+        </div>
+      </div>
+
+      <!-- 6 宫格核心气象指标卡片 -->
+      <div class="weather-metrics-grid">
+        <div class="weather-metric-card">
+          <span class="metric-label">体感温度</span>
+          <span id="metric-apparent" class="metric-val">--°C</span>
+        </div>
+        <div class="weather-metric-card">
+          <span class="metric-label">相对湿度</span>
+          <span id="metric-humidity" class="metric-val">--%</span>
+        </div>
+        <div class="weather-metric-card">
+          <span class="metric-label">风速</span>
+          <span id="metric-wind" class="metric-val">-- km/h</span>
+        </div>
+        <div class="weather-metric-card">
+          <span class="metric-label">降水概率</span>
+          <span id="metric-precipitation" class="metric-val">--%</span>
+        </div>
+        <div class="weather-metric-card">
+          <span class="metric-label">紫外线指数</span>
+          <span id="metric-uv" class="metric-val">--</span>
+        </div>
+        <div class="weather-metric-card">
+          <span class="metric-label">气压</span>
+          <span id="metric-pressure" class="metric-val">-- hPa</span>
+        </div>
+      </div>
+
+      <!-- 24 小时气温趋势 -->
+      <div class="weather-sub-header">24 小时趋势</div>
+      <div id="weather-hourly-list" class="weather-hourly-list" tabindex="0" aria-label="24小时天气趋势"></div>
+
+      <!-- 未来 7 天预报 -->
+      <div class="weather-sub-header">未来 7 天预报</div>
+      <div id="weather-daily-list" class="weather-daily-list" aria-label="未来7天天气预报"></div>
+
+      <!-- 日出日落与重新定位底栏 -->
+      <div class="weather-modal-footer">
+        <div id="weather-sun-times" class="weather-sun-times">
+          <span>🌅 <span id="sun-rise-time">--:--</span></span>
+          <span>🌇 <span id="sun-set-time">--:--</span></span>
+        </div>
+        <button type="button" id="weather-relocate-btn" class="btn btn-secondary btn-xs" title="重新获取当前设备定位">
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 4px;">
+            <circle cx="12" cy="12" r="10"/>
+            <polygon points="12 8 8 12 12 16 16 12 12 8"/>
+          </svg>
+          重新定位
+        </button>
+      </div>
     </div>
   </dialog>
 

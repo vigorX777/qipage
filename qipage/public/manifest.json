@@ -14,7 +14,8 @@
     "storage",
     "unlimitedStorage",
     "favicon",
-    "scripting"
+    "scripting",
+    "geolocation"
   ],
   "optional_host_permissions": [
     "http://*/*",

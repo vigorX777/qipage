@@ -17,6 +17,13 @@ import { appearance } from '../utils/appearance';
 import { normalizeLayout, sameShortcuts, type ShortcutLayout } from '../utils/layout';
 import { createShortcutGrid } from './shortcut-grid';
 import { createIconLibrary } from './icon-library';
+import {
+  detectLocation,
+  fetchWeather,
+  getCachedWeather,
+  getWeatherIconSvg,
+  type WeatherData
+} from '../utils/weather';
 
 // ==========================================
 // 状态管理
@@ -35,6 +42,7 @@ let localRevision = 0;
 let currentDialogCustomIcon: string | null = null;
 let currentDialogLibraryIcon: LibrarySelection | undefined;
 let currentDialogBgColor: string | undefined = undefined;
+let currentWeatherData: WeatherData | null = null;
 
 const AI_ORIGINS: Record<'chatgpt' | 'grok' | 'gemini', string[]> = {
   chatgpt: ['https://chatgpt.com/*', 'https://*.chatgpt.com/*'],
@@ -122,6 +130,40 @@ const imagePreview = document.getElementById('image-preview') as HTMLImageElemen
 const removeImageBtn = document.getElementById('remove-image-btn') as HTMLButtonElement;
 const toastContainer = document.getElementById('toast-container') as HTMLDivElement;
 
+// 天气组件与详情弹窗 DOM
+const weatherWidget = document.getElementById('weather-widget') as HTMLDivElement | null;
+const weatherLoading = document.getElementById('weather-loading') as HTMLDivElement | null;
+const weatherContent = document.getElementById('weather-content') as HTMLDivElement | null;
+const weatherIconSlot = document.getElementById('weather-icon-slot') as HTMLDivElement | null;
+const weatherTemp = document.getElementById('weather-temp') as HTMLSpanElement | null;
+const weatherDesc = document.getElementById('weather-desc') as HTMLSpanElement | null;
+const weatherCity = document.getElementById('weather-city') as HTMLSpanElement | null;
+const weatherExtra = document.getElementById('weather-extra') as HTMLSpanElement | null;
+
+const weatherDialog = document.getElementById('weather-dialog') as HTMLDialogElement | null;
+const weatherDialogCloseBtn = document.getElementById('weather-dialog-close-btn') as HTMLButtonElement | null;
+const weatherRefreshBtn = document.getElementById('weather-refresh-btn') as HTMLButtonElement | null;
+const weatherRelocateBtn = document.getElementById('weather-relocate-btn') as HTMLButtonElement | null;
+
+const weatherDetailCity = document.getElementById('weather-detail-city') as HTMLSpanElement | null;
+const weatherUpdateTime = document.getElementById('weather-update-time') as HTMLSpanElement | null;
+const weatherHeroIcon = document.getElementById('weather-hero-icon') as HTMLDivElement | null;
+const weatherHeroTemp = document.getElementById('weather-hero-temp') as HTMLSpanElement | null;
+const weatherHeroDesc = document.getElementById('weather-hero-desc') as HTMLSpanElement | null;
+const weatherHeroRange = document.getElementById('weather-hero-range') as HTMLDivElement | null;
+
+const metricApparent = document.getElementById('metric-apparent') as HTMLSpanElement | null;
+const metricHumidity = document.getElementById('metric-humidity') as HTMLSpanElement | null;
+const metricWind = document.getElementById('metric-wind') as HTMLSpanElement | null;
+const metricPrecipitation = document.getElementById('metric-precipitation') as HTMLSpanElement | null;
+const metricUv = document.getElementById('metric-uv') as HTMLSpanElement | null;
+const metricPressure = document.getElementById('metric-pressure') as HTMLSpanElement | null;
+
+const weatherHourlyList = document.getElementById('weather-hourly-list') as HTMLDivElement | null;
+const weatherDailyList = document.getElementById('weather-daily-list') as HTMLDivElement | null;
+const sunRiseTime = document.getElementById('sun-rise-time') as HTMLSpanElement | null;
+const sunSetTime = document.getElementById('sun-set-time') as HTMLSpanElement | null;
+
 // ==========================================
 // 初始化流程
 // ==========================================
@@ -155,6 +197,9 @@ async function init() {
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
     if (currentConfig.theme === 'system') receiveConfig(currentConfig);
   });
+
+  // 8. 初始化天气服务
+  initWeather();
 }
 
 // ==========================================
@@ -864,6 +909,161 @@ function showToast(
     toast.style.transition = 'all 0.25s ease';
     setTimeout(() => toast.remove(), 250);
   }, duration);
+}
+
+// ==========================================
+// 天气系统核心交互与呈现
+// ==========================================
+function renderWeatherWidget(data: WeatherData) {
+  if (!weatherContent || !weatherIconSlot || !weatherTemp || !weatherDesc || !weatherCity || !weatherExtra || !weatherLoading) return;
+
+  weatherIconSlot.innerHTML = getWeatherIconSvg(data.conditionType, 28);
+  weatherTemp.textContent = `${data.temperature}°`;
+  weatherDesc.textContent = data.conditionText;
+  weatherCity.textContent = data.city;
+  weatherExtra.textContent = `体感 ${data.apparentTemperature}° · 湿度 ${data.humidity}%`;
+
+  weatherLoading.classList.add('hidden');
+  weatherContent.classList.remove('hidden');
+}
+
+function renderWeatherDialog(data: WeatherData) {
+  if (!weatherDialog || !weatherDetailCity || !weatherHeroTemp || !weatherHeroDesc || !weatherHeroRange || !weatherHeroIcon) return;
+
+  weatherDetailCity.textContent = data.city;
+  if (weatherUpdateTime) {
+    const timeStr = new Date(data.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    weatherUpdateTime.textContent = `${timeStr} 更新`;
+  }
+  weatherHeroIcon.innerHTML = getWeatherIconSvg(data.conditionType, 54);
+  weatherHeroTemp.textContent = `${data.temperature}°`;
+  weatherHeroDesc.textContent = data.conditionText;
+  weatherHeroRange.textContent = `最高 ${data.tempMax}° · 最低 ${data.tempMin}°`;
+
+  if (metricApparent) metricApparent.textContent = `${data.apparentTemperature}°C`;
+  if (metricHumidity) metricHumidity.textContent = `${data.humidity}%`;
+  if (metricWind) metricWind.textContent = `${data.windSpeed} km/h`;
+  if (metricPrecipitation) metricPrecipitation.textContent = `${data.precipitationProb}%`;
+  if (metricUv) metricUv.textContent = `${data.uvIndex}`;
+  if (metricPressure) metricPressure.textContent = `${data.pressure} hPa`;
+
+  if (sunRiseTime) sunRiseTime.textContent = data.sunrise;
+  if (sunSetTime) sunSetTime.textContent = data.sunset;
+
+  // 渲染 24 小时气温趋势
+  if (weatherHourlyList) {
+    weatherHourlyList.replaceChildren();
+    data.hourly.forEach((item) => {
+      const card = document.createElement('div');
+      card.className = 'hourly-card';
+      card.innerHTML = `
+        <span class="hourly-time">${item.time}</span>
+        <div class="hourly-icon">${getWeatherIconSvg(item.conditionType, 22)}</div>
+        <span class="hourly-temp">${item.temp}°</span>
+      `;
+      weatherHourlyList.append(card);
+    });
+  }
+
+  // 渲染未来 7 天天气预报
+  if (weatherDailyList) {
+    weatherDailyList.replaceChildren();
+    data.daily.forEach((item) => {
+      const row = document.createElement('div');
+      row.className = 'daily-row';
+      row.innerHTML = `
+        <span class="daily-date">${item.date}</span>
+        <div class="daily-cond">
+          <div class="daily-mini-icon">${getWeatherIconSvg(item.conditionType, 20)}</div>
+          <span>${item.conditionText}</span>
+        </div>
+        <div class="daily-temp-range">
+          <span class="daily-temp-max">${item.tempMax}°</span>
+          <span class="daily-temp-min">${item.tempMin}°</span>
+        </div>
+      `;
+      weatherDailyList.append(row);
+    });
+  }
+}
+
+async function loadWeather(forceRefresh = false) {
+  // 优先加载本地 30 分钟有效缓存，秒开呈现
+  if (!forceRefresh) {
+    const cached = getCachedWeather();
+    if (cached) {
+      currentWeatherData = cached;
+      renderWeatherWidget(cached);
+      return;
+    }
+  }
+
+  try {
+    const loc = await detectLocation();
+    const data = await fetchWeather(loc.lat, loc.lon, loc.city);
+    currentWeatherData = data;
+    renderWeatherWidget(data);
+    if (weatherDialog?.open) {
+      renderWeatherDialog(data);
+    }
+  } catch (err) {
+    console.warn('[qipage] 获取天气数据异常:', err);
+    if (weatherLoading && (!weatherContent || weatherContent.classList.contains('hidden'))) {
+      weatherLoading.innerHTML = '<span style="color:var(--text-muted);font-size:12px;cursor:pointer;">天气获取重试</span>';
+      weatherLoading.onclick = () => loadWeather(true);
+    }
+  }
+}
+
+function initWeather() {
+  if (!weatherWidget) return;
+
+  // 1. 点击天气组件打开详情弹窗
+  weatherWidget.addEventListener('click', () => {
+    if (currentWeatherData) {
+      renderWeatherDialog(currentWeatherData);
+      weatherDialog?.showModal();
+    } else {
+      loadWeather(true);
+    }
+  });
+
+  weatherWidget.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      weatherWidget.click();
+    }
+  });
+
+  // 2. 弹窗关闭按钮与背景点击
+  weatherDialogCloseBtn?.addEventListener('click', () => weatherDialog?.close());
+  weatherDialog?.addEventListener('click', (e) => {
+    if (e.target === weatherDialog) {
+      weatherDialog.close();
+    }
+  });
+
+  // 3. 刷新按钮
+  weatherRefreshBtn?.addEventListener('click', async () => {
+    showToast('正在更新最新天气...');
+    await loadWeather(true);
+    showToast('天气数据已刷新');
+  });
+
+  // 4. 重新定位按钮
+  weatherRelocateBtn?.addEventListener('click', async () => {
+    showToast('正在探测设备地理位置...');
+    try {
+      localStorage.removeItem('qipage_weather_data_v1');
+      await loadWeather(true);
+      showToast('已更新定位与天气');
+    } catch {
+      showToast('重新定位失败，已恢复默认');
+    }
+  });
+
+  // 5. 初始加载天气
+  loadWeather();
 }
 
 // 页面加载启动

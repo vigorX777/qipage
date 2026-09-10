@@ -1,0 +1,151 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import {
+  parseWmoCode,
+  getWeatherIconSvg,
+  getCachedWeather,
+  saveCachedWeather,
+  type WeatherData
+} from '../src/utils/weather';
+
+let store: Record<string, string> = {};
+const mockLocalStorage = {
+  getItem: (key: string) => store[key] ?? null,
+  setItem: (key: string, value: string) => { store[key] = value; },
+  removeItem: (key: string) => { delete store[key]; },
+  clear: () => { store = {}; }
+};
+vi.stubGlobal('localStorage', mockLocalStorage);
+
+describe('weather utility module', () => {
+  beforeEach(() => {
+    mockLocalStorage.clear();
+  });
+
+  describe('parseWmoCode', () => {
+    it('correctly maps sunny day code 0', () => {
+      const day = parseWmoCode(0, true);
+      expect(day.text).toBe('晴');
+      expect(day.type).toBe('clear');
+
+      const night = parseWmoCode(0, false);
+      expect(night.text).toBe('晴朗');
+      expect(night.type).toBe('clear-night');
+    });
+
+    it('correctly maps cloudy codes 1 and 2', () => {
+      const res = parseWmoCode(2, true);
+      expect(res.text).toBe('多云');
+      expect(res.type).toBe('cloudy');
+    });
+
+    it('correctly maps overcast code 3', () => {
+      const res = parseWmoCode(3, true);
+      expect(res.text).toBe('阴天');
+      expect(res.type).toBe('overcast');
+    });
+
+    it('correctly maps rain codes 51-67 and 80-82', () => {
+      expect(parseWmoCode(53, true).type).toBe('rain');
+      expect(parseWmoCode(61, true).type).toBe('rain');
+      expect(parseWmoCode(65, true).type).toBe('rain');
+      expect(parseWmoCode(81, true).type).toBe('rain');
+    });
+
+    it('correctly maps snow codes 71-77 and 85-86', () => {
+      expect(parseWmoCode(71, true).type).toBe('snow');
+      expect(parseWmoCode(85, true).type).toBe('snow');
+    });
+
+    it('correctly maps thunderstorm code 95', () => {
+      const res = parseWmoCode(95, true);
+      expect(res.text).toBe('雷阵雨');
+      expect(res.type).toBe('thunderstorm');
+    });
+
+    it('correctly maps fog code 45', () => {
+      const res = parseWmoCode(45, true);
+      expect(res.text).toBe('大雾');
+      expect(res.type).toBe('fog');
+    });
+  });
+
+  describe('getWeatherIconSvg', () => {
+    it('generates valid svg elements for all conditions', () => {
+      const conditions = [
+        'clear',
+        'clear-night',
+        'cloudy',
+        'overcast',
+        'rain',
+        'thunderstorm',
+        'snow',
+        'fog',
+        'wind'
+      ] as const;
+
+      for (const cond of conditions) {
+        const svg = getWeatherIconSvg(cond, 32);
+        expect(svg).toContain('<svg');
+        expect(svg).toContain('class="weather-anim-svg"');
+        expect(svg).toContain('</svg>');
+      }
+    });
+
+    it('contains sun spin animation on clear', () => {
+      const svg = getWeatherIconSvg('clear', 32);
+      expect(svg).toContain('anim-sun-spin');
+      expect(svg).toContain('anim-sun-pulse');
+    });
+
+    it('contains raindrops on rain', () => {
+      const svg = getWeatherIconSvg('rain', 32);
+      expect(svg).toContain('anim-raindrops');
+      expect(svg).toContain('rain-drop');
+    });
+  });
+
+  describe('caching mechanism', () => {
+    const mockData: WeatherData = {
+      city: '上海',
+      lat: 31.23,
+      lon: 121.47,
+      temperature: 24,
+      apparentTemperature: 23,
+      humidity: 60,
+      windSpeed: 10,
+      pressure: 1013,
+      uvIndex: 4,
+      precipitationProb: 0,
+      weatherCode: 0,
+      conditionText: '晴',
+      conditionType: 'clear',
+      isDay: true,
+      tempMax: 27,
+      tempMin: 18,
+      sunrise: '05:30',
+      sunset: '18:10',
+      hourly: [],
+      daily: [],
+      updatedAt: Date.now()
+    };
+
+    it('saves and retrieves cached weather within TTL', () => {
+      expect(getCachedWeather()).toBeNull();
+      saveCachedWeather(mockData);
+
+      const retrieved = getCachedWeather();
+      expect(retrieved).not.toBeNull();
+      expect(retrieved?.city).toBe('上海');
+      expect(retrieved?.temperature).toBe(24);
+    });
+
+    it('returns null if cached weather is older than 30 minutes', () => {
+      const expiredData = {
+        ...mockData,
+        updatedAt: Date.now() - 31 * 60 * 1000
+      };
+      saveCachedWeather(expiredData);
+      expect(getCachedWeather()).toBeNull();
+    });
+  });
+});
