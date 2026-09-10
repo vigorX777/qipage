@@ -221,6 +221,50 @@ describe('weather utility module', () => {
       expect(rainScene).toContain('anim-rain-streaks');
     });
   });
+
+  describe('Clock-Weather-Card Math & Gradient Engine', () => {
+    it('calculates bar range percentages accurately', async () => {
+      const { calculateBarRangePercents } = await import('../src/utils/weather');
+      // Global range: 10°C to 30°C. Day range: 15°C to 25°C.
+      const res = calculateBarRangePercents(10, 30, 15, 25);
+      expect(res.startPercent).toBe(25);
+      expect(res.endPercent).toBe(75);
+
+      // Handle equal min and max
+      const singleTemp = calculateBarRangePercents(20, 20, 20, 20);
+      expect(singleTemp.startPercent).toBe(0);
+      expect(singleTemp.endPercent).toBe(100);
+    });
+
+    it('calculates current temperature indicator position', async () => {
+      const { calculateCurrentTempIndicator } = await import('../src/utils/weather');
+      // Day range: 10°C to 20°C, current: 15°C
+      const res = calculateCurrentTempIndicator(10, 20, 15);
+      expect(res).not.toBeNull();
+      expect(res?.indicatorPosition).toBe(50);
+      expect(res?.moveRight).toBe(0.5);
+
+      // Null when current temp is null
+      expect(calculateCurrentTempIndicator(10, 20, null)).toBeNull();
+
+      // Clamped when current temp is slightly outside
+      const clamped = calculateCurrentTempIndicator(10, 20, 25);
+      expect(clamped?.indicatorPosition).toBe(100);
+    });
+
+    it('creates linear gradient string based on temperature range', async () => {
+      const { createGradientString } = await import('../src/utils/weather');
+      const grad = createGradientString(15, 28);
+      expect(grad).toContain('rgb(');
+      expect(grad).toContain('0%');
+      expect(grad).toContain('100%');
+
+      // Equal temperatures
+      const singleGrad = createGradientString(20, 20);
+      expect(singleGrad).toContain('0%');
+      expect(singleGrad).toContain('100%');
+    });
+  });
 });
 
 

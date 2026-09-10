@@ -776,3 +776,108 @@ export async function fetchWeather(lat: number, lon: number, cityName: string): 
   saveCachedWeather(weatherData);
   return weatherData;
 }
+
+/**
+ * =========================================================================
+ * Clock-Weather-Card iOS 风格温度渐变条与指标计算引擎
+ * =========================================================================
+ */
+
+export class Rgb {
+  constructor(public r: number, public g: number, public b: number) {}
+  toRgbString(): string {
+    return `rgb(${this.r}, ${this.g}, ${this.b})`;
+  }
+}
+
+export const GRADIENT_STOPS: [number, Rgb][] = [
+  [-20, new Rgb(0, 60, 98)],     // dark blue
+  [-10, new Rgb(120, 162, 204)], // colder blue
+  [0,   new Rgb(164, 195, 210)], // ice blue
+  [10,  new Rgb(121, 210, 179)], // turquoise / mint
+  [20,  new Rgb(252, 245, 112)], // warm yellow
+  [30,  new Rgb(255, 150, 79)],  // orange
+  [40,  new Rgb(255, 192, 159)]  // coral / red
+];
+
+export function linearizeColor(temp: number, left: [number, Rgb], right: [number, Rgb]): Rgb {
+  const [tempLeft, colorLeft] = left;
+  const [tempRight, colorRight] = right;
+  const ratio = Math.max(0, Math.min(1, (temp - tempLeft) / (tempRight - tempLeft)));
+  return new Rgb(
+    Math.round(colorLeft.r + ratio * (colorRight.r - colorLeft.r)),
+    Math.round(colorLeft.g + ratio * (colorRight.g - colorLeft.g)),
+    Math.round(colorLeft.b + ratio * (colorRight.b - colorLeft.b))
+  );
+}
+
+export function getColorForTemperature(temp: number): Rgb {
+  if (temp <= GRADIENT_STOPS[0][0]) return GRADIENT_STOPS[0][1];
+  if (temp >= GRADIENT_STOPS[GRADIENT_STOPS.length - 1][0]) return GRADIENT_STOPS[GRADIENT_STOPS.length - 1][1];
+  for (let i = 1; i < GRADIENT_STOPS.length; i++) {
+    if (temp <= GRADIENT_STOPS[i][0]) {
+      return linearizeColor(temp, GRADIENT_STOPS[i - 1], GRADIENT_STOPS[i]);
+    }
+  }
+  return GRADIENT_STOPS[GRADIENT_STOPS.length - 1][1];
+}
+
+export function calculateBarRangePercents(
+  minTemp: number,
+  maxTemp: number,
+  minTempDay: number,
+  maxTempDay: number
+): { startPercent: number; endPercent: number } {
+  if (maxTemp === minTemp) {
+    return { startPercent: 0, endPercent: 100 };
+  }
+  const startPercent = (100 / (maxTemp - minTemp)) * (minTempDay - minTemp);
+  const endPercent = (100 / (maxTemp - minTemp)) * (maxTempDay - minTemp);
+  return {
+    startPercent: Math.max(0, Math.min(100, Math.round(startPercent * 10) / 10)),
+    endPercent: Math.max(0, Math.min(100, Math.round(endPercent * 10) / 10))
+  };
+}
+
+export function calculateCurrentTempIndicator(
+  minTempDay: number,
+  maxTempDay: number,
+  currentTemp: number | null
+): { indicatorPosition: number; moveRight: number } | null {
+  if (currentTemp === null) return null;
+  const clampedTemp = Math.max(minTempDay, Math.min(maxTempDay, currentTemp));
+  if (maxTempDay === minTempDay) {
+    return { indicatorPosition: 50, moveRight: 0.5 };
+  }
+  const indicatorPosition = (100 / (maxTempDay - minTempDay)) * (clampedTemp - minTempDay);
+  const moveRight = (clampedTemp - minTempDay) / (maxTempDay - minTempDay);
+  return {
+    indicatorPosition: Math.round(indicatorPosition * 10) / 10,
+    moveRight: Math.round(moveRight * 100) / 100
+  };
+}
+
+export function createGradientString(minTempDay: number, maxTempDay: number): string {
+  if (minTempDay === maxTempDay) {
+    const c = getColorForTemperature(minTempDay);
+    return `${c.toRgbString()} 0%, ${c.toRgbString()} 100%`;
+  }
+  const cStart = getColorForTemperature(minTempDay);
+  const cEnd = getColorForTemperature(maxTempDay);
+
+  const intermediateStops: { pos: number; color: Rgb }[] = [];
+  for (const [t, color] of GRADIENT_STOPS) {
+    if (t > minTempDay && t < maxTempDay) {
+      const pos = ((t - minTempDay) / (maxTempDay - minTempDay)) * 100;
+      intermediateStops.push({ pos: Math.round(pos), color });
+    }
+  }
+
+  const parts = [`${cStart.toRgbString()} 0%`];
+  for (const stop of intermediateStops) {
+    parts.push(`${stop.color.toRgbString()} ${stop.pos}%`);
+  }
+  parts.push(`${cEnd.toRgbString()} 100%`);
+  return parts.join(', ');
+}
+
