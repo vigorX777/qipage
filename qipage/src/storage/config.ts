@@ -36,9 +36,9 @@ export const DEFAULT_CONFIG: UserConfig = {
   bgGradientLight: DEFAULT_GRADIENTS_LIGHT[0],
   bgGradientDark: DEFAULT_GRADIENTS_DARK[0],
   bgMaskOpacity: 0,
-  weatherProvider: 'open-meteo',
-  qweatherApiKey: '',
-  qweatherApiHost: '',
+  weatherProvider: 'qweather',
+  qweatherApiKey: 'f94cdd0bff9d42f59472199049e2fa50',
+  qweatherApiHost: 'nf3wt4t4hr.re.qweatherapi.com',
   amapApiKey: '',
   shortcuts: DEFAULT_SHORTCUTS
 };
@@ -62,8 +62,12 @@ export function normalizeConfig(stored: Partial<UserConfig> | null = {}): UserCo
     weatherProvider: (stored.weatherProvider === 'qweather' || stored.weatherProvider === 'amap' || stored.weatherProvider === 'open-meteo')
       ? stored.weatherProvider
       : DEFAULT_CONFIG.weatherProvider,
-    qweatherApiKey: typeof stored.qweatherApiKey === 'string' ? stored.qweatherApiKey.trim() : '',
-    qweatherApiHost: typeof stored.qweatherApiHost === 'string' ? stored.qweatherApiHost.trim() : '',
+    qweatherApiKey: typeof stored.qweatherApiKey === 'string' && stored.qweatherApiKey.trim() !== ''
+      ? stored.qweatherApiKey.trim()
+      : DEFAULT_CONFIG.qweatherApiKey,
+    qweatherApiHost: typeof stored.qweatherApiHost === 'string' && stored.qweatherApiHost.trim() !== ''
+      ? stored.qweatherApiHost.trim()
+      : DEFAULT_CONFIG.qweatherApiHost,
     amapApiKey: typeof stored.amapApiKey === 'string' ? stored.amapApiKey.trim() : '',
     shortcuts: stored.shortcuts || structuredClone(DEFAULT_SHORTCUTS)
   };
