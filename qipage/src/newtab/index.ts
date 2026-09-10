@@ -21,16 +21,16 @@ import {
   detectLocation,
   fetchWeather,
   getCachedWeather,
-  getWeatherIconSvg,
-  getSunStatusText,
-  getCardThemeClass,
-  getCinematicSceneHtml,
+  calculateBarRangePercents,
+  calculateCurrentTempIndicator,
+  createGradientString,
   saveCustomLocation,
   clearCustomLocation,
   searchCityLocation,
   POPULAR_CITIES,
   type WeatherData
 } from '../utils/weather';
+import { renderBasmiliusIconHtml } from '../utils/weather-icons';
 
 // ==========================================
 // 状态管理
@@ -141,13 +141,12 @@ const toastContainer = document.getElementById('toast-container') as HTMLDivElem
 const weatherWidget = document.getElementById('weather-widget') as HTMLDivElement | null;
 const weatherLoading = document.getElementById('weather-loading') as HTMLDivElement | null;
 const weatherContent = document.getElementById('weather-content') as HTMLDivElement | null;
-const weatherSceneLayer = document.getElementById('weather-scene-layer') as HTMLDivElement | null;
-const weatherTemp = document.getElementById('weather-temp') as HTMLSpanElement | null;
-const weatherCity = document.getElementById('weather-city') as HTMLSpanElement | null;
-const weatherSunStatus = document.getElementById('weather-sun-status') as HTMLDivElement | null;
-const dockWind = document.getElementById('dock-wind') as HTMLSpanElement | null;
-const dockHumidity = document.getElementById('dock-humidity') as HTMLSpanElement | null;
-const dockUvi = document.getElementById('dock-uvi') as HTMLSpanElement | null;
+const weatherCompactIcon = document.getElementById('weather-compact-icon') as HTMLDivElement | null;
+const weatherLiveTime = document.getElementById('weather-live-time') as HTMLSpanElement | null;
+const weatherLiveDate = document.getElementById('weather-live-date') as HTMLSpanElement | null;
+const weatherCompactTemp = document.getElementById('weather-compact-temp') as HTMLSpanElement | null;
+const weatherCompactDesc = document.getElementById('weather-compact-desc') as HTMLSpanElement | null;
+const weatherCompactCity = document.getElementById('weather-compact-city') as HTMLSpanElement | null;
 
 const weatherDialog = document.getElementById('weather-dialog') as HTMLDialogElement | null;
 const weatherDialogCloseBtn = document.getElementById('weather-dialog-close-btn') as HTMLButtonElement | null;
@@ -161,20 +160,20 @@ const weatherCitySearchResults = document.getElementById('weather-city-search-re
 
 const weatherDetailCity = document.getElementById('weather-detail-city') as HTMLSpanElement | null;
 const weatherUpdateTime = document.getElementById('weather-update-time') as HTMLSpanElement | null;
-const weatherHeroIcon = document.getElementById('weather-hero-icon') as HTMLDivElement | null;
-const weatherHeroTemp = document.getElementById('weather-hero-temp') as HTMLSpanElement | null;
-const weatherHeroDesc = document.getElementById('weather-hero-desc') as HTMLSpanElement | null;
-const weatherHeroRange = document.getElementById('weather-hero-range') as HTMLDivElement | null;
 
-const metricApparent = document.getElementById('metric-apparent') as HTMLSpanElement | null;
-const metricHumidity = document.getElementById('metric-humidity') as HTMLSpanElement | null;
-const metricWind = document.getElementById('metric-wind') as HTMLSpanElement | null;
-const metricPrecipitation = document.getElementById('metric-precipitation') as HTMLSpanElement | null;
-const metricUv = document.getElementById('metric-uv') as HTMLSpanElement | null;
-const metricPressure = document.getElementById('metric-pressure') as HTMLSpanElement | null;
+// Clock-Weather-Card Modal DOM
+const cwcTodayIcon = document.getElementById('cwc-today-icon') as HTMLDivElement | null;
+const cwcTodayDesc = document.getElementById('cwc-today-desc') as HTMLSpanElement | null;
+const cwcTodayTemp = document.getElementById('cwc-today-temp') as HTMLSpanElement | null;
+const cwcLiveClock = document.getElementById('cwc-live-clock') as HTMLDivElement | null;
+const cwcLiveDate = document.getElementById('cwc-live-date') as HTMLDivElement | null;
+const cwcForecastList = document.getElementById('cwc-forecast-list') as HTMLDivElement | null;
 
-const weatherHourlyList = document.getElementById('weather-hourly-list') as HTMLDivElement | null;
-const weatherDailyList = document.getElementById('weather-daily-list') as HTMLDivElement | null;
+const metricApparent = document.getElementById('metric-apparent') as HTMLElement | null;
+const metricHumidity = document.getElementById('metric-humidity') as HTMLElement | null;
+const metricWind = document.getElementById('metric-wind') as HTMLElement | null;
+const metricPrecipitation = document.getElementById('metric-precipitation') as HTMLElement | null;
+
 const sunRiseTime = document.getElementById('sun-rise-time') as HTMLSpanElement | null;
 const sunSetTime = document.getElementById('sun-set-time') as HTMLSpanElement | null;
 
@@ -926,33 +925,41 @@ function showToast(
 }
 
 // ==========================================
-// 天气系统核心交互与呈现
+// 天气与时钟系统核心交互与呈现 (Clock-Weather-Card)
 // ==========================================
+
+function updateLiveClock() {
+  const now = new Date();
+  const hours = String(now.getHours()).padStart(2, '0');
+  const minutes = String(now.getMinutes()).padStart(2, '0');
+  const timeStr = `${hours}:${minutes}`;
+
+  const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+  const month = now.getMonth() + 1;
+  const day = now.getDate();
+  const weekday = weekdays[now.getDay()];
+  const dateStr = `${month}月${day}日 ${weekday}`;
+  const fullDateStr = `${weekday}, ${month}月${day}日`;
+
+  if (weatherLiveTime) weatherLiveTime.textContent = timeStr;
+  if (weatherLiveDate) weatherLiveDate.textContent = dateStr;
+
+  if (cwcLiveClock) cwcLiveClock.textContent = timeStr;
+  if (cwcLiveDate) cwcLiveDate.textContent = fullDateStr;
+}
+
 function renderWeatherWidget(data: WeatherData) {
-  if (!weatherContent || !weatherTemp || !weatherCity || !weatherLoading) return;
+  if (!weatherContent || !weatherLoading) return;
 
-  // 1. 设置自适应主题色背景
-  if (weatherWidget) {
-    const themeClass = getCardThemeClass(data.conditionType, data.isDay);
-    weatherWidget.className = `weather-card ${themeClass}`;
+  if (weatherCompactIcon) {
+    weatherCompactIcon.innerHTML = renderBasmiliusIconHtml(data.conditionType, data.isDay, true, 'compact-icon-img', data.conditionText);
   }
 
-  // 2. 渲染拟真天气场景矢量图
-  if (weatherSceneLayer) {
-    weatherSceneLayer.innerHTML = getCinematicSceneHtml(data.conditionType, data.isDay);
-  }
+  if (weatherCompactTemp) weatherCompactTemp.textContent = `${data.temperature}°`;
+  if (weatherCompactDesc) weatherCompactDesc.textContent = data.conditionText;
+  if (weatherCompactCity) weatherCompactCity.textContent = data.city;
 
-  // 3. 渲染核心气象信息
-  weatherTemp.textContent = `${data.temperature}`;
-  weatherCity.textContent = data.city;
-  if (weatherSunStatus) {
-    weatherSunStatus.textContent = getSunStatusText(data);
-  }
-
-  // 4. 渲染底部三列数据 Dock 栏
-  if (dockWind) dockWind.textContent = `${data.windSpeed} km/h`;
-  if (dockHumidity) dockHumidity.textContent = `${data.humidity}%`;
-  if (dockUvi) dockUvi.textContent = `${data.uvIndex}`;
+  updateLiveClock();
 
   weatherLoading.classList.add('hidden');
   weatherContent.classList.remove('hidden');
@@ -1019,7 +1026,7 @@ async function handleCitySearch() {
 }
 
 function renderWeatherDialog(data: WeatherData) {
-  if (!weatherDialog || !weatherDetailCity || !weatherHeroTemp || !weatherHeroDesc || !weatherHeroRange || !weatherHeroIcon) return;
+  if (!weatherDialog || !weatherDetailCity) return;
 
   weatherDetailCity.textContent = data.city;
   renderCityChips(data.city);
@@ -1028,54 +1035,60 @@ function renderWeatherDialog(data: WeatherData) {
     const timeStr = new Date(data.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     weatherUpdateTime.textContent = `${timeStr} 更新`;
   }
-  weatherHeroIcon.innerHTML = getCinematicSceneHtml(data.conditionType, data.isDay);
-  weatherHeroTemp.textContent = `${data.temperature}°`;
-  weatherHeroDesc.textContent = data.conditionText;
-  weatherHeroRange.textContent = `最高 ${data.tempMax}° · 最低 ${data.tempMin}°`;
+
+  // Today Section
+  if (cwcTodayIcon) {
+    cwcTodayIcon.innerHTML = renderBasmiliusIconHtml(data.conditionType, data.isDay, true, 'cwc-hero-icon-img', data.conditionText);
+  }
+  if (cwcTodayDesc) cwcTodayDesc.textContent = data.conditionText;
+  if (cwcTodayTemp) cwcTodayTemp.textContent = `${data.temperature}°C`;
+
+  updateLiveClock();
 
   if (metricApparent) metricApparent.textContent = `${data.apparentTemperature}°C`;
   if (metricHumidity) metricHumidity.textContent = `${data.humidity}%`;
   if (metricWind) metricWind.textContent = `${data.windSpeed} km/h`;
   if (metricPrecipitation) metricPrecipitation.textContent = `${data.precipitationProb}%`;
-  if (metricUv) metricUv.textContent = `${data.uvIndex}`;
-  if (metricPressure) metricPressure.textContent = `${data.pressure} hPa`;
 
   if (sunRiseTime) sunRiseTime.textContent = data.sunrise;
   if (sunSetTime) sunSetTime.textContent = data.sunset;
 
-  // 渲染 24 小时气温趋势
-  if (weatherHourlyList) {
-    weatherHourlyList.replaceChildren();
-    data.hourly.forEach((item) => {
-      const card = document.createElement('div');
-      card.className = 'hourly-card';
-      card.innerHTML = `
-        <span class="hourly-time">${item.time}</span>
-        <div class="hourly-icon">${getWeatherIconSvg(item.conditionType, 24)}</div>
-        <span class="hourly-temp">${item.temp}°</span>
-      `;
-      weatherHourlyList.append(card);
-    });
-  }
+  // Render 7-day forecast with iOS-style gradient temperature bars
+  if (cwcForecastList && data.daily.length > 0) {
+    cwcForecastList.replaceChildren();
 
-  // 渲染未来 7 天天气预报
-  if (weatherDailyList) {
-    weatherDailyList.replaceChildren();
-    data.daily.forEach((item) => {
+    const allMins = data.daily.map((d) => d.tempMin);
+    const allMaxs = data.daily.map((d) => d.tempMax);
+    if (typeof data.temperature === 'number') {
+      allMins.push(data.temperature);
+      allMaxs.push(data.temperature);
+    }
+    const globalMin = Math.min(...allMins);
+    const globalMax = Math.max(...allMaxs);
+
+    data.daily.forEach((item, idx) => {
+      const isToday = idx === 0;
+      const dayLabel = isToday ? '今天' : item.date.split(' · ')[0];
+      const { startPercent, endPercent } = calculateBarRangePercents(globalMin, globalMax, item.tempMin, item.tempMax);
+      const gradient = createGradientString(item.tempMin, item.tempMax);
+      const indicator = isToday ? calculateCurrentTempIndicator(item.tempMin, item.tempMax, data.temperature) : null;
+      const iconHtml = renderBasmiliusIconHtml(item.conditionType, true, false, 'cwc-forecast-icon-img', item.conditionText);
+
       const row = document.createElement('div');
-      row.className = 'daily-row';
+      row.className = 'cwc-forecast-row';
       row.innerHTML = `
-        <span class="daily-date">${item.date}</span>
-        <div class="daily-cond">
-          <div class="daily-mini-icon">${getWeatherIconSvg(item.conditionType, 22)}</div>
-          <span>${item.conditionText}</span>
+        <span class="cwc-col-day">${dayLabel}</span>
+        <span class="cwc-col-icon">${iconHtml}</span>
+        <span class="cwc-col-min">${item.tempMin}°</span>
+        <div class="cwc-col-bar">
+          <div class="cwc-bar-track"></div>
+          <div class="cwc-bar-range" style="left: ${startPercent}%; right: ${Math.max(0, 100 - endPercent)}%; background: linear-gradient(to right, ${gradient});">
+            ${indicator ? `<div class="cwc-indicator-dot" style="left: ${indicator.indicatorPosition}%;"></div>` : ''}
+          </div>
         </div>
-        <div class="daily-temp-range">
-          <span class="daily-temp-max">${item.tempMax}°</span>
-          <span class="daily-temp-min">${item.tempMin}°</span>
-        </div>
+        <span class="cwc-col-max">${item.tempMax}°</span>
       `;
-      weatherDailyList.append(row);
+      cwcForecastList.appendChild(row);
     });
   }
 }
@@ -1110,6 +1123,10 @@ async function loadWeather(forceRefresh = false) {
 
 function initWeather() {
   if (!weatherWidget) return;
+
+  // 0. 启动每秒秒级时钟
+  updateLiveClock();
+  setInterval(updateLiveClock, 1000);
 
   // 1. 点击天气组件打开详情弹窗
   weatherWidget.addEventListener('click', () => {
