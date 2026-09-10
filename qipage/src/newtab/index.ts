@@ -953,6 +953,19 @@ function renderWeatherWidget(data: WeatherData) {
 
   if (weatherCompactIcon) {
     weatherCompactIcon.innerHTML = renderBasmiliusIconHtml(data.conditionType, data.isDay, true, 'compact-icon-img', data.conditionText);
+    let glowTheme = 'cloudy';
+    if (!data.isDay) {
+      glowTheme = 'night';
+    } else if (data.conditionType === 'clear') {
+      glowTheme = 'sunny';
+    } else if (data.conditionType === 'rain' || data.conditionType === 'thunderstorm') {
+      glowTheme = 'rain';
+    } else if (data.conditionType === 'snow') {
+      glowTheme = 'snow';
+    } else {
+      glowTheme = 'cloudy';
+    }
+    weatherCompactIcon.setAttribute('data-weather-glow', glowTheme);
   }
 
   if (weatherCompactTemp) weatherCompactTemp.textContent = `${data.temperature}°`;
