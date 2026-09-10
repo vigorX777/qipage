@@ -1309,7 +1309,7 @@ function renderWeatherDialog(data: WeatherData) {
     cwcTodayIcon.innerHTML = renderBasmiliusIconHtml(data.conditionType, data.isDay, true, 'cwc-hero-icon-img', data.conditionText);
   }
   if (cwcTodayDesc) cwcTodayDesc.textContent = data.conditionText;
-  if (cwcTodayTemp) cwcTodayTemp.textContent = `${data.temperature}°C`;
+  if (cwcTodayTemp) cwcTodayTemp.textContent = `${data.temperature}°`;
 
   updateLiveClock();
 

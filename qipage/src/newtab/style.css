@@ -59,9 +59,9 @@
   --scrim-color: rgba(15, 23, 42, 0.65);
   --drawer-bg: rgba(30, 41, 59, 0.96);
   --dialog-bg: rgba(30, 41, 59, 0.98);
-  --shortcut-icon-bg: rgba(255, 255, 255, 0.08);
-  --shortcut-icon-border: rgba(255, 255, 255, 0.12);
-  --shortcut-icon-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  --shortcut-icon-bg: #ffffff;
+  --shortcut-icon-border: rgba(255, 255, 255, 0.15);
+  --shortcut-icon-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -86,9 +86,9 @@
     --scrim-color: rgba(15, 23, 42, 0.65);
     --drawer-bg: rgba(30, 41, 59, 0.96);
     --dialog-bg: rgba(30, 41, 59, 0.98);
-    --shortcut-icon-bg: rgba(255, 255, 255, 0.08);
-    --shortcut-icon-border: rgba(255, 255, 255, 0.12);
-    --shortcut-icon-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+    --shortcut-icon-bg: #ffffff;
+    --shortcut-icon-border: rgba(255, 255, 255, 0.15);
+    --shortcut-icon-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
   }
 }
 
@@ -521,7 +521,7 @@ html:not([data-theme="light"]) .engine-tab[data-engine="grok"].active {
 
 [data-theme="dark"] .shortcut-icon-img,
 html:not([data-theme="light"]) .shortcut-icon-img {
-  filter: drop-shadow(0 0 1.2px rgba(255, 255, 255, 0.7)) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
+  filter: none;
 }
 
 .shortcut-fallback-letter {
@@ -2039,13 +2039,13 @@ button:disabled { opacity: .45; cursor: default; }
    Clock-Weather-Card 经典卡片布局与 iOS 风格温度胶囊条
    ========================================================================== */
 
-/* Today 区域 (大动态矢量图标 + 大号数字时钟 + 日期与指标) */
+/* Today 区域 (超大动态矢量图标 + 核心大温度与气象指标，无时间日期) */
 .cwc-today-section {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 14px 18px;
+  justify-content: flex-start;
+  gap: 20px;
+  padding: 18px 22px;
   background: var(--bg-surface-elevated, rgba(255, 255, 255, 0.05));
   border: 1px solid var(--border-color);
   border-radius: 20px;
@@ -2053,8 +2053,8 @@ button:disabled { opacity: .45; cursor: default; }
 }
 
 .cwc-today-left {
-  width: 96px;
-  height: 96px;
+  width: 130px;
+  height: 130px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -2070,48 +2070,58 @@ button:disabled { opacity: .45; cursor: default; }
 }
 
 .cwc-hero-icon-img {
-  width: 90px;
-  height: 90px;
+  width: 125px;
+  height: 125px;
+  max-width: 125px;
+  max-height: 125px;
   object-fit: contain;
-  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.08));
+  filter: drop-shadow(0 12px 24px rgba(56, 148, 244, 0.20))
+          drop-shadow(0 4px 10px rgba(0, 0, 0, 0.10));
+  transition: transform 0.3s ease;
+}
+
+[data-theme="dark"] .cwc-hero-icon-img {
+  filter: drop-shadow(0 14px 28px rgba(96, 165, 250, 0.25))
+          drop-shadow(0 4px 12px rgba(0, 0, 0, 0.4));
 }
 
 .cwc-today-right {
   display: flex;
   flex-direction: column;
   flex: 1;
-  align-items: flex-end;
-  text-align: right;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
 }
 
-.cwc-today-meta-top {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text-secondary);
+.cwc-today-hero-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 2px;
 }
 
-.cwc-large-clock {
-  font-size: 3.6rem;
+.cwc-hero-temp {
+  font-size: 3.8rem;
   font-weight: 300;
   line-height: 1;
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
-  margin: 4px 0 2px;
   letter-spacing: -0.04em;
 }
 
-.cwc-date-text {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-muted);
-  margin-bottom: 8px;
+.cwc-hero-desc {
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--accent-color, #3b82f6);
 }
 
 .cwc-submetrics-pills {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  justify-content: flex-end;
+  justify-content: flex-start;
 }
 
 .cwc-pill {

@@ -319,17 +319,16 @@
         <div id="weather-city-search-results" class="weather-city-search-results hidden"></div>
       </div>
 
-      <!-- Clock-Weather-Card Today 区 (大动态图标 + 大号数字时钟 + 日期指标) -->
+      <!-- Weather Details Today 区 (超大天气图标 + 核心温度与状态指标，无时间日期) -->
       <div class="cwc-today-section">
         <div class="cwc-today-left">
           <div id="cwc-today-icon" class="cwc-today-icon" aria-hidden="true"></div>
         </div>
         <div class="cwc-today-right">
-          <div class="cwc-today-meta-top">
-            <span id="cwc-today-desc">--</span>, <span id="cwc-today-temp">--°C</span>
+          <div class="cwc-today-hero-row">
+            <span id="cwc-today-temp" class="cwc-hero-temp">--°</span>
+            <span id="cwc-today-desc" class="cwc-hero-desc">--</span>
           </div>
-          <div id="cwc-live-clock" class="cwc-large-clock">--:--</div>
-          <div id="cwc-live-date" class="cwc-date-text">--</div>
           <div class="cwc-submetrics-pills">
             <span class="cwc-pill">体感 <strong id="metric-apparent">--°C</strong></span>
             <span class="cwc-pill">湿度 <strong id="metric-humidity">--%</strong></span>
