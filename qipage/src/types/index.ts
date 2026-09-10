@@ -16,6 +16,8 @@ export interface ShortcutItem {
 export type ThemeMode = 'light' | 'dark' | 'system';
 export type BackgroundType = 'solid' | 'gradient' | 'image' | 'browser';
 
+export type WeatherProviderType = 'open-meteo' | 'qweather' | 'amap';
+
 export interface UserConfig {
   layout: ShortcutLayout;
   wallpaperRevision?: string;
@@ -27,6 +29,10 @@ export interface UserConfig {
   bgGradientLight: string;
   bgGradientDark: string;
   bgGradient?: string;
+  bgMaskOpacity?: number; // 0 ~ 100，自定义壁纸遮罩不透明度，0 为全透明
+  weatherProvider?: WeatherProviderType;
+  qweatherApiKey?: string;
+  amapApiKey?: string;
   shortcuts: ShortcutItem[];
 }
 

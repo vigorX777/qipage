@@ -1,9 +1,12 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   parseWmoCode,
+  parseQWeatherCode,
+  parseAMapWeatherText,
   getWeatherIconSvg,
   getCachedWeather,
   saveCachedWeather,
+  clearWeatherCache,
   type WeatherData
 } from '../src/utils/weather';
 
@@ -263,6 +266,66 @@ describe('weather utility module', () => {
       const singleGrad = createGradientString(20, 20);
       expect(singleGrad).toContain('0%');
       expect(singleGrad).toContain('100%');
+    });
+  });
+
+  describe('QWeather & AMap parser and cache provider filtering', () => {
+    it('correctly maps QWeather codes to condition types', () => {
+      expect(parseQWeatherCode('100', true).type).toBe('clear');
+      expect(parseQWeatherCode('100', false).type).toBe('clear-night');
+      expect(parseQWeatherCode('150').type).toBe('clear-night');
+      expect(parseQWeatherCode('101', true).type).toBe('cloudy');
+      expect(parseQWeatherCode('104').type).toBe('overcast');
+      expect(parseQWeatherCode('302').type).toBe('thunderstorm');
+      expect(parseQWeatherCode('305').type).toBe('rain');
+      expect(parseQWeatherCode('400').type).toBe('snow');
+      expect(parseQWeatherCode('501').type).toBe('fog');
+    });
+
+    it('correctly maps AMap weather description texts', () => {
+      expect(parseAMapWeatherText('晴', true).type).toBe('clear');
+      expect(parseAMapWeatherText('多云', true).type).toBe('cloudy');
+      expect(parseAMapWeatherText('雷阵雨').type).toBe('thunderstorm');
+      expect(parseAMapWeatherText('中雨').type).toBe('rain');
+      expect(parseAMapWeatherText('小雪').type).toBe('snow');
+      expect(parseAMapWeatherText('大雾').type).toBe('fog');
+    });
+
+    it('invalidates cache when expectedProvider does not match cached provider', () => {
+      const sampleData: WeatherData = {
+        city: '广州天河',
+        lat: 23.1271,
+        lon: 113.3564,
+        temperature: 26,
+        apparentTemperature: 28,
+        humidity: 60,
+        windSpeed: 10,
+        pressure: 1012,
+        uvIndex: 5,
+        precipitationProb: 0,
+        weatherCode: 0,
+        conditionText: '晴',
+        conditionType: 'clear',
+        isDay: true,
+        tempMax: 30,
+        tempMin: 22,
+        sunrise: '06:00',
+        sunset: '18:30',
+        hourly: [],
+        daily: [],
+        updatedAt: Date.now(),
+        providerId: 'open-meteo'
+      };
+
+      saveCachedWeather(sampleData);
+      // Same provider matches
+      expect(getCachedWeather('open-meteo')).not.toBeNull();
+      // Different provider returns null to trigger fresh fetch
+      expect(getCachedWeather('qweather')).toBeNull();
+
+      // Clear cache works
+      clearWeatherCache();
+      expect(getCachedWeather()).toBeNull();
     });
   });
 });

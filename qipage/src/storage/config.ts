@@ -35,6 +35,10 @@ export const DEFAULT_CONFIG: UserConfig = {
   bgColorDark: '#0f172a',
   bgGradientLight: DEFAULT_GRADIENTS_LIGHT[0],
   bgGradientDark: DEFAULT_GRADIENTS_DARK[0],
+  bgMaskOpacity: 0,
+  weatherProvider: 'open-meteo',
+  qweatherApiKey: '',
+  amapApiKey: '',
   shortcuts: DEFAULT_SHORTCUTS
 };
 
@@ -53,6 +57,12 @@ export function normalizeConfig(stored: Partial<UserConfig> | null = {}): UserCo
     bgColorDark: stored.bgColorDark || (stored.bgColor && isDarkColor(stored.bgColor) ? stored.bgColor : DEFAULT_CONFIG.bgColorDark),
     bgGradientLight: stored.bgGradientLight || stored.bgGradient || DEFAULT_CONFIG.bgGradientLight,
     bgGradientDark: stored.bgGradientDark || DEFAULT_CONFIG.bgGradientDark,
+    bgMaskOpacity: typeof stored.bgMaskOpacity === 'number' ? Math.max(0, Math.min(100, stored.bgMaskOpacity)) : DEFAULT_CONFIG.bgMaskOpacity,
+    weatherProvider: (stored.weatherProvider === 'qweather' || stored.weatherProvider === 'amap' || stored.weatherProvider === 'open-meteo')
+      ? stored.weatherProvider
+      : DEFAULT_CONFIG.weatherProvider,
+    qweatherApiKey: typeof stored.qweatherApiKey === 'string' ? stored.qweatherApiKey.trim() : '',
+    amapApiKey: typeof stored.amapApiKey === 'string' ? stored.amapApiKey.trim() : '',
     shortcuts: stored.shortcuts || structuredClone(DEFAULT_SHORTCUTS)
   };
 }

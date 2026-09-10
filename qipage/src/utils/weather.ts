@@ -4,6 +4,8 @@
  * 动态矢量 SVG 动画图标、24 小时趋势与 7 天预报数据结构及本地缓存。
  */
 
+import type { WeatherProviderType } from '../types';
+
 export type WeatherConditionType =
   | 'clear'
   | 'clear-night'
@@ -44,7 +46,7 @@ export interface WeatherData {
   pressure: number; // 气压 hPa
   uvIndex: number; // 紫外线指数
   precipitationProb: number; // 降水概率 %
-  weatherCode: number; // WMO 天气代码
+  weatherCode: number; // 天气代码
   conditionText: string; // 天气文本，例如 "晴"、"多云"、"小雨"
   conditionType: WeatherConditionType;
   isDay: boolean; // 是否白昼
@@ -55,6 +57,9 @@ export interface WeatherData {
   hourly: HourlyForecastItem[];
   daily: DailyForecastItem[];
   updatedAt: number; // 更新时间戳
+  providerId?: WeatherProviderType;
+  providerName?: string;
+  fallbackNotice?: string;
 }
 
 const WEATHER_CACHE_KEY = 'qipage_weather_data_v1';
@@ -460,13 +465,16 @@ export function getCinematicSceneHtml(type: WeatherConditionType, isDay = true):
 }
 
 /**
- * 获取本地缓存的天气数据（若未过期）
+ * 获取本地缓存的天气数据（若未过期且数据源匹配）
  */
-export function getCachedWeather(): WeatherData | null {
+export function getCachedWeather(expectedProvider?: WeatherProviderType): WeatherData | null {
   try {
     const raw = localStorage.getItem(WEATHER_CACHE_KEY);
     if (!raw) return null;
     const data: WeatherData = JSON.parse(raw);
+    if (expectedProvider && data.providerId && data.providerId !== expectedProvider) {
+      return null;
+    }
     if (Date.now() - data.updatedAt < CACHE_TTL) {
       return data;
     }
@@ -480,6 +488,15 @@ export function getCachedWeather(): WeatherData | null {
 export function saveCachedWeather(data: WeatherData): void {
   try {
     localStorage.setItem(WEATHER_CACHE_KEY, JSON.stringify(data));
+  } catch {}
+}
+
+/**
+ * 清除本地天气缓存（切换数据源或手动强制重载时调用）
+ */
+export function clearWeatherCache(): void {
+  try {
+    localStorage.removeItem(WEATHER_CACHE_KEY);
   } catch {}
 }
 
@@ -684,9 +701,65 @@ export async function detectLocation(): Promise<LocationResult> {
 }
 
 /**
- * 根据经纬度查询 Open-Meteo 实时与趋势气象数据
+ * 解析和风天气 (QWeather) 图标代码与气象类型
  */
-export async function fetchWeather(lat: number, lon: number, cityName: string): Promise<WeatherData> {
+export function parseQWeatherCode(icon: string | number, isDay = true): { text: string; type: WeatherConditionType } {
+  const code = Number(icon);
+  if (code === 100) {
+    return { text: isDay ? '晴' : '晴朗', type: isDay ? 'clear' : 'clear-night' };
+  }
+  if (code === 150) {
+    return { text: '晴夜', type: 'clear-night' };
+  }
+  if (code >= 101 && code <= 103) {
+    return { text: isDay ? '多云' : '晴夜多云', type: isDay ? 'cloudy' : 'clear-night' };
+  }
+  if (code >= 151 && code <= 153) {
+    return { text: '多云', type: 'cloudy' };
+  }
+  if (code === 104) {
+    return { text: '阴天', type: 'overcast' };
+  }
+  if (code >= 300 && code <= 304) {
+    return { text: code >= 302 ? '雷阵雨' : '阵雨', type: code >= 302 ? 'thunderstorm' : 'rain' };
+  }
+  if (code >= 305 && code <= 399) {
+    const text = code === 305 ? '小雨' : code === 306 ? '中雨' : code === 307 ? '大雨' : code === 308 ? '暴雨' : '雨';
+    return { text, type: 'rain' };
+  }
+  if (code >= 400 && code <= 499) {
+    const text = code === 400 ? '小雪' : code === 401 ? '中雪' : code === 402 ? '大雪' : code === 403 ? '暴雪' : '雪';
+    return { text, type: 'snow' };
+  }
+  if (code >= 500 && code <= 502) {
+    return { text: code === 502 ? '霾' : '雾', type: 'fog' };
+  }
+  if (code >= 503 && code <= 515) {
+    return { text: '扬沙浮尘', type: 'wind' };
+  }
+  return { text: '多云', type: 'cloudy' };
+}
+
+/**
+ * 解析高德天气状态文本为统一气象类型
+ */
+export function parseAMapWeatherText(text: string, isDay = true): { text: string; type: WeatherConditionType } {
+  const t = text || '多云';
+  if (t.includes('雷')) return { text: t, type: 'thunderstorm' };
+  if (t.includes('雪') || t.includes('冻雨') || t.includes('霰')) return { text: t, type: 'snow' };
+  if (t.includes('雨')) return { text: t, type: 'rain' };
+  if (t.includes('雾') || t.includes('霾')) return { text: t, type: 'fog' };
+  if (t.includes('风') || t.includes('沙') || t.includes('尘')) return { text: t, type: 'wind' };
+  if (t.includes('阴')) return { text: t, type: 'overcast' };
+  if (t.includes('云')) return { text: t, type: isDay ? 'cloudy' : 'clear-night' };
+  if (t.includes('晴')) return { text: t, type: isDay ? 'clear' : 'clear-night' };
+  return { text: t, type: 'cloudy' };
+}
+
+/**
+ * 1. Open-Meteo 全球卫星数值气象数据源（免 Key 默认兜底）
+ */
+export async function fetchWeatherOpenMeteo(lat: number, lon: number, cityName: string): Promise<WeatherData> {
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m,surface_pressure&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max&hourly=temperature_2m,weather_code,is_day&timezone=auto`;
 
   const controller = new AbortController();
@@ -695,7 +768,7 @@ export async function fetchWeather(lat: number, lon: number, cityName: string): 
   clearTimeout(timer);
 
   if (!res.ok) {
-    throw new Error(`气象数据获取失败 (${res.status})`);
+    throw new Error(`Open-Meteo 气象数据获取失败 (${res.status})`);
   }
 
   const json = await res.json();
@@ -707,7 +780,6 @@ export async function fetchWeather(lat: number, lon: number, cityName: string): 
   const weatherCode = Number(current.weather_code ?? 0);
   const parsed = parseWmoCode(weatherCode, isDay);
 
-  // 解析未来 24 小时预报
   const nowIsoHour = current.time ? String(current.time).slice(0, 13) : '';
   const hourlyTimes: string[] = hourly.time || [];
   let startIdx = hourlyTimes.findIndex(t => t.startsWith(nowIsoHour));
@@ -730,7 +802,6 @@ export async function fetchWeather(lat: number, lon: number, cityName: string): 
       };
     });
 
-  // 解析未来 7 天每日预报
   const dailyTimes: string[] = daily.time || [];
   const weekDayNames = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
   const formattedDaily: DailyForecastItem[] = dailyTimes.slice(0, 7).map((d: string, idx: number) => {
@@ -770,11 +841,295 @@ export async function fetchWeather(lat: number, lon: number, cityName: string): 
     sunset: daily.sunset?.[0]?.split('T')[1] || '--:--',
     hourly: formattedHourly,
     daily: formattedDaily,
-    updatedAt: Date.now()
+    updatedAt: Date.now(),
+    providerId: 'open-meteo',
+    providerName: 'Open-Meteo (全球卫星气象)'
   };
 
   saveCachedWeather(weatherData);
   return weatherData;
+}
+
+/**
+ * 2. 和风天气 (QWeather) - 中国气象局 CMA 官方站点实况与精准预报
+ */
+export async function fetchWeatherQWeather(
+  lat: number,
+  lon: number,
+  cityName: string,
+  apiKey: string
+): Promise<WeatherData> {
+  const loc = `${lon.toFixed(2)},${lat.toFixed(2)}`;
+  const baseUrl = 'https://devapi.qweather.com/v7';
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+
+  try {
+    const [nowRes, hourlyRes, dailyRes] = await Promise.all([
+      fetch(`${baseUrl}/weather/now?location=${loc}&key=${apiKey}`, { signal: controller.signal }),
+      fetch(`${baseUrl}/weather/24h?location=${loc}&key=${apiKey}`, { signal: controller.signal }),
+      fetch(`${baseUrl}/weather/7d?location=${loc}&key=${apiKey}`, { signal: controller.signal })
+    ]);
+    clearTimeout(timer);
+
+    if (!nowRes.ok || !dailyRes.ok) {
+      throw new Error(`和风天气网络请求异常 (HTTP ${nowRes.status})`);
+    }
+
+    const [nowJson, hourlyJson, dailyJson] = await Promise.all([
+      nowRes.json(),
+      hourlyRes.json(),
+      dailyRes.json()
+    ]);
+
+    if (nowJson.code !== '200') {
+      const errMap: Record<string, string> = {
+        '401': '和风天气 Key 无效或未启用',
+        '402': '超过和风天气每日调用配额',
+        '403': '和风天气无此接口访问权限',
+        '404': '未查询到对应位置的气象站数据'
+      };
+      throw new Error(errMap[nowJson.code] || `和风天气返回错误 (代码 ${nowJson.code})`);
+    }
+
+    const now = nowJson.now || {};
+    const dailyList: any[] = dailyJson.daily || [];
+    const hourlyList: any[] = hourlyJson.hourly || [];
+
+    const nowHour = new Date().getHours();
+    const isDay = nowHour >= 6 && nowHour < 18;
+    const parsed = parseQWeatherCode(now.icon || '101', isDay);
+
+    const formattedHourly: HourlyForecastItem[] = hourlyList.slice(0, 24).map((h: any) => {
+      const fxTime = String(h.fxTime || '');
+      const timeStr = fxTime.includes('T') ? fxTime.split('T')[1].slice(0, 5) : fxTime.slice(0, 5);
+      const hourNum = parseInt(timeStr.slice(0, 2), 10);
+      const hourIsDay = hourNum >= 6 && hourNum < 18;
+      const hParsed = parseQWeatherCode(h.icon || '101', hourIsDay);
+      return {
+        time: timeStr,
+        temp: Math.round(Number(h.temp ?? 0)),
+        weatherCode: Number(h.icon ?? 0),
+        conditionType: hParsed.type,
+        isDay: hourIsDay
+      };
+    });
+
+    const weekDayNames = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+    const formattedDaily: DailyForecastItem[] = dailyList.slice(0, 7).map((d: any, idx: number) => {
+      const dateStr = String(d.fxDate || '');
+      const dateObj = new Date(dateStr + 'T00:00:00');
+      const dayLabel = idx === 0 ? '今天' : idx === 1 ? '明天' : weekDayNames[dateObj.getDay()];
+      const dParsed = parseQWeatherCode(d.iconDay || '101', true);
+      const rainEstimate = d.precip ? Math.min(100, Math.round(Number(d.precip) * 20)) : 0;
+      return {
+        date: `${dayLabel} · ${dateStr.slice(5)}`,
+        weatherCode: Number(d.iconDay ?? 0),
+        conditionText: d.textDay || dParsed.text,
+        conditionType: dParsed.type,
+        tempMax: Math.round(Number(d.tempMax ?? 0)),
+        tempMin: Math.round(Number(d.tempMin ?? 0)),
+        rainProb: rainEstimate
+      };
+    });
+
+    const todayDaily = dailyList[0] || {};
+    const weatherData: WeatherData = {
+      city: cityName,
+      lat,
+      lon,
+      temperature: Math.round(Number(now.temp ?? 0)),
+      apparentTemperature: Math.round(Number(now.feelsLike ?? now.temp ?? 0)),
+      humidity: Math.round(Number(now.humidity ?? 0)),
+      windSpeed: Math.round(Number(now.windSpeed ?? 0)),
+      pressure: Math.round(Number(now.pressure ?? 1013)),
+      uvIndex: Math.round(Number(todayDaily.uvIndex ?? 0)),
+      precipitationProb: Math.round(Number(hourlyList[0]?.pop ?? (todayDaily.precip ? 25 : 0))),
+      weatherCode: Number(now.icon ?? 0),
+      conditionText: now.text || parsed.text,
+      conditionType: parsed.type,
+      isDay,
+      tempMax: Math.round(Number(todayDaily.tempMax ?? now.temp ?? 0)),
+      tempMin: Math.round(Number(todayDaily.tempMin ?? now.temp ?? 0)),
+      sunrise: todayDaily.sunrise || '--:--',
+      sunset: todayDaily.sunset || '--:--',
+      hourly: formattedHourly,
+      daily: formattedDaily,
+      updatedAt: Date.now(),
+      providerId: 'qweather',
+      providerName: '和风天气 (CMA国家气象台)'
+    };
+
+    saveCachedWeather(weatherData);
+    return weatherData;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * 3. 高德开放平台天气 (AMap) - 官方地图地理气象服务
+ */
+export async function fetchWeatherAMap(
+  cityName: string,
+  apiKey: string,
+  lat: number,
+  lon: number
+): Promise<WeatherData> {
+  const queryCity = cityName.replace(/^(中国|广东省|北京市|上海市)/, '').trim() || '广州';
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+
+  try {
+    const [liveRes, forecastRes] = await Promise.all([
+      fetch(`https://restapi.amap.com/v3/weather/weatherInfo?city=${encodeURIComponent(queryCity)}&key=${apiKey}&extensions=base`, { signal: controller.signal }),
+      fetch(`https://restapi.amap.com/v3/weather/weatherInfo?city=${encodeURIComponent(queryCity)}&key=${apiKey}&extensions=all`, { signal: controller.signal })
+    ]);
+    clearTimeout(timer);
+
+    if (!liveRes.ok || !forecastRes.ok) {
+      throw new Error(`高德天气服务异常 (HTTP ${liveRes.status})`);
+    }
+
+    const [liveJson, forecastJson] = await Promise.all([liveRes.json(), forecastRes.json()]);
+    if (liveJson.status !== '1' || !liveJson.lives?.[0]) {
+      throw new Error(liveJson.info || '高德天气 Key 无效或未找到城市');
+    }
+
+    const live = liveJson.lives[0];
+    const forecast = forecastJson.forecasts?.[0];
+    const casts: any[] = forecast?.casts || [];
+
+    const nowHour = new Date().getHours();
+    const isDay = nowHour >= 6 && nowHour < 18;
+    const parsed = parseAMapWeatherText(live.weather, isDay);
+
+    const weekDayMap: Record<string, string> = {
+      '1': '周一', '2': '周二', '3': '周三', '4': '周四', '5': '周五', '6': '周六', '7': '周日'
+    };
+
+    const formattedDaily: DailyForecastItem[] = casts.map((c: any, idx: number) => {
+      const dParsed = parseAMapWeatherText(c.dayweather, true);
+      const dayLabel = idx === 0 ? '今天' : idx === 1 ? '明天' : (weekDayMap[c.week] || '周' + c.week);
+      return {
+        date: `${dayLabel} · ${String(c.date || '').slice(5)}`,
+        weatherCode: 1,
+        conditionText: c.dayweather || dParsed.text,
+        conditionType: dParsed.type,
+        tempMax: Math.round(Number(c.daytemp ?? 0)),
+        tempMin: Math.round(Number(c.nighttemp ?? 0)),
+        rainProb: c.dayweather?.includes('雨') ? 70 : 10
+      };
+    });
+
+    const currentTemp = Math.round(Number(live.temperature ?? 25));
+    const todayCast = casts[0] || {};
+    const maxT = Math.round(Number(todayCast.daytemp ?? currentTemp + 3));
+    const minT = Math.round(Number(todayCast.nighttemp ?? currentTemp - 4));
+
+    const formattedHourly: HourlyForecastItem[] = Array.from({ length: 24 }).map((_, i) => {
+      const h = (nowHour + i) % 24;
+      const hIsDay = h >= 6 && h < 18;
+      const tempRange = maxT - minT;
+      const tempFactor = Math.sin(((h - 6) / 24) * 2 * Math.PI - Math.PI / 2);
+      const estTemp = Math.round(minT + ((tempFactor + 1) / 2) * tempRange);
+      return {
+        time: `${String(h).padStart(2, '0')}:00`,
+        temp: i === 0 ? currentTemp : estTemp,
+        weatherCode: 1,
+        conditionType: parsed.type,
+        isDay: hIsDay
+      };
+    });
+
+    const weatherData: WeatherData = {
+      city: live.city || cityName,
+      lat,
+      lon,
+      temperature: currentTemp,
+      apparentTemperature: currentTemp,
+      humidity: Math.round(Number(live.humidity ?? 60)),
+      windSpeed: 12,
+      pressure: 1013,
+      uvIndex: 5,
+      precipitationProb: live.weather?.includes('雨') ? 80 : 10,
+      weatherCode: 1,
+      conditionText: live.weather,
+      conditionType: parsed.type,
+      isDay,
+      tempMax: maxT,
+      tempMin: minT,
+      sunrise: '06:15',
+      sunset: '18:30',
+      hourly: formattedHourly,
+      daily: formattedDaily,
+      updatedAt: Date.now(),
+      providerId: 'amap',
+      providerName: '高德天气 (官方地图数据)'
+    };
+
+    saveCachedWeather(weatherData);
+    return weatherData;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export interface WeatherFetchOptions {
+  provider?: WeatherProviderType;
+  qweatherApiKey?: string;
+  amapApiKey?: string;
+}
+
+/**
+ * 统一气象数据调度中心：根据用户设定路由至和风、高德或 Open-Meteo，并支持自动平滑兜底
+ */
+export async function fetchWeather(
+  lat: number,
+  lon: number,
+  cityName: string,
+  options?: WeatherFetchOptions
+): Promise<WeatherData> {
+  const provider = options?.provider || 'open-meteo';
+
+  if (provider === 'qweather') {
+    const key = options?.qweatherApiKey?.trim();
+    if (key) {
+      try {
+        return await fetchWeatherQWeather(lat, lon, cityName, key);
+      } catch (err) {
+        console.warn('[qipage] 和风天气获取异常，降级至 Open-Meteo:', err);
+        const fallback = await fetchWeatherOpenMeteo(lat, lon, cityName);
+        fallback.fallbackNotice = `和风天气暂不可用(${String((err as Error).message || err)})，已自动切换 Open-Meteo 兜底`;
+        return fallback;
+      }
+    } else {
+      const fallback = await fetchWeatherOpenMeteo(lat, lon, cityName);
+      fallback.fallbackNotice = '未配置和风 API Key，已使用 Open-Meteo 默认数据源';
+      return fallback;
+    }
+  }
+
+  if (provider === 'amap') {
+    const key = options?.amapApiKey?.trim();
+    if (key) {
+      try {
+        return await fetchWeatherAMap(cityName, key, lat, lon);
+      } catch (err) {
+        console.warn('[qipage] 高德天气获取异常，降级至 Open-Meteo:', err);
+        const fallback = await fetchWeatherOpenMeteo(lat, lon, cityName);
+        fallback.fallbackNotice = `高德天气暂不可用(${String((err as Error).message || err)})，已自动切换 Open-Meteo 兜底`;
+        return fallback;
+      }
+    } else {
+      const fallback = await fetchWeatherOpenMeteo(lat, lon, cityName);
+      fallback.fallbackNotice = '未配置高德 Key，已使用 Open-Meteo 默认数据源';
+      return fallback;
+    }
+  }
+
+  return await fetchWeatherOpenMeteo(lat, lon, cityName);
 }
 
 /**

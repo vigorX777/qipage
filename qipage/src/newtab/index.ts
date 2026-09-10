@@ -1,4 +1,4 @@
-import type { LibrarySelection, SearchEngine, ShortcutItem, UserConfig, ThemeMode, BackgroundType } from '../types';
+import type { LibrarySelection, SearchEngine, ShortcutItem, UserConfig, ThemeMode, BackgroundType, WeatherProviderType } from '../types';
 import {
   getConfig,
   normalizeConfig,
@@ -21,6 +21,7 @@ import {
   detectLocation,
   fetchWeather,
   getCachedWeather,
+  clearWeatherCache,
   calculateBarRangePercents,
   calculateCurrentTempIndicator,
   createGradientString,
@@ -135,6 +136,8 @@ const imageFileInput = document.getElementById('image-file-input') as HTMLInputE
 const imagePreviewWrapper = document.getElementById('image-preview-wrapper') as HTMLDivElement;
 const imagePreview = document.getElementById('image-preview') as HTMLImageElement;
 const removeImageBtn = document.getElementById('remove-image-btn') as HTMLButtonElement;
+const bgMaskOpacitySlider = document.getElementById('bg-mask-opacity-slider') as HTMLInputElement | null;
+const bgMaskOpacityValue = document.getElementById('bg-mask-opacity-value') as HTMLOutputElement | null;
 const toastContainer = document.getElementById('toast-container') as HTMLDivElement;
 
 // 天气卡片与详情弹窗 DOM
@@ -176,6 +179,21 @@ const metricPrecipitation = document.getElementById('metric-precipitation') as H
 
 const sunRiseTime = document.getElementById('sun-rise-time') as HTMLSpanElement | null;
 const sunSetTime = document.getElementById('sun-set-time') as HTMLSpanElement | null;
+
+// 天气数据源设置与展示 DOM
+const weatherProviderBadge = document.getElementById('weather-provider-badge') as HTMLButtonElement | null;
+const weatherProviderBadgeText = document.getElementById('weather-provider-badge-text') as HTMLSpanElement | null;
+const weatherNoticeBanner = document.getElementById('weather-notice-banner') as HTMLDivElement | null;
+const currentWeatherProviderTag = document.getElementById('current-weather-provider-tag') as HTMLSpanElement | null;
+const weatherProviderBtns = document.querySelectorAll<HTMLButtonElement>('#weather-provider-options .segment-btn');
+const providerPanelOpenMeteo = document.getElementById('provider-panel-open-meteo') as HTMLDivElement | null;
+const providerPanelQWeather = document.getElementById('provider-panel-qweather') as HTMLDivElement | null;
+const providerPanelAMap = document.getElementById('provider-panel-amap') as HTMLDivElement | null;
+const qweatherKeyInput = document.getElementById('qweather-key-input') as HTMLInputElement | null;
+const toggleQweatherKeyBtn = document.getElementById('toggle-qweather-key-btn') as HTMLButtonElement | null;
+const amapKeyInput = document.getElementById('amap-key-input') as HTMLInputElement | null;
+const toggleAmapKeyBtn = document.getElementById('toggle-amap-key-btn') as HTMLButtonElement | null;
+const saveWeatherProviderBtn = document.getElementById('save-weather-provider-btn') as HTMLButtonElement | null;
 
 // ==========================================
 // 初始化流程
@@ -260,6 +278,18 @@ async function toggleThemeQuickly() {
   await updateConfig({ theme: htmlEl.getAttribute('data-theme') === 'dark' ? 'light' : 'dark', ...(currentConfig.bgType === 'browser' ? { bgType: 'solid' as const } : {}) });
 }
 
+function applyScrimOpacity(opacity: number) {
+  const safe = Math.max(0, Math.min(100, opacity));
+  if (safe === 0) {
+    bgScrim.style.display = 'none';
+    htmlEl.setAttribute('data-scrim-zero', 'true');
+  } else {
+    bgScrim.style.display = 'block';
+    htmlEl.removeAttribute('data-scrim-zero');
+    document.documentElement.style.setProperty('--scrim-opacity', String(safe / 100));
+  }
+}
+
 // ==========================================
 // 背景控制（自动匹配当前深浅主题）
 // ==========================================
@@ -273,22 +303,26 @@ async function applyBackground(config: UserConfig) {
   if (config.bgType !== 'image') {
     bgLayer.style.background = resolved.background;
     bgScrim.style.display = 'none';
+    htmlEl.removeAttribute('data-scrim-zero');
     if (currentWallpaperObjectUrl) URL.revokeObjectURL(currentWallpaperObjectUrl);
     currentWallpaperObjectUrl = null;
     wallpaperRevision = undefined;
     return;
   }
   if (currentWallpaperObjectUrl && wallpaperRevision === config.wallpaperRevision) {
-    bgScrim.style.display = 'block';
+    applyScrimOpacity(config.bgMaskOpacity ?? 0);
     return;
   }
-  bgScrim.style.display = 'block';
+  applyScrimOpacity(config.bgMaskOpacity ?? 0);
   const blob = await getBackgroundImage();
   if (generation !== backgroundGeneration) return;
   if (!blob) {
     if (currentWallpaperObjectUrl) URL.revokeObjectURL(currentWallpaperObjectUrl);
     currentWallpaperObjectUrl = null; wallpaperRevision = undefined;
-    bgLayer.style.background = resolved.color; bgScrim.style.display = 'none'; return;
+    bgLayer.style.background = resolved.color;
+    bgScrim.style.display = 'none';
+    htmlEl.removeAttribute('data-scrim-zero');
+    return;
   }
   const url = URL.createObjectURL(blob);
   try {
@@ -297,7 +331,7 @@ async function applyBackground(config: UserConfig) {
     const previous = currentWallpaperObjectUrl;
     currentWallpaperObjectUrl = url; wallpaperRevision = config.wallpaperRevision;
     bgLayer.style.background = `url("${url}") center/cover no-repeat`;
-    bgScrim.style.display = 'block';
+    applyScrimOpacity(config.bgMaskOpacity ?? 0);
     imagePreview.src = url;
     if (!appearance.hasWallpaperPreview(config.wallpaperRevision)) {
       const canvas = document.createElement('canvas');
@@ -805,6 +839,66 @@ function initSettings() {
 
     showToast('自定义图片已移除');
   });
+
+  // 自定义壁纸遮罩不透明度滑块交互
+  if (bgMaskOpacitySlider) {
+    bgMaskOpacitySlider.addEventListener('input', () => {
+      const val = Number(bgMaskOpacitySlider.value);
+      applyScrimOpacity(val);
+      if (bgMaskOpacityValue) {
+        bgMaskOpacityValue.textContent = val === 0 ? '全透明 (0%)' : `${val}%`;
+      }
+    });
+    bgMaskOpacitySlider.addEventListener('change', async () => {
+      const val = Number(bgMaskOpacitySlider.value);
+      await updateConfig({ bgMaskOpacity: val });
+    });
+  }
+
+  // 天气数据源切换与 Key 保存
+  weatherProviderBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      weatherProviderBtns.forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const p = btn.dataset.provider as WeatherProviderType;
+      providerPanelOpenMeteo?.classList.toggle('hidden', p !== 'open-meteo');
+      providerPanelQWeather?.classList.toggle('hidden', p !== 'qweather');
+      providerPanelAMap?.classList.toggle('hidden', p !== 'amap');
+      if (currentWeatherProviderTag) {
+        currentWeatherProviderTag.textContent = p === 'qweather' ? '和风天气' : p === 'amap' ? '高德地图' : 'Open-Meteo';
+      }
+    });
+  });
+
+  toggleQweatherKeyBtn?.addEventListener('click', () => {
+    if (!qweatherKeyInput) return;
+    const isPass = qweatherKeyInput.type === 'password';
+    qweatherKeyInput.type = isPass ? 'text' : 'password';
+    toggleQweatherKeyBtn.textContent = isPass ? '隐藏' : '显示';
+  });
+
+  toggleAmapKeyBtn?.addEventListener('click', () => {
+    if (!amapKeyInput) return;
+    const isPass = amapKeyInput.type === 'password';
+    amapKeyInput.type = isPass ? 'text' : 'password';
+    toggleAmapKeyBtn.textContent = isPass ? '隐藏' : '显示';
+  });
+
+  saveWeatherProviderBtn?.addEventListener('click', async () => {
+    const activeBtn = document.querySelector<HTMLButtonElement>('#weather-provider-options .segment-btn.active');
+    const provider = (activeBtn?.dataset.provider as WeatherProviderType) || 'open-meteo';
+    const qkey = qweatherKeyInput?.value.trim() || '';
+    const akey = amapKeyInput?.value.trim() || '';
+
+    await updateConfig({
+      weatherProvider: provider,
+      qweatherApiKey: qkey,
+      amapApiKey: akey
+    });
+    clearWeatherCache();
+    showToast('天气数据源设置已保存，正在重新拉取...');
+    await loadWeather(true);
+  });
 }
 
 async function handleImageUpload(file: File) {
@@ -834,6 +928,36 @@ function syncSettingsUI() {
   bgSolidPanel.classList.toggle('hidden', currentConfig.bgType !== 'solid');
   bgGradientPanel.classList.toggle('hidden', currentConfig.bgType !== 'gradient');
   bgImagePanel.classList.toggle('hidden', currentConfig.bgType !== 'image');
+
+  // 同步壁纸遮罩调节滑块
+  if (bgMaskOpacitySlider) {
+    const opVal = currentConfig.bgMaskOpacity ?? 0;
+    bgMaskOpacitySlider.value = String(opVal);
+    if (bgMaskOpacityValue) {
+      bgMaskOpacityValue.textContent = opVal === 0 ? '全透明 (0%)' : `${opVal}%`;
+    }
+  }
+
+  // 同步天气数据源 UI
+  const currentProvider = currentConfig.weatherProvider || 'open-meteo';
+  weatherProviderBtns.forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.provider === currentProvider);
+  });
+  providerPanelOpenMeteo?.classList.toggle('hidden', currentProvider !== 'open-meteo');
+  providerPanelQWeather?.classList.toggle('hidden', currentProvider !== 'qweather');
+  providerPanelAMap?.classList.toggle('hidden', currentProvider !== 'amap');
+
+  if (qweatherKeyInput) qweatherKeyInput.value = currentConfig.qweatherApiKey || '';
+  if (amapKeyInput) amapKeyInput.value = currentConfig.amapApiKey || '';
+
+  if (currentWeatherProviderTag) {
+    const pNames: Record<WeatherProviderType, string> = {
+      'open-meteo': 'Open-Meteo',
+      'qweather': '和风天气',
+      'amap': '高德地图'
+    };
+    currentWeatherProviderTag.textContent = pNames[currentProvider];
+  }
 
   const presets = isDark ? COLOR_PRESETS_DARK : COLOR_PRESETS_LIGHT;
   colorPalette.innerHTML = '';
@@ -1049,6 +1173,24 @@ function renderWeatherDialog(data: WeatherData) {
     weatherUpdateTime.textContent = `${timeStr} 更新`;
   }
 
+  if (weatherProviderBadgeText) {
+    const pNames: Record<WeatherProviderType, string> = {
+      'open-meteo': 'Open-Meteo',
+      'qweather': '和风天气',
+      'amap': '高德地图'
+    };
+    weatherProviderBadgeText.textContent = data.providerName || pNames[currentConfig.weatherProvider || 'open-meteo'];
+  }
+
+  if (weatherNoticeBanner) {
+    if (data.fallbackNotice) {
+      weatherNoticeBanner.textContent = `⚠️ ${data.fallbackNotice}`;
+      weatherNoticeBanner.classList.remove('hidden');
+    } else {
+      weatherNoticeBanner.classList.add('hidden');
+    }
+  }
+
   // Today Section
   if (cwcTodayIcon) {
     cwcTodayIcon.innerHTML = renderBasmiliusIconHtml(data.conditionType, data.isDay, true, 'cwc-hero-icon-img', data.conditionText);
@@ -1107,9 +1249,10 @@ function renderWeatherDialog(data: WeatherData) {
 }
 
 async function loadWeather(forceRefresh = false) {
-  // 优先加载本地 30 分钟有效缓存，秒开呈现
+  const currentProvider = currentConfig.weatherProvider || 'open-meteo';
+  // 优先加载本地 30 分钟有效缓存（匹配当前设置的数据源）
   if (!forceRefresh) {
-    const cached = getCachedWeather();
+    const cached = getCachedWeather(currentProvider);
     if (cached) {
       currentWeatherData = cached;
       renderWeatherWidget(cached);
@@ -1119,7 +1262,11 @@ async function loadWeather(forceRefresh = false) {
 
   try {
     const loc = await detectLocation();
-    const data = await fetchWeather(loc.lat, loc.lon, loc.city);
+    const data = await fetchWeather(loc.lat, loc.lon, loc.city, {
+      provider: currentConfig.weatherProvider,
+      qweatherApiKey: currentConfig.qweatherApiKey,
+      amapApiKey: currentConfig.amapApiKey
+    });
     currentWeatherData = data;
     renderWeatherWidget(data);
     if (weatherDialog?.open) {
@@ -1164,6 +1311,17 @@ function initWeather() {
     if (e.target === weatherDialog) {
       weatherDialog.close();
     }
+  });
+
+  // 2.1 点击数据源 Badge 快捷前往设置修改
+  weatherProviderBadge?.addEventListener('click', () => {
+    weatherDialog?.close();
+    settingsDrawer.classList.add('open');
+    settingsDrawer.setAttribute('aria-hidden', 'false');
+    settingsDrawer.inert = false;
+    settingsOverlay.classList.remove('hidden');
+    syncSettingsUI();
+    document.getElementById('weather-settings-section')?.scrollIntoView({ behavior: 'smooth' });
   });
 
   // 3. 城市搜索交互

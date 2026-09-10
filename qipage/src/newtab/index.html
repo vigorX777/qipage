@@ -294,10 +294,16 @@
           </button>
         </div>
         <div class="weather-header-right">
+          <button type="button" id="weather-provider-badge" class="weather-provider-badge" title="查看或切换天气数据源">
+            <span id="weather-provider-badge-text">Open-Meteo</span>
+          </button>
           <span id="weather-update-time" class="weather-update-time">--:-- 更新</span>
           <button type="button" id="weather-dialog-close-btn" class="dialog-close-icon" aria-label="关闭天气详情">×</button>
         </div>
       </div>
+
+      <!-- 降级或提醒横幅 -->
+      <div id="weather-notice-banner" class="weather-notice-banner hidden"></div>
 
       <!-- 城市搜索与快捷切换区 -->
       <div class="weather-city-switch-section">
@@ -420,6 +426,15 @@
             <img id="image-preview" alt="背景预览" />
             <button type="button" id="remove-image-btn" class="btn btn-danger btn-sm">移除自定义图片</button>
           </div>
+          <!-- 自定义壁纸遮罩调节 (支持全透明) -->
+          <div class="bg-mask-control">
+            <div class="bg-mask-header">
+              <label for="bg-mask-opacity-slider">背景遮罩不透明度</label>
+              <output id="bg-mask-opacity-value">全透明 (0%)</output>
+            </div>
+            <input id="bg-mask-opacity-slider" type="range" min="0" max="100" step="5" value="0" />
+            <span class="form-hint">设置为 0% 为全透明无遮罩，壁纸 100% 原始呈现；若文字看不清可适当调高</span>
+          </div>
         </div>
       </section>
 
@@ -433,6 +448,62 @@
           <label for="layout-rows">每页行数</label><input id="layout-rows" type="number" min="1" max="6" />
           <label for="layout-columns">每页列数</label><input id="layout-columns" type="number" min="2" max="12" />
         </div>
+      </section>
+
+      <!-- 4. 天气数据源设置 -->
+      <section class="drawer-section" id="weather-settings-section">
+        <div class="section-title-with-badge">
+          <h3>天气数据源</h3>
+          <span class="source-tag-active" id="current-weather-provider-tag">Open-Meteo</span>
+        </div>
+        <div class="segmented-control" id="weather-provider-options">
+          <button type="button" class="segment-btn active" data-provider="open-meteo">Open-Meteo</button>
+          <button type="button" class="segment-btn" data-provider="qweather">和风天气</button>
+          <button type="button" class="segment-btn" data-provider="amap">高德地图</button>
+        </div>
+
+        <!-- Open-Meteo 说明面板 -->
+        <div id="provider-panel-open-meteo" class="provider-panel">
+          <p class="form-hint">全球免配置开源气象源，无需 API Key。基于 ECMWF/GFS 卫星数值网格预报，无国内地面观测站。</p>
+        </div>
+
+        <!-- 和风天气 QWeather 配置面板 -->
+        <div id="provider-panel-qweather" class="provider-panel hidden">
+          <p class="form-hint">🔥 <strong>权威推荐</strong>：直连中国气象局国家级气象站，全国 2800+ 区县（包括广州天河等区县街道）分钟级实况与精准预报。</p>
+          <div class="provider-key-group">
+            <label for="qweather-key-input">和风天气 API Key</label>
+            <div class="input-with-action">
+              <input type="password" id="qweather-key-input" placeholder="输入和风控制台创建的 Key" autocomplete="off" />
+              <button type="button" id="toggle-qweather-key-btn" class="btn btn-secondary btn-xs">显示</button>
+            </div>
+          </div>
+          <div class="provider-help-links">
+            <a href="https://dev.qweather.com/" target="_blank" rel="noopener" class="provider-link">
+              👉 前往和风天气控制台免费获取 Key (每日 1000 次免费额度)
+            </a>
+          </div>
+        </div>
+
+        <!-- 高德地图 AMap 配置面板 -->
+        <div id="provider-panel-amap" class="provider-panel hidden">
+          <p class="form-hint">高德官方开放平台气象服务，基于国内行政区划提供精准实况与预报。</p>
+          <div class="provider-key-group">
+            <label for="amap-key-input">高德 Web服务 Key</label>
+            <div class="input-with-action">
+              <input type="password" id="amap-key-input" placeholder="输入高德控制台 Web服务 Key" autocomplete="off" />
+              <button type="button" id="toggle-amap-key-btn" class="btn btn-secondary btn-xs">显示</button>
+            </div>
+          </div>
+          <div class="provider-help-links">
+            <a href="https://console.amap.com/" target="_blank" rel="noopener" class="provider-link">
+              👉 前往高德开放平台免费获取 Key (需选择“Web服务”，每日 5000 次)
+            </a>
+          </div>
+        </div>
+
+        <button type="button" id="save-weather-provider-btn" class="btn btn-primary btn-sm btn-full" style="margin-top: 10px;">
+          应用天气数据源并刷新
+        </button>
       </section>
     </div>
   </aside>
