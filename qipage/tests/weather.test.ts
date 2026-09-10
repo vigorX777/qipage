@@ -7,6 +7,7 @@ import {
   getCachedWeather,
   saveCachedWeather,
   clearWeatherCache,
+  testWeatherProvider,
   type WeatherData
 } from '../src/utils/weather';
 
@@ -326,6 +327,16 @@ describe('weather utility module', () => {
       // Clear cache works
       clearWeatherCache();
       expect(getCachedWeather()).toBeNull();
+    });
+
+    it('validates required keys when testing providers', async () => {
+      const qRes = await testWeatherProvider('qweather', { qweatherApiKey: '' });
+      expect(qRes.success).toBe(false);
+      expect(qRes.message).toContain('请先输入和风天气 API Key');
+
+      const aRes = await testWeatherProvider('amap', { amapApiKey: '' });
+      expect(aRes.success).toBe(false);
+      expect(aRes.message).toContain('请先输入高德 Web服务 API Key');
     });
   });
 });

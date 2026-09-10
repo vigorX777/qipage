@@ -32,6 +32,7 @@ export interface UserConfig {
   bgMaskOpacity?: number; // 0 ~ 100，自定义壁纸遮罩不透明度，0 为全透明
   weatherProvider?: WeatherProviderType;
   qweatherApiKey?: string;
+  qweatherApiHost?: string; // 和风天气专属 API Host (如 xxxxx.xy.qweatherapi.com)
   amapApiKey?: string;
   shortcuts: ShortcutItem[];
 }

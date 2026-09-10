@@ -22,6 +22,7 @@ import {
   fetchWeather,
   getCachedWeather,
   clearWeatherCache,
+  testWeatherProvider,
   calculateBarRangePercents,
   calculateCurrentTempIndicator,
   createGradientString,
@@ -190,9 +191,12 @@ const providerPanelOpenMeteo = document.getElementById('provider-panel-open-mete
 const providerPanelQWeather = document.getElementById('provider-panel-qweather') as HTMLDivElement | null;
 const providerPanelAMap = document.getElementById('provider-panel-amap') as HTMLDivElement | null;
 const qweatherKeyInput = document.getElementById('qweather-key-input') as HTMLInputElement | null;
+const qweatherHostInput = document.getElementById('qweather-host-input') as HTMLInputElement | null;
 const toggleQweatherKeyBtn = document.getElementById('toggle-qweather-key-btn') as HTMLButtonElement | null;
 const amapKeyInput = document.getElementById('amap-key-input') as HTMLInputElement | null;
 const toggleAmapKeyBtn = document.getElementById('toggle-amap-key-btn') as HTMLButtonElement | null;
+const providerVerifyFeedback = document.getElementById('provider-verify-feedback') as HTMLDivElement | null;
+const testWeatherProviderBtn = document.getElementById('test-weather-provider-btn') as HTMLButtonElement | null;
 const saveWeatherProviderBtn = document.getElementById('save-weather-provider-btn') as HTMLButtonElement | null;
 
 // ==========================================
@@ -884,20 +888,127 @@ function initSettings() {
     toggleAmapKeyBtn.textContent = isPass ? '隐藏' : '显示';
   });
 
+  testWeatherProviderBtn?.addEventListener('click', async () => {
+    const activeBtn = document.querySelector<HTMLButtonElement>('#weather-provider-options .segment-btn.active');
+    const provider = (activeBtn?.dataset.provider as WeatherProviderType) || 'open-meteo';
+    const qkey = qweatherKeyInput?.value.trim() || '';
+    const qhost = qweatherHostInput?.value.trim() || '';
+    const akey = amapKeyInput?.value.trim() || '';
+
+    if (!testWeatherProviderBtn) return;
+    const origText = testWeatherProviderBtn.textContent;
+    testWeatherProviderBtn.disabled = true;
+    testWeatherProviderBtn.textContent = '测试中...';
+
+    if (providerVerifyFeedback) {
+      providerVerifyFeedback.className = 'provider-feedback';
+      providerVerifyFeedback.textContent = '正在发起测试连接...';
+      providerVerifyFeedback.classList.remove('hidden');
+    }
+
+    try {
+      const loc = await detectLocation();
+      const res = await testWeatherProvider(provider, {
+        qweatherApiKey: qkey,
+        qweatherApiHost: qhost,
+        amapApiKey: akey,
+        lat: loc.lat,
+        lon: loc.lon,
+        cityName: loc.city
+      });
+
+      if (providerVerifyFeedback) {
+        providerVerifyFeedback.className = `provider-feedback ${res.success ? 'success' : 'error'}`;
+        providerVerifyFeedback.textContent = res.success ? `✅ ${res.message}` : `❌ ${res.message}`;
+        providerVerifyFeedback.classList.remove('hidden');
+      }
+
+      if (res.success) {
+        showToast(`✅ ${res.message}`);
+      } else {
+        showToast(`❌ ${res.message}`, 6000);
+      }
+    } catch (e) {
+      const msg = (e as Error).message || String(e);
+      if (providerVerifyFeedback) {
+        providerVerifyFeedback.className = 'provider-feedback error';
+        providerVerifyFeedback.textContent = `❌ 测试异常: ${msg}`;
+        providerVerifyFeedback.classList.remove('hidden');
+      }
+      showToast(`❌ 测试失败: ${msg}`, 6000);
+    } finally {
+      testWeatherProviderBtn.disabled = false;
+      testWeatherProviderBtn.textContent = origText;
+    }
+  });
+
   saveWeatherProviderBtn?.addEventListener('click', async () => {
     const activeBtn = document.querySelector<HTMLButtonElement>('#weather-provider-options .segment-btn.active');
     const provider = (activeBtn?.dataset.provider as WeatherProviderType) || 'open-meteo';
     const qkey = qweatherKeyInput?.value.trim() || '';
+    const qhost = qweatherHostInput?.value.trim() || '';
     const akey = amapKeyInput?.value.trim() || '';
 
-    await updateConfig({
-      weatherProvider: provider,
-      qweatherApiKey: qkey,
-      amapApiKey: akey
-    });
-    clearWeatherCache();
-    showToast('天气数据源设置已保存，正在重新拉取...');
-    await loadWeather(true);
+    if (!saveWeatherProviderBtn) return;
+    const origText = saveWeatherProviderBtn.textContent;
+    saveWeatherProviderBtn.disabled = true;
+    saveWeatherProviderBtn.textContent = '验证并保存中...';
+
+    if (providerVerifyFeedback) {
+      providerVerifyFeedback.className = 'provider-feedback';
+      providerVerifyFeedback.textContent = '正在验证配置有效性...';
+      providerVerifyFeedback.classList.remove('hidden');
+    }
+
+    try {
+      const loc = await detectLocation();
+      const res = await testWeatherProvider(provider, {
+        qweatherApiKey: qkey,
+        qweatherApiHost: qhost,
+        amapApiKey: akey,
+        lat: loc.lat,
+        lon: loc.lon,
+        cityName: loc.city
+      });
+
+      if (!res.success) {
+        if (providerVerifyFeedback) {
+          providerVerifyFeedback.className = 'provider-feedback error';
+          providerVerifyFeedback.textContent = `❌ 保存中止: ${res.message}`;
+          providerVerifyFeedback.classList.remove('hidden');
+        }
+        showToast(`❌ 验证未通过: ${res.message}`, 6000);
+        return;
+      }
+
+      await updateConfig({
+        weatherProvider: provider,
+        qweatherApiKey: qkey,
+        qweatherApiHost: qhost,
+        amapApiKey: akey
+      });
+
+      clearWeatherCache();
+      if (res.data) {
+        currentWeatherData = res.data;
+        renderWeatherWidget(res.data);
+      } else {
+        await loadWeather(true);
+      }
+
+      if (providerVerifyFeedback) {
+        providerVerifyFeedback.className = 'provider-feedback success';
+        providerVerifyFeedback.textContent = `✅ 配置已保存并生效！已切换至 ${provider === 'qweather' ? '和风天气' : provider === 'amap' ? '高德地图' : 'Open-Meteo'}`;
+        providerVerifyFeedback.classList.remove('hidden');
+      }
+      showToast('✅ 天气数据源设置已生效并刷新！');
+    } catch (e) {
+      const msg = (e as Error).message || String(e);
+      showToast(`❌ 操作失败: ${msg}`, 6000);
+    } finally {
+      saveWeatherProviderBtn.disabled = false;
+      saveWeatherProviderBtn.textContent = origText;
+    }
   });
 }
 
@@ -948,7 +1059,9 @@ function syncSettingsUI() {
   providerPanelAMap?.classList.toggle('hidden', currentProvider !== 'amap');
 
   if (qweatherKeyInput) qweatherKeyInput.value = currentConfig.qweatherApiKey || '';
+  if (qweatherHostInput) qweatherHostInput.value = currentConfig.qweatherApiHost || '';
   if (amapKeyInput) amapKeyInput.value = currentConfig.amapApiKey || '';
+  providerVerifyFeedback?.classList.add('hidden');
 
   if (currentWeatherProviderTag) {
     const pNames: Record<WeatherProviderType, string> = {
@@ -1265,12 +1378,16 @@ async function loadWeather(forceRefresh = false) {
     const data = await fetchWeather(loc.lat, loc.lon, loc.city, {
       provider: currentConfig.weatherProvider,
       qweatherApiKey: currentConfig.qweatherApiKey,
+      qweatherApiHost: currentConfig.qweatherApiHost,
       amapApiKey: currentConfig.amapApiKey
     });
     currentWeatherData = data;
     renderWeatherWidget(data);
     if (weatherDialog?.open) {
       renderWeatherDialog(data);
+    }
+    if (data.fallbackNotice) {
+      showToast(`⚠️ ${data.fallbackNotice}`, 6000);
     }
   } catch (err) {
     console.warn('[qipage] 获取天气数据异常:', err);

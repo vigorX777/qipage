@@ -857,10 +857,12 @@ export async function fetchWeatherQWeather(
   lat: number,
   lon: number,
   cityName: string,
-  apiKey: string
+  apiKey: string,
+  apiHost?: string
 ): Promise<WeatherData> {
   const loc = `${lon.toFixed(2)},${lat.toFixed(2)}`;
-  const baseUrl = 'https://devapi.qweather.com/v7';
+  const cleanHost = (apiHost?.trim() || 'devapi.qweather.com').replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+  const baseUrl = `https://${cleanHost}/v7`;
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8000);
@@ -874,7 +876,16 @@ export async function fetchWeatherQWeather(
     clearTimeout(timer);
 
     if (!nowRes.ok || !dailyRes.ok) {
-      throw new Error(`和风天气网络请求异常 (HTTP ${nowRes.status})`);
+      let errDetail = `HTTP ${nowRes.status}`;
+      try {
+        const errJson = await nowRes.json();
+        if (errJson.error?.title === 'Invalid Host' || errJson.error?.detail?.includes('Host')) {
+          errDetail = 'API Host 域名无效或未授权 (403)。和风天气已全面停用公共域名，请在和风控制台「设置」查看并填入专属 API Host（例如 xxxxx.xy.qweatherapi.com）';
+        } else if (errJson.error?.detail) {
+          errDetail = errJson.error.detail;
+        }
+      } catch {}
+      throw new Error(`和风天气请求失败: ${errDetail}`);
     }
 
     const [nowJson, hourlyJson, dailyJson] = await Promise.all([
@@ -885,10 +896,10 @@ export async function fetchWeatherQWeather(
 
     if (nowJson.code !== '200') {
       const errMap: Record<string, string> = {
-        '401': '和风天气 Key 无效或未启用',
-        '402': '超过和风天气每日调用配额',
-        '403': '和风天气无此接口访问权限',
-        '404': '未查询到对应位置的气象站数据'
+        '401': '和风天气 Key 无效或未启用 (401)',
+        '402': '超过和风天气每日调用配额 (402)',
+        '403': '和风天气未授权该接口或专属 API Host 错误 (403)',
+        '404': '未查询到对应位置的气象站数据 (404)'
       };
       throw new Error(errMap[nowJson.code] || `和风天气返回错误 (代码 ${nowJson.code})`);
     }
@@ -1079,6 +1090,7 @@ export async function fetchWeatherAMap(
 export interface WeatherFetchOptions {
   provider?: WeatherProviderType;
   qweatherApiKey?: string;
+  qweatherApiHost?: string;
   amapApiKey?: string;
 }
 
@@ -1095,13 +1107,14 @@ export async function fetchWeather(
 
   if (provider === 'qweather') {
     const key = options?.qweatherApiKey?.trim();
+    const host = options?.qweatherApiHost?.trim();
     if (key) {
       try {
-        return await fetchWeatherQWeather(lat, lon, cityName, key);
+        return await fetchWeatherQWeather(lat, lon, cityName, key, host);
       } catch (err) {
         console.warn('[qipage] 和风天气获取异常，降级至 Open-Meteo:', err);
         const fallback = await fetchWeatherOpenMeteo(lat, lon, cityName);
-        fallback.fallbackNotice = `和风天气暂不可用(${String((err as Error).message || err)})，已自动切换 Open-Meteo 兜底`;
+        fallback.fallbackNotice = `和风天气暂不可用 (${(err as Error).message})，已切换 Open-Meteo 兜底`;
         return fallback;
       }
     } else {
@@ -1119,7 +1132,7 @@ export async function fetchWeather(
       } catch (err) {
         console.warn('[qipage] 高德天气获取异常，降级至 Open-Meteo:', err);
         const fallback = await fetchWeatherOpenMeteo(lat, lon, cityName);
-        fallback.fallbackNotice = `高德天气暂不可用(${String((err as Error).message || err)})，已自动切换 Open-Meteo 兜底`;
+        fallback.fallbackNotice = `高德天气暂不可用 (${(err as Error).message})，已切换 Open-Meteo 兜底`;
         return fallback;
       }
     } else {
@@ -1130,6 +1143,62 @@ export async function fetchWeather(
   }
 
   return await fetchWeatherOpenMeteo(lat, lon, cityName);
+}
+
+/**
+ * 直接测试验证指定的天气服务配置（不走静默兜底，向用户直接反馈真实结果）
+ */
+export async function testWeatherProvider(
+  provider: WeatherProviderType,
+  options: {
+    qweatherApiKey?: string;
+    qweatherApiHost?: string;
+    amapApiKey?: string;
+    lat?: number;
+    lon?: number;
+    cityName?: string;
+  }
+): Promise<{ success: boolean; message: string; data?: WeatherData }> {
+  const lat = options.lat ?? 23.1271;
+  const lon = options.lon ?? 113.3564;
+  const cityName = options.cityName ?? '广州天河';
+
+  if (provider === 'open-meteo') {
+    try {
+      const data = await fetchWeatherOpenMeteo(lat, lon, cityName);
+      return { success: true, message: 'Open-Meteo 连接成功！全球通用免配置气象源正常运转', data };
+    } catch (e) {
+      return { success: false, message: `Open-Meteo 连接异常: ${(e as Error).message}` };
+    }
+  }
+
+  if (provider === 'qweather') {
+    const key = options.qweatherApiKey?.trim();
+    if (!key) {
+      return { success: false, message: '请先输入和风天气 API Key' };
+    }
+    try {
+      const data = await fetchWeatherQWeather(lat, lon, cityName, key, options.qweatherApiHost);
+      return { success: true, message: '和风天气连接成功！已获取中国气象局官方台站最新实况与预报', data };
+    } catch (e) {
+      return { success: false, message: (e as Error).message };
+    }
+  }
+
+  if (provider === 'amap') {
+    const key = options.amapApiKey?.trim();
+    if (!key) {
+      return { success: false, message: '请先输入高德 Web服务 API Key' };
+    }
+    try {
+      const data = await fetchWeatherAMap(cityName, key, lat, lon);
+      return { success: true, message: '高德地图天气连接成功！已获取官方行政区气象数据', data };
+    } catch (e) {
+      return { success: false, message: (e as Error).message };
+    }
+  }
+
+  return { success: false, message: '未知的天气服务商' };
 }
 
 /**

@@ -477,9 +477,14 @@
               <button type="button" id="toggle-qweather-key-btn" class="btn btn-secondary btn-xs">显示</button>
             </div>
           </div>
+          <div class="provider-key-group">
+            <label for="qweather-host-input">专属 API Host (API 域名)</label>
+            <input type="text" id="qweather-host-input" class="form-text-input" placeholder="例如 xxxxx.xy.qweatherapi.com" autocomplete="off" />
+            <span class="form-hint">和风天气已停用公共域名，请在控制台「设置」中查看并复制你的专属 API Host</span>
+          </div>
           <div class="provider-help-links">
-            <a href="https://dev.qweather.com/" target="_blank" rel="noopener" class="provider-link">
-              👉 前往和风天气控制台免费获取 Key (每日 1000 次免费额度)
+            <a href="https://console.qweather.com/#/setting" target="_blank" rel="noopener" class="provider-link">
+              👉 前往和风天气控制台查看专属 API Host 与 Key (每日 1000 次免费)
             </a>
           </div>
         </div>
@@ -501,9 +506,17 @@
           </div>
         </div>
 
-        <button type="button" id="save-weather-provider-btn" class="btn btn-primary btn-sm btn-full" style="margin-top: 10px;">
-          应用天气数据源并刷新
-        </button>
+        <!-- 实时校验与错误提示卡 -->
+        <div id="provider-verify-feedback" class="provider-feedback hidden"></div>
+
+        <div class="provider-action-group">
+          <button type="button" id="test-weather-provider-btn" class="btn btn-secondary btn-sm">
+            测试连接
+          </button>
+          <button type="button" id="save-weather-provider-btn" class="btn btn-primary btn-sm">
+            保存并应用
+          </button>
+        </div>
       </section>
     </div>
   </aside>

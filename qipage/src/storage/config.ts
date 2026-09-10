@@ -38,6 +38,7 @@ export const DEFAULT_CONFIG: UserConfig = {
   bgMaskOpacity: 0,
   weatherProvider: 'open-meteo',
   qweatherApiKey: '',
+  qweatherApiHost: '',
   amapApiKey: '',
   shortcuts: DEFAULT_SHORTCUTS
 };
@@ -62,6 +63,7 @@ export function normalizeConfig(stored: Partial<UserConfig> | null = {}): UserCo
       ? stored.weatherProvider
       : DEFAULT_CONFIG.weatherProvider,
     qweatherApiKey: typeof stored.qweatherApiKey === 'string' ? stored.qweatherApiKey.trim() : '',
+    qweatherApiHost: typeof stored.qweatherApiHost === 'string' ? stored.qweatherApiHost.trim() : '',
     amapApiKey: typeof stored.amapApiKey === 'string' ? stored.amapApiKey.trim() : '',
     shortcuts: stored.shortcuts || structuredClone(DEFAULT_SHORTCUTS)
   };
