@@ -19,29 +19,6 @@
   <div class="app-layout">
     <!-- 顶部导航区 -->
     <header class="top-bar">
-      <!-- 左上角紧凑时钟与天气组件 (Clock-Weather-Card 风格) -->
-      <div id="weather-widget" class="weather-compact-card" role="button" tabindex="0" title="点击查看完整天气与时钟卡片" aria-label="天气状况与当前时间">
-        <div id="weather-loading" class="weather-card-loading">
-          <span class="weather-dot-pulse"></span>
-          <span class="weather-loading-text">天气获取中...</span>
-        </div>
-        <div id="weather-content" class="weather-compact-content hidden">
-          <div id="weather-compact-icon" class="weather-compact-icon" aria-hidden="true"></div>
-          <div class="weather-compact-meta">
-            <div class="weather-compact-clock-row">
-              <span id="weather-live-time" class="weather-compact-time">--:--</span>
-              <span id="weather-live-date" class="weather-compact-date">--月--日 --</span>
-            </div>
-            <div class="weather-compact-weather-row">
-              <span id="weather-compact-temp" class="weather-compact-temp">--°</span>
-              <span class="weather-compact-sep">·</span>
-              <span id="weather-compact-desc" class="weather-compact-desc">--</span>
-              <span class="weather-compact-sep">·</span>
-              <span id="weather-compact-city" class="weather-compact-city">广州天河</span>
-            </div>
-          </div>
-        </div>
-      </div>
       <div class="top-actions">
         <button id="add-shortcut-btn" class="icon-btn" title="添加快捷方式" aria-label="添加快捷方式">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
@@ -73,6 +50,30 @@
 
     <!-- 核心内容区 -->
     <main class="main-content">
+      <!-- 居中时钟与天气组件 (Clock-Weather-Card 风格) -->
+      <div id="weather-widget" class="weather-compact-card" role="button" tabindex="0" title="点击查看完整天气与时钟卡片" aria-label="天气状况与当前时间">
+        <div id="weather-loading" class="weather-card-loading">
+          <span class="weather-dot-pulse"></span>
+          <span class="weather-loading-text">天气获取中...</span>
+        </div>
+        <div id="weather-content" class="weather-compact-content hidden">
+          <div id="weather-compact-icon" class="weather-compact-icon" aria-hidden="true"></div>
+          <div class="weather-compact-meta">
+            <div class="weather-compact-clock-row">
+              <span id="weather-live-time" class="weather-compact-time">--:--</span>
+              <span id="weather-live-date" class="weather-compact-date">--月--日 --</span>
+            </div>
+            <div class="weather-compact-weather-row">
+              <span id="weather-compact-temp" class="weather-compact-temp">--°</span>
+              <span class="weather-compact-sep">·</span>
+              <span id="weather-compact-desc" class="weather-compact-desc">--</span>
+              <span class="weather-compact-sep">·</span>
+              <span id="weather-compact-city" class="weather-compact-city">广州天河</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- 搜索板块 -->
       <section class="search-section" aria-label="网页搜索">
         <div class="search-engine-tabs" role="tablist" aria-label="搜索源选择">

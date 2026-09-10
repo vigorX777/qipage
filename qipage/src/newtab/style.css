@@ -161,10 +161,9 @@ body {
 /* 顶部操作条 */
 .top-bar {
   display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  padding: 16px 28px 0 20px;
-  margin-bottom: -110px;
+  justify-content: flex-end;
+  align-items: center;
+  padding: 20px 28px 0;
   position: relative;
   z-index: 10;
 }
@@ -172,7 +171,6 @@ body {
 .top-actions {
   display: flex;
   gap: 12px;
-  margin-top: 12px;
 }
 
 .icon-btn {
@@ -208,7 +206,7 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 4vh 20px 40px;
+  padding: 2vh 20px 40px;
   max-width: 1640px;
   margin: 0 auto;
   width: 100%;
@@ -979,19 +977,18 @@ dialog:not([open]) {
 /* 响应式微调 */
 @media (max-width: 640px) {
   .top-bar {
-    margin-bottom: 0;
-    padding: 12px 16px 0;
+    padding: 16px 20px 0;
   }
   .weather-compact-icon {
-    width: 140px !important;
-    height: 140px !important;
+    width: 110px !important;
+    height: 110px !important;
   }
   .compact-icon-img {
-    max-width: 140px !important;
-    max-height: 140px !important;
+    max-width: 110px !important;
+    max-height: 110px !important;
   }
   .main-content {
-    padding-top: 5vh;
+    padding-top: 2vh;
   }
   .search-section {
     max-width: 92%;
@@ -1210,12 +1207,14 @@ button:disabled { opacity: .45; cursor: default; }
   border-radius: var(--radius-lg);
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   cursor: pointer;
   user-select: none;
   transition: transform 0.25s ease;
   position: relative;
   text-align: left;
   color: var(--text-primary);
+  margin-bottom: 12px;
 }
 
 .weather-compact-card:hover {
@@ -1244,12 +1243,12 @@ button:disabled { opacity: .45; cursor: default; }
 .weather-compact-content {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 16px;
 }
 
 .weather-compact-icon {
-  width: 300px;
-  height: 300px;
+  width: 150px;
+  height: 150px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -1264,8 +1263,8 @@ button:disabled { opacity: .45; cursor: default; }
 .compact-icon-img {
   width: 100%;
   height: 100%;
-  max-width: 300px;
-  max-height: 300px;
+  max-width: 150px;
+  max-height: 150px;
   object-fit: contain;
   display: block;
 }
