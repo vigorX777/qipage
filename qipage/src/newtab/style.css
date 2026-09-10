@@ -59,9 +59,9 @@
   --scrim-color: rgba(15, 23, 42, 0.65);
   --drawer-bg: rgba(30, 41, 59, 0.96);
   --dialog-bg: rgba(30, 41, 59, 0.98);
-  --shortcut-icon-bg: #ffffff;
-  --shortcut-icon-border: rgba(255, 255, 255, 0.15);
-  --shortcut-icon-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  --shortcut-icon-bg: #1e293b;
+  --shortcut-icon-border: rgba(255, 255, 255, 0.14);
+  --shortcut-icon-shadow: 0 4px 14px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -86,9 +86,9 @@
     --scrim-color: rgba(15, 23, 42, 0.65);
     --drawer-bg: rgba(30, 41, 59, 0.96);
     --dialog-bg: rgba(30, 41, 59, 0.98);
-    --shortcut-icon-bg: #ffffff;
-    --shortcut-icon-border: rgba(255, 255, 255, 0.15);
-    --shortcut-icon-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    --shortcut-icon-bg: #1e293b;
+    --shortcut-icon-border: rgba(255, 255, 255, 0.14);
+    --shortcut-icon-shadow: 0 4px 14px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
   }
 }
 
@@ -508,6 +508,20 @@ html:not([data-theme="light"]) .engine-tab[data-engine="grok"].active {
   margin-bottom: 8px;
   position: relative;
   transition: all 0.2s ease;
+}
+
+[data-theme="dark"] .shortcut-card:not(.add-card):hover .shortcut-icon-box {
+  background: #243247;
+  border-color: rgba(255, 255, 255, 0.24);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .shortcut-card:not(.add-card):hover .shortcut-icon-box {
+    background: #243247;
+    border-color: rgba(255, 255, 255, 0.24);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  }
 }
 
 .shortcut-icon-img {
