@@ -1296,78 +1296,19 @@ button:disabled { opacity: .45; cursor: default; }
   transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-/* 气象环境微光氛围圈 (Ambient Weather Glow - 超柔和无断层连续漫射) */
+/* 气象矢量轮廓空气感投影 (方案 1: 苹果气象质感 · 消除几何圆盘与色阶断层)
+   不再使用人工圆形 radial-gradient 背景，阴影 100% 紧贴 SVG 矢量像素轮廓，随气象自适应光感色相 */
 .weather-compact-icon::before {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 240px;
-  height: 240px;
-  border-radius: 50%;
-  pointer-events: none;
-  z-index: 0;
-  filter: blur(34px);
-  opacity: 0.9;
-  transition: background 0.6s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.4s ease;
-  background: radial-gradient(circle at 50% 50%,
-    rgba(186, 230, 253, 0.52) 0%,
-    rgba(186, 230, 253, 0.38) 22%,
-    rgba(199, 210, 254, 0.22) 45%,
-    rgba(224, 231, 255, 0.08) 68%,
-    transparent 92%);
-}
-
-.weather-compact-icon[data-weather-glow="cloudy"]::before {
-  background: radial-gradient(circle at 50% 50%,
-    rgba(186, 230, 253, 0.55) 0%,
-    rgba(186, 230, 253, 0.38) 22%,
-    rgba(203, 213, 225, 0.20) 48%,
-    rgba(224, 231, 255, 0.07) 70%,
-    transparent 92%);
-}
-
-.weather-compact-icon[data-weather-glow="sunny"]::before {
-  background: radial-gradient(circle at 50% 50%,
-    rgba(254, 240, 138, 0.58) 0%,
-    rgba(253, 224, 71, 0.32) 24%,
-    rgba(251, 191, 36, 0.16) 50%,
-    rgba(254, 243, 199, 0.06) 72%,
-    transparent 92%);
-}
-
-.weather-compact-icon[data-weather-glow="rain"]::before {
-  background: radial-gradient(circle at 50% 50%,
-    rgba(147, 197, 253, 0.55) 0%,
-    rgba(165, 180, 252, 0.35) 24%,
-    rgba(191, 219, 254, 0.18) 50%,
-    rgba(224, 231, 255, 0.06) 72%,
-    transparent 92%);
-}
-
-.weather-compact-icon[data-weather-glow="snow"]::before {
-  background: radial-gradient(circle at 50% 50%,
-    rgba(199, 210, 254, 0.52) 0%,
-    rgba(224, 231, 255, 0.32) 25%,
-    rgba(241, 245, 249, 0.15) 50%,
-    transparent 90%);
-}
-
-.weather-compact-icon[data-weather-glow="night"]::before {
-  background: radial-gradient(circle at 50% 50%,
-    rgba(165, 180, 252, 0.45) 0%,
-    rgba(129, 140, 248, 0.26) 26%,
-    rgba(99, 102, 241, 0.12) 52%,
-    transparent 90%);
+  display: none !important;
 }
 
 .weather-compact-card:hover .weather-compact-icon {
   transform: scale(1.05);
 }
 
-/* 矢量轮廓空气感投影 (Drop-shadow) - 严格跟随 SVG 像素轮廓，无断层、细腻轻薄 */
-.compact-icon-img {
+/* 默认 / 阴天多云: 天空微蓝通透多阶投影，消解死白与生硬感 */
+.compact-icon-img,
+.weather-compact-icon[data-weather-glow="cloudy"] .compact-icon-img {
   width: 100%;
   height: 100%;
   max-width: 150px;
@@ -1376,24 +1317,97 @@ button:disabled { opacity: .45; cursor: default; }
   display: block;
   position: relative;
   z-index: 1;
-  filter: drop-shadow(0 12px 24px rgba(100, 116, 139, 0.15))
-          drop-shadow(0 3px 8px rgba(148, 163, 184, 0.20));
-  transition: filter 0.3s ease, transform 0.3s ease;
+  filter: drop-shadow(0 20px 36px rgba(56, 148, 244, 0.20))
+          drop-shadow(0 8px 18px rgba(100, 116, 139, 0.14))
+          drop-shadow(0 2px 4px rgba(100, 116, 139, 0.08));
+  transition: filter 0.4s cubic-bezier(0.4, 0, 0.2, 1), transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-.weather-compact-card:hover .compact-icon-img {
-  filter: drop-shadow(0 16px 30px rgba(100, 116, 139, 0.22))
-          drop-shadow(0 4px 10px rgba(148, 163, 184, 0.26));
+/* 晴天: 日光金辉暖调投影 */
+.weather-compact-icon[data-weather-glow="sunny"] .compact-icon-img {
+  filter: drop-shadow(0 20px 38px rgba(245, 158, 11, 0.28))
+          drop-shadow(0 8px 18px rgba(217, 119, 6, 0.16))
+          drop-shadow(0 2px 4px rgba(100, 116, 139, 0.08));
 }
 
-/* 暗色模式下适度弱化阴影并增强微光 */
-[data-theme="dark"] .weather-compact-icon::before {
-  opacity: 0.55;
-  filter: blur(36px);
+/* 雨天 / 雷雨: 水汽群青深蓝通透投影 */
+.weather-compact-icon[data-weather-glow="rain"] .compact-icon-img {
+  filter: drop-shadow(0 20px 38px rgba(37, 99, 235, 0.26))
+          drop-shadow(0 8px 18px rgba(71, 85, 105, 0.16))
+          drop-shadow(0 2px 4px rgba(100, 116, 139, 0.08));
 }
 
-[data-theme="dark"] .compact-icon-img {
-  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.4));
+/* 雪天: 冰晶淡紫蓝投影 */
+.weather-compact-icon[data-weather-glow="snow"] .compact-icon-img {
+  filter: drop-shadow(0 20px 38px rgba(129, 140, 248, 0.24))
+          drop-shadow(0 8px 18px rgba(148, 163, 184, 0.16))
+          drop-shadow(0 2px 4px rgba(100, 116, 139, 0.08));
+}
+
+/* 夜晚: 静谧靛蓝夜空投影 */
+.weather-compact-icon[data-weather-glow="night"] .compact-icon-img {
+  filter: drop-shadow(0 20px 38px rgba(124, 58, 237, 0.26))
+          drop-shadow(0 8px 18px rgba(67, 56, 202, 0.16))
+          drop-shadow(0 2px 4px rgba(15, 23, 42, 0.10));
+}
+
+/* 悬停微浮动与光泽加深 */
+.weather-compact-card:hover .compact-icon-img,
+.weather-compact-card:hover .weather-compact-icon[data-weather-glow="cloudy"] .compact-icon-img {
+  filter: drop-shadow(0 24px 44px rgba(56, 148, 244, 0.28))
+          drop-shadow(0 10px 22px rgba(100, 116, 139, 0.18))
+          drop-shadow(0 3px 6px rgba(100, 116, 139, 0.10));
+}
+
+.weather-compact-card:hover .weather-compact-icon[data-weather-glow="sunny"] .compact-icon-img {
+  filter: drop-shadow(0 24px 46px rgba(245, 158, 11, 0.36))
+          drop-shadow(0 10px 22px rgba(217, 119, 6, 0.22))
+          drop-shadow(0 3px 6px rgba(100, 116, 139, 0.10));
+}
+
+.weather-compact-card:hover .weather-compact-icon[data-weather-glow="rain"] .compact-icon-img {
+  filter: drop-shadow(0 24px 46px rgba(37, 99, 235, 0.34))
+          drop-shadow(0 10px 22px rgba(71, 85, 105, 0.20))
+          drop-shadow(0 3px 6px rgba(100, 116, 139, 0.10));
+}
+
+.weather-compact-card:hover .weather-compact-icon[data-weather-glow="snow"] .compact-icon-img {
+  filter: drop-shadow(0 24px 46px rgba(129, 140, 248, 0.32))
+          drop-shadow(0 10px 22px rgba(148, 163, 184, 0.20))
+          drop-shadow(0 3px 6px rgba(100, 116, 139, 0.10));
+}
+
+.weather-compact-card:hover .weather-compact-icon[data-weather-glow="night"] .compact-icon-img {
+  filter: drop-shadow(0 24px 46px rgba(124, 58, 237, 0.34))
+          drop-shadow(0 10px 22px rgba(67, 56, 202, 0.22))
+          drop-shadow(0 3px 6px rgba(15, 23, 42, 0.14));
+}
+
+/* 暗色模式下：保持发光通透感并强化实体沉底感 */
+[data-theme="dark"] .compact-icon-img,
+[data-theme="dark"] .weather-compact-icon[data-weather-glow="cloudy"] .compact-icon-img {
+  filter: drop-shadow(0 18px 36px rgba(96, 165, 250, 0.26))
+          drop-shadow(0 4px 12px rgba(0, 0, 0, 0.5));
+}
+
+[data-theme="dark"] .weather-compact-icon[data-weather-glow="sunny"] .compact-icon-img {
+  filter: drop-shadow(0 18px 38px rgba(251, 191, 36, 0.35))
+          drop-shadow(0 4px 12px rgba(0, 0, 0, 0.5));
+}
+
+[data-theme="dark"] .weather-compact-icon[data-weather-glow="rain"] .compact-icon-img {
+  filter: drop-shadow(0 18px 38px rgba(96, 165, 250, 0.32))
+          drop-shadow(0 4px 12px rgba(0, 0, 0, 0.5));
+}
+
+[data-theme="dark"] .weather-compact-icon[data-weather-glow="snow"] .compact-icon-img {
+  filter: drop-shadow(0 18px 38px rgba(165, 180, 252, 0.30))
+          drop-shadow(0 4px 12px rgba(0, 0, 0, 0.5));
+}
+
+[data-theme="dark"] .weather-compact-icon[data-weather-glow="night"] .compact-icon-img {
+  filter: drop-shadow(0 18px 38px rgba(167, 139, 250, 0.35))
+          drop-shadow(0 4px 12px rgba(0, 0, 0, 0.5));
 }
 
 .weather-compact-meta {
