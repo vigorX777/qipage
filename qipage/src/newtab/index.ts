@@ -34,6 +34,7 @@ let pendingWrites = 0;
 let localRevision = 0;
 let currentDialogCustomIcon: string | null = null;
 let currentDialogLibraryIcon: LibrarySelection | undefined;
+let currentDialogBgColor: string | undefined = undefined;
 
 const AI_ORIGINS: Record<'chatgpt' | 'grok' | 'gemini', string[]> = {
   chatgpt: ['https://chatgpt.com/*', 'https://*.chatgpt.com/*'],
@@ -91,6 +92,10 @@ const btnFetchIcon = document.getElementById('btn-fetch-icon') as HTMLButtonElem
 const btnUploadIcon = document.getElementById('btn-upload-icon') as HTMLButtonElement;
 const btnResetIcon = document.getElementById('btn-reset-icon') as HTMLButtonElement;
 const shortcutIconFileInput = document.getElementById('shortcut-icon-file-input') as HTMLInputElement;
+const shortcutColorSwatches = document.getElementById('shortcut-color-swatches') as HTMLDivElement | null;
+const scBgColorInput = document.getElementById('sc-bgcolor-input') as HTMLInputElement | null;
+const scBgColorResetBtn = document.getElementById('sc-bgcolor-reset-btn') as HTMLButtonElement | null;
+const searchSection = document.querySelector('.search-section') as HTMLElement | null;
 
 const confirmDialog = document.getElementById('confirm-dialog') as HTMLDialogElement;
 const confirmCancelBtn = document.getElementById('confirm-cancel-btn') as HTMLButtonElement;
@@ -255,12 +260,18 @@ async function applyBackground(config: UserConfig) {
 // 搜索板块交互
 // ==========================================
 function initSearch() {
+  if (searchSection) {
+    searchSection.dataset.engine = currentEngine;
+  }
   engineTabs.forEach((tab) => {
     tab.addEventListener('click', () => {
       const engine = tab.dataset.engine as SearchEngine;
       if (!engine || engine === currentEngine) return;
 
       currentEngine = engine;
+      if (searchSection) {
+        searchSection.dataset.engine = currentEngine;
+      }
       engineTabs.forEach((t) => {
         const isActive = t === tab;
         t.classList.toggle('active', isActive);
@@ -377,7 +388,10 @@ function renderIconIntoContainer(container: HTMLElement, url: string, name: stri
 }
 const gridController = createShortcutGrid({
   grid: shortcutsGrid, pages: document.getElementById('shortcut-pages')!, status: document.getElementById('sort-status')!,
-  renderIcon: (box, item) => renderIconIntoContainer(box, item.url, item.name, item.customIcon),
+  renderIcon: (box, item) => {
+    renderIconIntoContainer(box, item.url, item.name, item.customIcon);
+    box.style.backgroundColor = item.bgColor || '';
+  },
   edit: openEditShortcutDialog,
   save: async items => { await updateConfig({ shortcuts: items }); },
   error: message => showToast(message)
@@ -504,12 +518,47 @@ function initShortcutDialogIconHandlers() {
       renderIconIntoContainer(dialogIconPreviewBox, normalizeUrl(rawUrl), scNameInput.value.trim(), null);
     }
   });
+
+  // 6. 快捷方式背景色设置交互
+  shortcutColorSwatches?.querySelectorAll<HTMLButtonElement>('.color-swatch-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setDialogBgColor(btn.dataset.color || undefined);
+    });
+  });
+
+  scBgColorInput?.addEventListener('input', () => {
+    setDialogBgColor(scBgColorInput.value);
+  });
+
+  scBgColorResetBtn?.addEventListener('click', () => {
+    setDialogBgColor(undefined);
+  });
+}
+
+function setDialogBgColor(color: string | undefined) {
+  currentDialogBgColor = color ? color.trim() : undefined;
+  if (dialogIconPreviewBox) {
+    dialogIconPreviewBox.style.backgroundColor = currentDialogBgColor || '';
+  }
+  if (shortcutColorSwatches) {
+    const buttons = shortcutColorSwatches.querySelectorAll<HTMLButtonElement>('.color-swatch-btn');
+    buttons.forEach((btn) => {
+      const swatchColor = btn.dataset.color || '';
+      const active = (currentDialogBgColor || '') === swatchColor;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-checked', String(active));
+    });
+  }
+  if (scBgColorInput && currentDialogBgColor && /^#[0-9a-fA-F]{6}$/.test(currentDialogBgColor)) {
+    scBgColorInput.value = currentDialogBgColor;
+  }
 }
 
 function openAddShortcutDialog() {
   cancelIconRequest();
   editingShortcutId = null;
   currentDialogCustomIcon = null; currentDialogLibraryIcon = undefined;
+  setDialogBgColor(undefined);
   shortcutDialogTitle.textContent = '新增快捷方式';
   scNameInput.value = '';
   scUrlInput.value = '';
@@ -525,6 +574,7 @@ function openEditShortcutDialog(item: ShortcutItem) {
   editingShortcutId = item.id;
   currentDialogCustomIcon = item.customIcon || null;
   currentDialogLibraryIcon = item.libraryIcon;
+  setDialogBgColor(item.bgColor);
   shortcutDialogTitle.textContent = '编辑快捷方式';
   scNameInput.value = item.name;
   scUrlInput.value = item.url;
@@ -561,7 +611,8 @@ shortcutForm.addEventListener('submit', async (e) => {
         name,
         url: normalized,
         libraryIcon: currentDialogLibraryIcon,
-        customIcon: currentDialogCustomIcon || undefined
+        customIcon: currentDialogCustomIcon || undefined,
+        bgColor: currentDialogBgColor || undefined
       };
     }
   } else {
@@ -570,7 +621,8 @@ shortcutForm.addEventListener('submit', async (e) => {
       name,
       url: normalized,
       libraryIcon: currentDialogLibraryIcon,
-        customIcon: currentDialogCustomIcon || undefined,
+      customIcon: currentDialogCustomIcon || undefined,
+      bgColor: currentDialogBgColor || undefined,
       createdAt: Date.now()
     };
     list.push(newItem);

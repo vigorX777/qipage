@@ -186,6 +186,48 @@
         <div id="icon-status" role="status" aria-live="polite"></div>
         <div id="icon-candidates" class="icon-candidates" aria-label="可选图标"></div>
         <div id="icon-permissions" class="icon-permissions"></div>
+
+        <!-- 快捷方式背景色设置 -->
+        <div class="form-group shortcut-bg-group">
+          <label>图标背景色</label>
+          <div class="shortcut-bgcolor-row">
+            <div class="shortcut-color-swatches" id="shortcut-color-swatches" role="radiogroup" aria-label="快捷方式背景色预设">
+              <button type="button" class="color-swatch-btn active" data-color="" title="默认（自适应高对比底色）">
+                <span class="swatch-inner swatch-auto" title="默认底色"></span>
+              </button>
+              <button type="button" class="color-swatch-btn" data-color="#ffffff" title="纯白">
+                <span class="swatch-inner" style="background: #ffffff; border: 1px solid rgba(0,0,0,0.15);"></span>
+              </button>
+              <button type="button" class="color-swatch-btn" data-color="#f1f5f9" title="浅灰">
+                <span class="swatch-inner" style="background: #f1f5f9;"></span>
+              </button>
+              <button type="button" class="color-swatch-btn" data-color="#1e293b" title="深石板灰">
+                <span class="swatch-inner" style="background: #1e293b;"></span>
+              </button>
+              <button type="button" class="color-swatch-btn" data-color="#fee2e2" title="柔粉">
+                <span class="swatch-inner" style="background: #fee2e2;"></span>
+              </button>
+              <button type="button" class="color-swatch-btn" data-color="#fef3c7" title="暖杏">
+                <span class="swatch-inner" style="background: #fef3c7;"></span>
+              </button>
+              <button type="button" class="color-swatch-btn" data-color="#dcfce7" title="薄荷">
+                <span class="swatch-inner" style="background: #dcfce7;"></span>
+              </button>
+              <button type="button" class="color-swatch-btn" data-color="#e0e7ff" title="冰蓝">
+                <span class="swatch-inner" style="background: #e0e7ff;"></span>
+              </button>
+              <button type="button" class="color-swatch-btn" data-color="#f3e8ff" title="浅紫">
+                <span class="swatch-inner" style="background: #f3e8ff;"></span>
+              </button>
+            </div>
+            <div class="custom-color-picker-wrap">
+              <input type="color" id="sc-bgcolor-input" value="#ffffff" title="选择自定义颜色" />
+              <button type="button" id="sc-bgcolor-reset-btn" class="btn btn-ghost btn-xs" title="恢复默认底色">重置</button>
+            </div>
+          </div>
+          <span class="form-hint">支持单独设置底色，深色模式下黑色/深色图标更清晰</span>
+        </div>
+
         <!-- 编辑时显示删除操作 -->
         <div id="sc-edit-actions" class="sc-edit-actions hidden">
           <button type="button" id="sc-delete-btn" class="btn btn-danger btn-sm">删除此快捷方式</button>

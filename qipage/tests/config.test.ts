@@ -28,4 +28,18 @@ describe('config persistence', () => {
     await expect(saveConfig({ theme: 'dark' })).rejects.toThrow('quota');
     expect((await saveConfig({ theme: 'light' })).theme).toBe('light');
   });
+  it('preserves custom shortcut background color across normalization and storage', async () => {
+    const customShortcuts = [
+      { id: 'sc_test_1', name: 'Test 1', url: 'https://test1.com', bgColor: '#ffffff', createdAt: 100 },
+      { id: 'sc_test_2', name: 'Test 2', url: 'https://test2.com', bgColor: '#1e293b', createdAt: 101 }
+    ];
+    const normalized = normalizeConfig({ shortcuts: customShortcuts });
+    expect(normalized.shortcuts[0].bgColor).toBe('#ffffff');
+    expect(normalized.shortcuts[1].bgColor).toBe('#1e293b');
+
+    await saveConfig({ shortcuts: customShortcuts });
+    const saved = await getConfig();
+    expect(saved.shortcuts[0].bgColor).toBe('#ffffff');
+    expect(saved.shortcuts[1].bgColor).toBe('#1e293b');
+  });
 });

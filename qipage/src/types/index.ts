@@ -9,6 +9,7 @@ export interface ShortcutItem {
   url: string;
   customIcon?: string; // 自定义上传的图标 Data URL 或选定图标
   libraryIcon?: LibrarySelection;
+  bgColor?: string; // 单独设置的快捷方式背景色（HEX、RGBA 或空）
   createdAt: number;
 }
 
