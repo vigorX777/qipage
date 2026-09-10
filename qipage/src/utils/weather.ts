@@ -300,139 +300,161 @@ export function getCinematicSceneHtml(type: WeatherConditionType, isDay = true):
   const isNight = !isDay || type === 'clear-night';
 
   if (!isNight && type === 'clear') {
-    // 晴天：温暖金阳，漫射日冕光晕与呼吸脉动
-    return `<svg class="scene-canvas scene-sun" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+    // 晴天：温暖大金阳，日冕环轮与光芒自转
+    return `<svg class="scene-canvas scene-sun" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
       <defs>
-        <radialGradient id="sunCore" cx="32%" cy="32%" r="68%">
-          <stop offset="0%" stop-color="#fffbeb"/>
-          <stop offset="25%" stop-color="#fef08a"/>
-          <stop offset="65%" stop-color="#fbbf24"/>
-          <stop offset="100%" stop-color="#f59e0b"/>
+        <radialGradient id="sunCore" cx="35%" cy="35%" r="65%">
+          <stop offset="0%" stop-color="#ffffff"/>
+          <stop offset="20%" stop-color="#fef08a"/>
+          <stop offset="60%" stop-color="#fbbf24"/>
+          <stop offset="85%" stop-color="#f59e0b"/>
+          <stop offset="100%" stop-color="#ea580c"/>
+        </radialGradient>
+        <radialGradient id="sunCoronaGlow" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.32"/>
+          <stop offset="60%" stop-color="#fbbf24" stop-opacity="0.14"/>
+          <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
         </radialGradient>
       </defs>
-      <circle cx="40" cy="40" r="32" fill="#f59e0b" opacity="0.18" class="anim-sun-corona"/>
-      <circle cx="40" cy="40" r="22" fill="url(#sunCore)" class="anim-sun-pulse" filter="drop-shadow(0 0 12px rgba(245, 158, 11, 0.65))"/>
+      <!-- 漫射日冕 -->
+      <circle cx="50" cy="50" r="46" fill="url(#sunCoronaGlow)" class="anim-sun-corona"/>
+      <!-- 自转日光芒 -->
+      <g class="anim-sun-spin" stroke="#f59e0b" stroke-width="3" stroke-linecap="round" opacity="0.85">
+        <line x1="50" y1="6" x2="50" y2="16"/>
+        <line x1="50" y1="84" x2="50" y2="94"/>
+        <line x1="6" y1="50" x2="16" y2="50"/>
+        <line x1="84" y1="50" x2="94" y2="50"/>
+        <line x1="19" y1="19" x2="26" y2="26"/>
+        <line x1="74" y1="74" x2="81" y2="81"/>
+        <line x1="19" y1="81" x2="26" y2="74"/>
+        <line x1="74" y1="26" x2="81" y2="19"/>
+      </g>
+      <!-- 核心大金阳 -->
+      <circle cx="50" cy="50" r="26" fill="url(#sunCore)" class="anim-sun-pulse"/>
     </svg>`;
   }
 
   if (isNight) {
-    // 晴夜：质感月球，带陨石坑光影与微闪星芒
-    return `<svg class="scene-canvas scene-moon" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+    // 晴夜：大质感月球，带陨石坑光影与四芒星辰
+    return `<svg class="scene-canvas scene-moon" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
       <defs>
-        <radialGradient id="moonGlow" cx="40" cy="40" r="32" gradientUnits="userSpaceOnUse">
+        <radialGradient id="moonGlow" cx="50%" cy="50%" r="50%">
           <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.32"/>
-          <stop offset="60%" stop-color="#0284c7" stop-opacity="0.08"/>
+          <stop offset="65%" stop-color="#0284c7" stop-opacity="0.08"/>
           <stop offset="100%" stop-color="#0284c7" stop-opacity="0"/>
         </radialGradient>
-        <linearGradient id="moonSurface" x1="18" y1="18" x2="62" y2="62" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#f8fafc"/>
-          <stop offset="45%" stop-color="#cbd5e1"/>
-          <stop offset="85%" stop-color="#64748b"/>
-          <stop offset="100%" stop-color="#334155"/>
+        <linearGradient id="moonSurface" x1="22" y1="22" x2="78" y2="78" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#ffffff"/>
+          <stop offset="35%" stop-color="#e2e8f0"/>
+          <stop offset="70%" stop-color="#94a3b8"/>
+          <stop offset="100%" stop-color="#475569"/>
         </linearGradient>
         <radialGradient id="craterGrad" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stop-color="#475569" stop-opacity="0.8"/>
-          <stop offset="100%" stop-color="#334155" stop-opacity="0.4"/>
+          <stop offset="0%" stop-color="#334155" stop-opacity="0.55"/>
+          <stop offset="100%" stop-color="#475569" stop-opacity="0.15"/>
         </radialGradient>
       </defs>
-      <circle cx="40" cy="40" r="32" fill="url(#moonGlow)"/>
-      <circle cx="16" cy="18" r="1.4" fill="#fbbf24" opacity="0.85" class="anim-star star-1"/>
-      <circle cx="68" cy="22" r="1.6" fill="#fbbf24" opacity="0.9" class="anim-star star-2"/>
-      <circle cx="66" cy="62" r="1.2" fill="#fbbf24" opacity="0.75" class="anim-star star-3"/>
+      <circle cx="50" cy="50" r="44" fill="url(#moonGlow)"/>
+      <circle cx="16" cy="22" r="2" fill="#fbbf24" opacity="0.9" class="anim-star star-1"/>
+      <circle cx="84" cy="26" r="2.2" fill="#fbbf24" opacity="0.95" class="anim-star star-2"/>
+      <circle cx="82" cy="76" r="1.6" fill="#fbbf24" opacity="0.8" class="anim-star star-3"/>
+      <circle cx="18" cy="74" r="1.5" fill="#fbbf24" opacity="0.8" class="anim-star star-1"/>
       <!-- 月球实体 -->
-      <circle cx="40" cy="40" r="23" fill="url(#moonSurface)" filter="drop-shadow(0 0 10px rgba(56, 189, 248, 0.35))" class="anim-moon"/>
+      <circle cx="50" cy="50" r="28" fill="url(#moonSurface)" class="anim-moon"/>
       <!-- 月球坑纹理 -->
-      <g opacity="0.48" pointer-events="none">
-        <ellipse cx="33" cy="34" rx="4.5" ry="6" fill="url(#craterGrad)" transform="rotate(-15 33 34)"/>
-        <ellipse cx="44" cy="47" rx="6" ry="4.5" fill="url(#craterGrad)"/>
-        <circle cx="31" cy="46" r="2.7" fill="url(#craterGrad)"/>
-        <circle cx="49" cy="36" r="3.2" fill="url(#craterGrad)"/>
-        <circle cx="39" cy="28" r="2" fill="url(#craterGrad)"/>
-        <circle cx="42" cy="37" r="2.3" fill="url(#craterGrad)"/>
+      <g opacity="0.5" pointer-events="none">
+        <ellipse cx="42" cy="42" rx="5.5" ry="7.5" fill="url(#craterGrad)" transform="rotate(-15 42 42)"/>
+        <ellipse cx="56" cy="58" rx="7" ry="5.5" fill="url(#craterGrad)"/>
+        <circle cx="38" cy="58" r="3.5" fill="url(#craterGrad)"/>
+        <circle cx="62" cy="44" r="4" fill="url(#craterGrad)"/>
+        <circle cx="49" cy="34" r="2.8" fill="url(#craterGrad)"/>
+        <circle cx="53" cy="46" r="3.2" fill="url(#craterGrad)"/>
       </g>
     </svg>`;
   }
 
   if (type === 'rain' || type === 'thunderstorm') {
-    // 雨天/雷暴：立体体积感积雨云 + 倾斜下落动态雨丝
-    return `<svg class="scene-canvas scene-rain" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+    // 雨天/雷暴：大体积积雨云 + 倾斜下落动态雨丝 (纯净透亮无黑影)
+    return `<svg class="scene-canvas scene-rain" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
       <defs>
-        <linearGradient id="cloudVolumetric" x1="16" y1="12" x2="68" y2="48" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#f8fafc"/>
-          <stop offset="35%" stop-color="#cbd5e1"/>
-          <stop offset="75%" stop-color="#64748b"/>
-          <stop offset="100%" stop-color="#334155"/>
+        <linearGradient id="cloudVolumetric" x1="16" y1="12" x2="84" y2="60" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#ffffff"/>
+          <stop offset="30%" stop-color="#e2e8f0"/>
+          <stop offset="65%" stop-color="#94a3b8"/>
+          <stop offset="100%" stop-color="#475569"/>
         </linearGradient>
       </defs>
       <!-- 倾斜动态降雨丝 -->
-      <g class="anim-rain-streaks" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" opacity="0.85">
-        <line class="rain-line rline-1" x1="22" y1="44" x2="14" y2="64"/>
-        <line class="rain-line rline-2" x1="34" y1="43" x2="26" y2="63"/>
-        <line class="rain-line rline-3" x1="46" y1="46" x2="38" y2="66"/>
-        <line class="rain-line rline-4" x1="58" y1="42" x2="50" y2="62"/>
-        <line class="rain-line rline-5" x1="28" y1="56" x2="20" y2="76"/>
-        <line class="rain-line rline-6" x1="52" y1="56" x2="44" y2="76"/>
+      <g class="anim-rain-streaks" stroke="#38bdf8" stroke-width="2.4" stroke-linecap="round" opacity="0.9">
+        <line class="rain-line rline-1" x1="28" y1="56" x2="18" y2="82"/>
+        <line class="rain-line rline-2" x1="42" y1="54" x2="32" y2="80"/>
+        <line class="rain-line rline-3" x1="56" y1="58" x2="46" y2="84"/>
+        <line class="rain-line rline-4" x1="70" y1="54" x2="60" y2="80"/>
+        <line class="rain-line rline-5" x1="34" y1="68" x2="24" y2="94"/>
+        <line class="rain-line rline-6" x1="64" y1="68" x2="54" y2="94"/>
       </g>
       <!-- 立体积雨云 -->
       <g class="anim-cloud-float">
-        <path d="M66 42H18a11 11 0 0 1-2.4-21.7A17 17 0 0 1 48 14a14 14 0 0 1 19 14 10 10 0 0 1-1 14z" fill="url(#cloudVolumetric)" filter="drop-shadow(0 4px 10px rgba(0,0,0,0.18))"/>
-        <path d="M22 20a14 14 0 0 1 25-3 12 12 0 0 1 17 12" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" opacity="0.65" fill="none"/>
+        <path d="M82 54H16a14 14 0 0 1-3-27.7A22 22 0 0 1 56 14a18 18 0 0 1 25 18 13 13 0 0 1 1 22z" fill="url(#cloudVolumetric)"/>
+        <path d="M22 26a17 17 0 0 1 31-4 15 15 0 0 1 22 15" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" opacity="0.8" fill="none"/>
       </g>
       ${type === 'thunderstorm' ? `
       <!-- 雷暴闪电 -->
-      <polygon class="anim-lightning" points="40,32 30,46 38,46 34,60 48,42 41,42" fill="#facc15" filter="drop-shadow(0 0 8px #facc15)"/>
+      <polygon class="anim-lightning" points="52,38 38,56 48,56 42,74 62,50 52,50" fill="#facc15"/>
       ` : ''}
     </svg>`;
   }
 
   if (type === 'snow') {
-    // 雪天：立体云 + 飘舞雪花
-    return `<svg class="scene-canvas scene-snow" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+    // 雪天：立体冬云 + 旋转雪花
+    return `<svg class="scene-canvas scene-snow" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
       <defs>
-        <linearGradient id="snowCloud" x1="16" y1="12" x2="68" y2="48" gradientUnits="userSpaceOnUse">
+        <linearGradient id="snowCloud" x1="16" y1="16" x2="84" y2="60" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stop-color="#ffffff"/>
-          <stop offset="45%" stop-color="#e2e8f0"/>
-          <stop offset="100%" stop-color="#94a3b8"/>
+          <stop offset="50%" stop-color="#f1f5f9"/>
+          <stop offset="100%" stop-color="#cbd5e1"/>
         </linearGradient>
       </defs>
       <g class="anim-cloud-float">
-        <path d="M66 42H18a11 11 0 0 1-2.4-21.7A17 17 0 0 1 48 14a14 14 0 0 1 19 14 10 10 0 0 1-1 14z" fill="url(#snowCloud)" filter="drop-shadow(0 4px 10px rgba(0,0,0,0.15))"/>
+        <path d="M84 56H16a15 15 0 0 1-3.2-29.6A24 24 0 0 1 60 16a19 19 0 0 1 26 21 14 14 0 0 1-2 19z" fill="url(#snowCloud)"/>
+        <path d="M22 29a19 19 0 0 1 34-4 16 16 0 0 1 24 17" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" opacity="0.85" fill="none"/>
       </g>
       <g class="anim-snowflakes">
-        <circle class="snow-flake flake-1" cx="24" cy="52" r="2.4" fill="#38bdf8" opacity="0.85"/>
-        <circle class="snow-flake flake-2" cx="42" cy="60" r="2.8" fill="#38bdf8" opacity="0.85"/>
-        <circle class="snow-flake flake-3" cx="58" cy="54" r="2.2" fill="#38bdf8" opacity="0.85"/>
+        <circle class="snow-flake flake-1" cx="28" cy="66" r="3" fill="#38bdf8" opacity="0.9"/>
+        <circle class="snow-flake flake-2" cx="52" cy="76" r="3.5" fill="#38bdf8" opacity="0.9"/>
+        <circle class="snow-flake flake-3" cx="74" cy="68" r="2.8" fill="#38bdf8" opacity="0.9"/>
       </g>
     </svg>`;
   }
 
-  // 多云 / 阴天 / 默认
-  return `<svg class="scene-canvas scene-cloudy" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+  // 多云 / 阴天 / 默认：大太阳探头 + 饱满立体厚云 (纯净通透，无任何灰黑阴影)
+  return `<svg class="scene-canvas scene-cloudy" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
     <defs>
       <radialGradient id="sunPeepCore" cx="30%" cy="30%" r="70%">
-        <stop offset="0%" stop-color="#fffbeb"/>
-        <stop offset="40%" stop-color="#fef08a"/>
-        <stop offset="80%" stop-color="#f59e0b"/>
+        <stop offset="0%" stop-color="#ffffff"/>
+        <stop offset="25%" stop-color="#fef08a"/>
+        <stop offset="65%" stop-color="#f59e0b"/>
         <stop offset="100%" stop-color="#ea580c"/>
       </radialGradient>
-      <linearGradient id="cloudFront" x1="16" y1="14" x2="68" y2="48" gradientUnits="userSpaceOnUse">
+      <radialGradient id="sunPeepGlow" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.35"/>
+        <stop offset="60%" stop-color="#fbbf24" stop-opacity="0.12"/>
+        <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
+      </radialGradient>
+      <linearGradient id="cloudFront" x1="16" y1="16" x2="84" y2="62" gradientUnits="userSpaceOnUse">
         <stop offset="0%" stop-color="#ffffff"/>
-        <stop offset="35%" stop-color="#f1f5f9"/>
-        <stop offset="75%" stop-color="#cbd5e1"/>
-        <stop offset="100%" stop-color="#94a3b8"/>
-      </linearGradient>
-      <linearGradient id="cloudUnder" x1="20" y1="28" x2="66" y2="50" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stop-color="#334155" stop-opacity="0"/>
-        <stop offset="100%" stop-color="#0f172a" stop-opacity="0.3"/>
+        <stop offset="35%" stop-color="#f8fafc"/>
+        <stop offset="70%" stop-color="#e2e8f0"/>
+        <stop offset="100%" stop-color="#cbd5e1"/>
       </linearGradient>
     </defs>
-    <!-- 多云太阳露角 -->
-    <circle cx="28" cy="24" r="18" fill="url(#sunPeepCore)" filter="drop-shadow(0 0 12px rgba(245, 158, 11, 0.65))" class="anim-sun-peep"/>
-    <!-- 飘浮立体云层 -->
+    <!-- 多云太阳露角与暖金微晕 -->
+    <circle cx="28" cy="22" r="22" fill="url(#sunPeepGlow)" class="anim-sun-corona"/>
+    <circle cx="28" cy="22" r="16" fill="url(#sunPeepCore)" class="anim-sun-peep"/>
+    <!-- 飘浮立体厚云 (饱满大尺寸，精致边缘，无黑阴影) -->
     <g class="anim-cloud-float">
-      <path d="M68 46H18a12 12 0 0 1-2.5-23.7A18 18 0 0 1 48 16a15 15 0 0 1 21 16 11 11 0 0 1-1 14z" fill="url(#cloudFront)" filter="drop-shadow(0 4px 12px rgba(0,0,0,0.18))"/>
-      <path d="M68 46H18a12 12 0 0 1-2.5-23.7A18 18 0 0 1 48 16a15 15 0 0 1 21 16 11 11 0 0 1-1 14z" fill="url(#cloudUnder)"/>
-      <path d="M22 22a15 15 0 0 1 27-3 12 12 0 0 1 18 13" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" opacity="0.75" fill="none"/>
+      <path d="M84 60H16a15 15 0 0 1-3.2-29.6A24 24 0 0 1 60 18a19 19 0 0 1 26 21 14 14 0 0 1-2 21z" fill="url(#cloudFront)" stroke="rgba(148, 163, 184, 0.4)" stroke-width="1.2"/>
+      <path d="M22 30a19 19 0 0 1 34-4 16 16 0 0 1 24 17" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" opacity="0.95" fill="none"/>
     </g>
   </svg>`;
 }

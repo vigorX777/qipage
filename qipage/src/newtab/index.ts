@@ -1028,7 +1028,7 @@ function renderWeatherDialog(data: WeatherData) {
     const timeStr = new Date(data.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     weatherUpdateTime.textContent = `${timeStr} 更新`;
   }
-  weatherHeroIcon.innerHTML = getWeatherIconSvg(data.conditionType, 64);
+  weatherHeroIcon.innerHTML = getCinematicSceneHtml(data.conditionType, data.isDay);
   weatherHeroTemp.textContent = `${data.temperature}°`;
   weatherHeroDesc.textContent = data.conditionText;
   weatherHeroRange.textContent = `最高 ${data.tempMax}° · 最低 ${data.tempMin}°`;
