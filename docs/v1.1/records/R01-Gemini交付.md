@@ -1,82 +1,106 @@
-# R01 Gemini交付
+# R01 Gemini交付（修复后复验版）
 
 - 日期/执行者：2026-09-11 / Gemini
-- SPEC版本/阶段：SPEC-1.0 / 阶段 A（基线与现场记录）+ 阶段 B（Google 浅色样板及通用能力）
-- 开始SHA/候选代码SHA/当前分支：
+- SPEC版本/阶段：SPEC-1.0 / 阶段 A（基线与现场记录）+ 阶段 B（Google 浅色样板及通用能力）+ R01 修复项
+- 关联 Commit / 候选代码 SHA / 当前分支：
   - 基线源码 SHA：`53085e0`
-  - 任务启动 SHA：`1edaf8d`
-  - 候选代码 SHA：`c796d0def567cc3208949c8008b4f38ee02b0fa4`（简写 `c796d0d`）
+  - 初次交付 SHA：`c796d0d`
+  - Codex 验收记录 SHA：`68103af`
+  - **最新候选代码 SHA**：`7281c8b84318c5e9f899e31d368dcae0b7405230`（简写 `7281c8b`）
   - 当前分支：`codex/atmosphere-v1.1`
 - 既有工作区差异：严格保留既有未提交删除文件（`HANDOFF.md`、`验收记录.md`）及未跟踪目录 `.zcode/`，未恢复、未删除、未混入提交。
-- 需求编号与完成情况：
-  - **A 阶段基线采集**：完成。已补充标准基线截图（1440×900、1640×960）及 5 次首屏性能样本，保存于 `docs/v1.1/evidence/`。
-  - **UI-01 连体构图**：完成。
-    - 桌面搜索框 720×64px；切换器 500×48px 居中在上，与输入框重叠 1px 形成连续表面；左右外凹弧线无缝过渡，无双描边、无透色接缝、无重叠阴影。
-    - Google、ChatGPT、Grok、Gemini 顺序保留，常驻标签；采用 20px 官方品牌 SVG 图标替代圆点，文字 14px，点击高度 48px；选中项文字强调并带有底部品牌指示线（Glider）。
-    - 品牌舞台固定 148px 绝对居中；舞台到切换器 24px，搜索组件到快捷入口 48px。
-    - 响应式适配：<768px 减两侧各 24px，<480px 各 16px，四选项等分，标签不隐藏。
-  - **UI-02 四品牌标题（Google 浅色样板）**：完成。
-    - Google 标题采用近不透明白灰渐变立体主体，文字四周带 1~2px 四色微色散边缘与 38px 柔和光晕；行高安全区充足，G 顶与 g 下伸部零截断；装饰副本标记 `aria-hidden="true"`。
-  - **UI-03 环境光与背景**：完成。
-    - 校准背景氛围光在 400~600px 范围，Google 四色柔和漫射（透明度 3%~5%）；图片与默认背景自动关闭背景氛围光，不叠加无谓光斑。
-  - **UI-04 搜索框材质**：完成。
-    - 白底 alpha 约 0.58，1px 内描边，单组轻阴影，微弱顶部高光；hover 仅显示品牌边缘微光；focus-within 激活品牌描边与轻柔外光；深色深灰半透明表面；真实 DOM 节点，无多层阴影叠加。
-  - **UI-05 顶部操作与天气**：完成。
-    - 右上三个操作按钮（添加快捷方式、主题切换、设置）统一于磨砂玻璃容器内，按钮 44×44px，间距 4px，容器 padding 6px，由容器统一承担背景、描边与阴影。
-    - 天气图标精致 38px 不放大，时间一级粗体 28px，时间与日期间距 12px，日期弱化但清晰可读；窄屏可自然换行。
-  - **UI-06 快捷入口**：完成。
-    - 默认底色 alpha 约 0.24，hover 约 0.50；图文间距 8px；悬停上浮 2px，图标放大 1.04；新增品牌图标视觉缩放类（Grok/X/GitHub 0.90x，细线/彩色 1.04x）。
-  - **UI-07 仅品牌翻转与状态**：完成。
-    - 重构 `FlipTransitionController`，仅翻转品牌舞台内图标与文字；搜索框、切换器、快捷入口、顶部完全不参与翻转；彻底移除搜索框与输入框克隆。
-    - 翻转临时层严格应用 `aria-hidden="true"`、`inert` 与 `pointer-events: none`；SVG ID 动态添加后缀保证唯一。
-    - 点击切换立即更新搜索目标、选中项、占位符及主题色；动画结束仅提交 Hero 视图，不回写覆盖搜索目标；动画期间支持正常输入与提交。
-    - 针对快速连续点击、resize、页面隐藏实现 `cancel()` 立即清理旧副本并呈现最新目标；中文输入法组合状态 Enter 不误提交；`prefers-reduced-motion` 瞬间直切不执行 3D 动画。
-  - **UI-08 技术与工程回归**：完成。
-    - 纯原生 TS/CSS + Vite 构建，无外部动画库或新权限；修改原有失效测试并新增 SPEC-1.0 状态行为覆盖；Vitest 83 项单测 100% 通过；端到端自动化 11 项全过。
-- 修改范围/偏离规格及批准依据：严格遵守 SPEC-1.0 规范，无偏离。
 
-## 自测
+---
 
-| 命令或用例 | 环境 | 结果 | 警告/失败 | 证据路径 |
-|---|---|---|---|---|
-| `npm run build` | Node v20 / Vite | 通过 (201ms, 零TS错误) | 无警告无报错 | `qipage/dist/` |
-| `npm test` | Vitest v3.2.7 | 通过 (13 文件, 83 测试全部通过) | 无 | 控制台输出 |
-| `python3 tests/browser/smoke.py` | Chromium (Playwright) | 通过 (11/11 项回归用例全部通过) | 无 | `qipage/artifacts/browser/` |
-| `python3 tests/browser/capture_r01_baseline.py` | Chromium 145.0.7632.6 | 采集成功 | 无 | `docs/v1.1/evidence/基线-*` |
-| `python3 tests/browser/capture_r01_candidate.py` | Chromium 145.0.7632.6 | 采集成功 | 无 | `docs/v1.1/evidence/候选-*` |
+## 修复项完成情况
 
-## 浏览器与截图
+### 1. R01-01 翻转回原品牌被旧动画回写修复
+- **根因分析**：
+  原 `FlipTransitionController.executeTransition` 在 `fromEngine === toEngine` 时直接提前返回提交，未调用 `this.currentCancelFn`。当用户在 A→B 动画在途（约 100ms）时点回 A，`fromEngine`（取自 `visibleHeroEngine` 即 A）与 `toEngine` 相同，提前返回绕过了清理，导致 B 的定时器在 t≈620ms 触发回调并覆盖 Hero。
+- **修复方案**：
+  1. 在 `FlipTransitionController.executeTransition` 进入时优先执行 `this.currentCancelFn` 取消在途任务并清理临时节点（早于同品牌判断），确保旧任务回调被彻底清空；
+  2. 抽象并导出生产级 `EngineSwitchCoordinator`，严格封装选择立即生效、Tab 即时高亮、在途任务取消、快速切换最后选择生效的状态流；
+  3. 并在 `newtab/index.ts` 中全面接入 `EngineSwitchCoordinator`。
+- **验证与测试**：
+  - **单测覆盖**：在 `qipage/tests/flip-transition.test.ts` 中新增 5 项专项测试，包括：
+    - `same-provider transition cancels in-flight flip immediately without bypassing cleanup (R01-01: 同品牌捷径不得绕过清理)`；
+    - `clicking back to original brand A while in-flight immediately restores A, cancels B, and timeout never overwrites Hero (R01-01 生产路径复现)`；
+    - `rapid switching A -> B -> C only commits the latest choice C without queuing or stale overwrites`。
+    Vitest 13 文件 88 项测试全部 PASS。
+  - **实机 E2E 验证**：新增 `qipage/tests/browser/verify_r01_fixes.py`，启动 Chromium MV3 扩展，在 t=0ms 点击 ChatGPT，t=100ms 点击 Google，等待 800ms 后断言 Hero 保持 Google、无 ChatGPT 残留、Tab 与占位符正确、无残留 `flip-overlay` 与 `flip-in-progress`。实机验证 100% 通过。
 
-- **浏览器名称版本**：Chromium 145.0.7632.6 (Playwright persistent context)
-- **扩展ID**：`bpbegdegoopkmpcbhpakiddkbecciaij`
-- **加载目录**：`/Users/vigor/Vibecoding/chrome startpage/qipage/dist`（与用户 Chrome Default profile Secure Preferences 配置路径严格一致）
-- **构建对应候选代码 SHA**：`c796d0def567cc3208949c8008b4f38ee02b0fa4`
-- **重载证据**：每次执行均在隔离 Context 重新加载最新 dist，并验证 Service Worker 注册与新标签页 DOM 渲染。
-- **视口/缩放/DPR、主题/背景/品牌/输入、夹具**：
-  - 主视口：1440×900 CSS px，缩放 100%，DPR=1
-  - 补充视口：1640×960 CSS px，缩放 100%，DPR=1
-  - 响应式检查：768×900、480×800、320×800 均无水平溢出（`scrollWidth <= innerWidth`）
-  - 主题：浅色（light）；背景：纯色浅灰（solid）；当前品牌：Google；输入框：默认空占位符状态
-- **标准前后截图**：
-  - 基线 1440×900：`docs/v1.1/evidence/基线-Google浅色-1440x900.png`
-  - 候选 1440×900：`docs/v1.1/evidence/候选-Google浅色-1440x900.png`
-  - 基线 1640×960：`docs/v1.1/evidence/基线-Google浅色-1640x960.png`
-  - 候选 1640×960：`docs/v1.1/evidence/候选-Google浅色-1640x960.png`
-- **首屏原始5次样本、统计方式和中位数**：
-  - 统计方式：统计由打开扩展页面（`wait_until='commit'`）到首批快捷方式卡片渲染（`#shortcuts-grid .shortcut-card`）的 Wall-clock 耗时，及 DOMContentLoaded 耗时。
-  - 基线 5 次样本：`[53.52, 47.92, 53.23, 50.43, 59.03]` ms -> **中位数：53.23 ms**；DOMContentLoaded 中位数：`11.7 ms`
-  - 候选 5 次样本：`[47.95, 43.08, 45.28, 45.36, 44.06]` ms -> **中位数：45.28 ms**；DOMContentLoaded 中位数：`8.3 ms`
-  - **性能对比结论**：耗时减少 7.95 ms（性能提升约 15%），零性能退化，远低于 20% / 50ms 调查阈值。
-- **Chromium与Chrome分别结论**：
-  - Chromium 自动化端：11 项回归与 5 次首屏采样均通过，截图与 [目标参考](evidence/目标参考.png) 高度契合。
-  - 用户 Chrome 生产环境：待用户/Codex 实机检验，构建产物已同步至真实 profile 加载路径 `qipage/dist`。
+### 2. R01-02 图片/浏览器默认背景消除背景氛围修复
+- **根因分析**：
+  系统存在两层背景氛围：固定在 body 的 `.brand-page-ambient` 与位于 `.search-section` 内部的 `.brand-ambient-glow`（650×300，blur 42px）。之前在 `bgType=image`、`default` 下仅隐藏了 `#brand-page-ambient`，且 `types.ts` 定义的浏览器默认背景字段为 `'browser'`，CSS 选择器匹配遗漏。
+- **修复方案**：
+  1. 遵循 SPEC-1.0 UI-03 规定“收敛为唯一背景氛围层，不重复叠加同类光”：`.brand-ambient-glow` 设为 `display: none !important;`，彻底禁用内部重复光斑；
+  2. 唯一定位层 `.brand-page-ambient` 尺寸保持 400~600px，透明度 3%~6%；
+  3. 对 `html[data-bg-type="image"]`、`html[data-bg-type="browser"]`、`html[data-bg-type="default"]` 统一显式设置 `display: none !important;`；
+  4. 标题层局部细节（`.brand-hero-wordmark-dispersion` 色散与 `.brand-hero-wordmark-glow` 38px 柔光）在所有背景下保持生效。
+- **验证与测试**：
+  - `tests/browser/verify_r01_fixes.py` 自动化检测计算样式：`solid` / `gradient` 下背景氛围正常显示，切换到 `browser` / `image` 下背景氛围层计算 `display === 'none'`，且 `.brand-ambient-glow` 始终为 `none`。
+  - 产出截图：`候选-Google-背景-browser默认.png`、`候选-Google-背景-image.png`、`候选-Google-背景-solid.png`、`候选-Google-背景-gradient.png`。
 
-## 未完成、限制与已知问题
+### 3. R01-03 证据链与版本追踪修复
+- **修复措施**：
+  1. 重构 `capture_r01_candidate.py` 与 `capture_r01_baseline.py`：支持 `--commit`、`--branch`、`--dist` 参数，自动读取 git 提交信息与计算构建产物指纹（`newtab.js`、`newtab.css`、`background.js`、`index.html` 的 SHA256）；
+  2. 重新采集性能数据并修正 `docs/v1.1/evidence/候选-性能样本.json`，关联最新候选代码 SHA `7281c8b84318c5e9f899e31d368dcae0b7405230`、分支 `codex/atmosphere-v1.1` 及对应 dist 文件 sha256；
+  3. 补齐响应式窄窗截图：`候选-Google浅色-768x900.png`、`候选-Google浅色-480x800.png`、`候选-Google浅色-390x844.png`、`候选-Google浅色-320x800.png`；
+  4. 补齐 200% 缩放截图：`候选-Google浅色-1440x900-200%缩放.png`；
+  5. 补齐 V01 矩阵截图（四品牌 × 浅深色 × 默认/聚焦 = 16 张完整截图）；
+  6. 补齐背景模式截图（`browser` 默认、`image`、`solid`、`gradient` 共 4 张）。
 
-1. 阶段 B 范围限定于 Google 浅色样板及通用基础结构（连体搜索框、统一顶部药丸、翻转架构等），ChatGPT、Grok、Gemini 品牌的精细质感微调、深色模式及多背景兼容矩阵属于阶段 C 规划，本轮自测已确保其基本展示和切换无功能退化。
-2. 历史留存的 `tests/browser/icon_styles.py` 与 `tests/browser/refinements.py` 脚本包含早前历史版本中已废弃的离线图标库（commit 3eaaf3e 明确移除）测试断言，故本轮回归以官方全量验证套件 `smoke.py` 与专属基线/候选采集脚本为准。
+---
+
+## 自测与命令执行证据
+
+| 命令或用例 | 环境 | 结果 | 证据路径 |
+|---|---|---|---|
+| `npm run build` | Node v20 / Vite | 通过 (194ms, 零 TS 错误) | `qipage/dist/` (产物指纹已写入 JSON) |
+| `npm test` | Vitest v3.2.7 | 通过 (13 文件, 88 测试全过) | 控制台输出 |
+| `python3 tests/browser/smoke.py` | Chromium (Playwright) | 通过 (11/11 项回归全过) | 控制台输出 |
+| `python3 tests/browser/verify_r01_fixes.py` | Chromium MV3 隔离环境 | 通过 (R01-01、R01-02 实机交互断言全过) | 控制台输出 |
+| `python3 tests/browser/capture_r01_candidate.py` | Chromium 145.0.7632.6 | 采集完成 (全量证据与样本生成) | `docs/v1.1/evidence/` |
+
+---
+
+## 证据文件一览 (`docs/v1.1/evidence/`)
+
+### 1. 性能样本与构建指纹
+- `docs/v1.1/evidence/候选-性能样本.json`：
+  - `gitCommitCandidate`: `7281c8b84318c5e9f899e31d368dcae0b7405230`
+  - `gitBranch`: `codex/atmosphere-v1.1`
+  - `distFingerprints`:
+    - `assets/newtab.js`: `e761e745c9a1fee9107a0573c5daa362385a6d427da73ffbf51b85003c28ccaa`
+    - `assets/newtab.css`: `1f0d7029a698ed6b9e9e29532c0d5b3ba661409f8e90ad64cfd90c5e337882f3`
+    - `background.js`: `b88dbe9da8eeb6002e6dc826ee09a65b95bbeff3048f682dec1cf080764780c7`
+    - `src/newtab/index.html`: `2a57318e87e7bb328d8711ada52e3a4078ab69d294df2c51b0d176bb546495c3`
+  - 5 次样本中位数：`wallClockToCardMs: 45.93 ms`，`domContentLoadedMs: 10.2 ms`（优于基线 53.23 ms，性能无退化）。
+
+### 2. 窄窗与缩放证据
+- `docs/v1.1/evidence/候选-Google浅色-1440x900.png`
+- `docs/v1.1/evidence/候选-Google浅色-1640x960.png`
+- `docs/v1.1/evidence/候选-Google浅色-768x900.png`
+- `docs/v1.1/evidence/候选-Google浅色-480x800.png`
+- `docs/v1.1/evidence/候选-Google浅色-390x844.png`
+- `docs/v1.1/evidence/候选-Google浅色-320x800.png`
+- `docs/v1.1/evidence/候选-Google浅色-1440x900-200%缩放.png`
+
+### 3. V01 矩阵证据（4 品牌 × 2 主题 × 2 聚焦状态）
+- Google: `候选-Google-浅色-默认.png`, `候选-Google-浅色-聚焦.png`, `候选-Google-深色-默认.png`, `候选-Google-深色-聚焦.png`
+- ChatGPT: `候选-ChatGPT-浅色-默认.png`, `候选-ChatGPT-浅色-聚焦.png`, `候选-ChatGPT-深色-默认.png`, `候选-ChatGPT-深色-聚焦.png`
+- Grok: `候选-Grok-浅色-默认.png`, `候选-Grok-浅色-聚焦.png`, `候选-Grok-深色-默认.png`, `候选-Grok-深色-聚焦.png`
+- Gemini: `候选-Gemini-浅色-默认.png`, `候选-Gemini-浅色-聚焦.png`, `候选-Gemini-深色-默认.png`, `候选-Gemini-深色-聚焦.png`
+
+### 4. 背景模式证据
+- `docs/v1.1/evidence/候选-Google-背景-browser默认.png`（关闭全部背景氛围光）
+- `docs/v1.1/evidence/候选-Google-背景-image.png`（关闭全部背景氛围光）
+- `docs/v1.1/evidence/候选-Google-背景-solid.png`（单一背景氛围光）
+- `docs/v1.1/evidence/候选-Google-背景-gradient.png`（单一背景氛围光）
+
+---
 
 ## 验收请求
 
-候选代码已独立提交至分支 `codex/atmosphere-v1.1`（SHA: `c796d0d`）。
-Gemini 代码编写与自测工作已完成，即刻停止工作区写入，等待 Codex 按 SPEC-1.0 阶段 B 标准执行验收评分与反馈。
+R01-01、R01-02、R01-03 全部修复完毕，候选代码已固定于 commit `7281c8b84318c5e9f899e31d368dcae0b7405230`（`7281c8b`）。
+台账已更新为待验收。Gemini 即刻暂停工作区写入，等待 Codex 复验反馈。
