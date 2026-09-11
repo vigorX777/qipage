@@ -40,7 +40,8 @@ export const DEFAULT_CONFIG: UserConfig = {
   qweatherApiKey: 'f94cdd0bff9d42f59472199049e2fa50',
   qweatherApiHost: 'nf3wt4t4hr.re.qweatherapi.com',
   amapApiKey: '',
-  shortcuts: DEFAULT_SHORTCUTS
+  shortcuts: DEFAULT_SHORTCUTS,
+  showBookmarksBar: true
 };
 
 const STORAGE_KEY = 'qipage_user_config';
@@ -69,7 +70,8 @@ export function normalizeConfig(stored: Partial<UserConfig> | null = {}): UserCo
       ? stored.qweatherApiHost.trim()
       : DEFAULT_CONFIG.qweatherApiHost,
     amapApiKey: typeof stored.amapApiKey === 'string' ? stored.amapApiKey.trim() : '',
-    shortcuts: stored.shortcuts || structuredClone(DEFAULT_SHORTCUTS)
+    shortcuts: stored.shortcuts || structuredClone(DEFAULT_SHORTCUTS),
+    showBookmarksBar: typeof stored.showBookmarksBar === 'boolean' ? stored.showBookmarksBar : (DEFAULT_CONFIG.showBookmarksBar ?? true)
   };
 }
 export async function getConfig(): Promise<UserConfig> {
