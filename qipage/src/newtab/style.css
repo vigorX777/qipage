@@ -163,19 +163,21 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
   z-index: 1;
 }
 
-/* 顶部操作条 */
+/* 顶部操作条（左侧天气与时钟，右侧操作按钮） */
 .top-bar {
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
   align-items: center;
-  padding: 20px 28px 0;
+  padding: 16px 28px 0;
   position: relative;
   z-index: 10;
+  gap: 16px;
 }
 
 .top-actions {
   display: flex;
   gap: 12px;
+  flex-shrink: 0;
 }
 
 .icon-btn {
@@ -211,7 +213,7 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 2vh 20px 40px;
+  padding: clamp(24px, 4vh, 52px) 20px 40px;
   max-width: 1640px;
   margin: 0 auto;
   width: 100%;
@@ -220,14 +222,26 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
 /* 搜索板块与 AI 厂商主题色联动系统 */
 .search-section {
   width: 100%;
-  max-width: 680px;
+  max-width: 960px;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 12px;
+  position: relative;
+  --brand-backdrop-opacity: 0.14;
   --engine-accent: #4285f4;
   --engine-glow: rgba(66, 133, 244, 0.28);
   --engine-hover-bg: rgba(66, 133, 244, 0.12);
+}
+
+[data-theme="dark"] .search-section {
+  --brand-backdrop-opacity: 0.16;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .search-section {
+    --brand-backdrop-opacity: 0.16;
+  }
 }
 
 .search-section[data-engine="google"] {
@@ -302,9 +316,162 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
   }
 }
 
+/* ==========================================================================
+   Brand Backdrop: 搜索区域背景品牌层
+   - 位于搜索框正上方水平居中，z-index 低于切换器与搜索框
+   - 不参与交互，pointer-events: none
+   - 字体 clamp(80px, 10vw, 160px), font-weight: 700, line-height: 0.9
+   - linear-gradient + background-clip: text + filter: blur(0.4px)
+   - 切换时 380ms cubic-bezier(0.22, 1, 0.36, 1) Y 轴位移交叉淡入淡出
+   ========================================================================== */
+.brand-backdrop {
+  display: grid;
+  place-items: center;
+  position: relative;
+  z-index: 0;
+  pointer-events: none;
+  user-select: none;
+  width: 100%;
+  max-width: 100%;
+  margin-bottom: -22px;
+  line-height: 0.9;
+  isolation: isolate;
+}
+
+.brand-backdrop-item {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(12px, 1.8vw, 24px);
+  opacity: 0;
+  transform: translateY(8px);
+  will-change: transform, opacity;
+  transition: opacity 380ms cubic-bezier(0.22, 1, 0.36, 1),
+              transform 380ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.brand-backdrop-item.active {
+  opacity: var(--brand-backdrop-opacity, 0.14);
+  transform: translateY(0);
+}
+
+.brand-backdrop-item.leaving {
+  opacity: 0;
+  transform: translateY(-8px);
+}
+
+.brand-backdrop-text {
+  font-size: clamp(80px, 10vw, 160px);
+  font-weight: 700;
+  line-height: 0.9;
+  letter-spacing: -0.04em;
+  text-align: center;
+  white-space: nowrap;
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  display: inline-block;
+  pointer-events: none;
+}
+
+.brand-backdrop-symbol {
+  width: clamp(52px, 7vw, 105px);
+  height: clamp(52px, 7vw, 105px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+.brand-backdrop-symbol svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* 品牌色彩与光晕方案：Google (经典 4 色光谱) */
+.brand-item-google .brand-backdrop-text {
+  background: linear-gradient(110deg, #4285f4 0%, #ea4335 28%, #fbbc05 56%, #34a853 82%, #4285f4 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+[data-theme="dark"] .brand-item-google .brand-backdrop-text {
+  background: linear-gradient(110deg, #60a5fa 0%, #f87171 28%, #fbbf24 56%, #4ade80 82%, #60a5fa 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+/* 品牌色彩与光晕方案：ChatGPT (对齐参考图：祖母绿翡翠微光) */
+.brand-item-chatgpt .brand-backdrop-text {
+  background: linear-gradient(135deg, #10a37f 0%, #0d9488 45%, #34d399 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+[data-theme="dark"] .brand-item-chatgpt .brand-backdrop-text {
+  background: linear-gradient(135deg, #34d399 0%, #10b981 45%, #059669 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+/* 品牌色彩与光晕方案：Gemini (对齐参考图：星宿紫罗兰至天蓝微光) */
+.brand-item-gemini .brand-backdrop-text {
+  background: linear-gradient(135deg, #7c3aed 0%, #9333ea 35%, #c084fc 70%, #38bdf8 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+[data-theme="dark"] .brand-item-gemini .brand-backdrop-text {
+  background: linear-gradient(135deg, #a78bfa 0%, #c084fc 35%, #818cf8 70%, #38bdf8 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+/* 品牌色彩与光晕方案：Grok (金属银白质感) */
+.brand-item-grok .brand-backdrop-text {
+  background: linear-gradient(135deg, #09090b 0%, #27272a 50%, #71717a 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+[data-theme="dark"] .brand-item-grok .brand-backdrop-text {
+  background: linear-gradient(135deg, #ffffff 0%, #e4e4e7 50%, #a1a1aa 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .brand-item-google .brand-backdrop-text {
+    background: linear-gradient(110deg, #60a5fa 0%, #f87171 28%, #fbbf24 56%, #4ade80 82%, #60a5fa 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+  }
+  :root:not([data-theme="light"]) .brand-item-chatgpt .brand-backdrop-text {
+    background: linear-gradient(135deg, #34d399 0%, #10b981 45%, #059669 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+  }
+  :root:not([data-theme="light"]) .brand-item-gemini .brand-backdrop-text {
+    background: linear-gradient(135deg, #a78bfa 0%, #c084fc 35%, #818cf8 70%, #38bdf8 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+  }
+  :root:not([data-theme="light"]) .brand-item-grok .brand-backdrop-text {
+    background: linear-gradient(135deg, #ffffff 0%, #e4e4e7 50%, #a1a1aa 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+  }
+}
+
 /* 搜索源切换 Tabs: 苹果动态拟物微光玻璃基座 */
 .search-engine-tabs {
   position: relative;
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   background: rgba(255, 255, 255, 0.55);
@@ -451,7 +618,9 @@ html:not([data-theme="light"]) .engine-tab[data-engine="grok"] .engine-dot {
 /* 搜索框容器 */
 .search-box-wrapper {
   width: 100%;
+  max-width: 680px;
   position: relative;
+  z-index: 3;
   display: flex;
   align-items: center;
   background: var(--bg-surface);
@@ -1105,12 +1274,12 @@ dialog:not([open]) {
     padding: 16px 20px 0;
   }
   .weather-compact-icon {
-    width: 110px !important;
-    height: 110px !important;
+    width: 32px !important;
+    height: 32px !important;
   }
   .compact-icon-img {
-    max-width: 110px !important;
-    max-height: 110px !important;
+    max-width: 32px !important;
+    max-height: 32px !important;
   }
   .main-content {
     padding-top: 2vh;
@@ -1347,31 +1516,52 @@ button:disabled { opacity: .45; cursor: default; }
 
 /* ==========================================================================
    左上角紧凑时钟与天气组件 (Clock-Weather Compact Widget)
+   - 位于 header.top-bar 左侧，精致、紧凑且通透
+   - 图标 36px 纯净矢量，双行时钟与天气信息流
+   - 悬停带有苹果毛玻璃微光反馈，点击唤起天气详情弹窗
    ========================================================================== */
 
 .weather-compact-card {
   background: transparent;
-  border: none;
+  border: 1px solid transparent;
   box-shadow: none !important;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-  padding: 0;
+  padding: 6px 10px;
   border-radius: var(--radius-lg);
   display: inline-flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   cursor: pointer;
   user-select: none;
-  transition: transform 0.25s ease;
+  transition: all 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
   position: relative;
   text-align: left;
   color: var(--text-primary);
-  margin-bottom: 12px;
+  margin-bottom: 0;
 }
 
 .weather-compact-card:hover {
-  background: transparent !important;
-  box-shadow: none !important;
+  background: rgba(255, 255, 255, 0.5) !important;
+  backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  border-color: rgba(255, 255, 255, 0.45);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.8) !important;
+  transform: translateY(-1px);
+}
+
+[data-theme="dark"] .weather-compact-card:hover {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.15) !important;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .weather-compact-card:hover {
+    background: rgba(255, 255, 255, 0.08) !important;
+    border-color: rgba(255, 255, 255, 0.12);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.15) !important;
+  }
 }
 
 .weather-compact-card:focus-visible {
@@ -1384,23 +1574,23 @@ button:disabled { opacity: .45; cursor: default; }
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  min-height: 44px;
-  gap: 10px;
+  min-height: 36px;
+  gap: 8px;
   font-size: 13px;
   font-weight: 500;
   color: var(--text-muted);
-  padding: 4px 6px;
+  padding: 2px 4px;
 }
 
 .weather-compact-content {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 10px;
 }
 
 .weather-compact-icon {
-  width: 150px;
-  height: 150px;
+  width: 36px;
+  height: 36px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -1410,22 +1600,21 @@ button:disabled { opacity: .45; cursor: default; }
   transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-/* 气象矢量轮廓空气感投影 (方案 1: 苹果气象质感 · 消除几何圆盘与色阶断层)
-   不再使用人工圆形 radial-gradient 背景，阴影 100% 紧贴 SVG 矢量像素轮廓，随气象自适应光感色相 */
+/* 气象矢量轮廓投影 */
 .weather-compact-icon::before {
   display: none !important;
 }
 
 .weather-compact-card:hover .weather-compact-icon {
-  transform: scale(1.05);
+  transform: scale(1.08);
 }
 
 /* 天气图标：纯净矢量展示，无外发光/光晕遮罩 */
 .compact-icon-img {
   width: 100%;
   height: 100%;
-  max-width: 150px;
-  max-height: 150px;
+  max-width: 36px;
+  max-height: 36px;
   object-fit: contain;
   display: block;
   position: relative;
@@ -1437,35 +1626,36 @@ button:disabled { opacity: .45; cursor: default; }
 .weather-compact-meta {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
 }
 
 .weather-compact-clock-row {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: 6px;
 }
 
 .weather-compact-time {
-  font-size: 20px;
+  font-size: 16px;
   font-weight: 700;
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.03em;
-  line-height: 1.1;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
 }
 
 .weather-compact-date {
   font-size: 12px;
   font-weight: 500;
   color: var(--text-muted);
+  line-height: 1.15;
 }
 
 .weather-compact-weather-row {
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 13px;
+  font-size: 12px;
   color: var(--text-secondary);
   line-height: 1.2;
 }

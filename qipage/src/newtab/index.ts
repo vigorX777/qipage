@@ -352,6 +352,83 @@ async function applyBackground(config: UserConfig) {
 }
 
 // ==========================================
+// ==========================================
+// 搜索区域 Brand Backdrop 背景品牌层
+// ==========================================
+const BRAND_BACKDROP_SVGS: Record<string, string> = {
+  chatgpt: `
+    <span class="brand-backdrop-text">ChatGPT</span>
+    <span class="brand-backdrop-symbol" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none">
+        <defs>
+          <linearGradient id="chatgpt-backdrop-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#10a37f"/>
+            <stop offset="50%" stop-color="#14b8a6"/>
+            <stop offset="100%" stop-color="#34d399"/>
+          </linearGradient>
+        </defs>
+        <path fill="url(#chatgpt-backdrop-grad)" d="M22.282 9.821a6 6 0 0 0-.516-4.91a6.05 6.05 0 0 0-6.51-2.9A6.065 6.065 0 0 0 4.981 4.18a6 6 0 0 0-3.998 2.9a6.05 6.05 0 0 0 .743 7.097a5.98 5.98 0 0 0 .51 4.911a6.05 6.05 0 0 0 6.515 2.9A6 6 0 0 0 13.26 24a6.06 6.06 0 0 0 5.772-4.206a6 6 0 0 0 3.997-2.9a6.06 6.06 0 0 0-.747-7.073M13.26 22.43a4.48 4.48 0 0 1-2.876-1.04l.141-.081l4.779-2.758a.8.8 0 0 0 .392-.681v-6.737l2.02 1.168a.07.07 0 0 1 .038.052v5.583a4.504 4.504 0 0 1-4.494 4.494M3.6 18.304a4.47 4.47 0 0 1-.535-3.014l.142.085l4.783 2.759a.77.77 0 0 0 .78 0l5.843-3.369v2.332a.08.08 0 0 1-.033.062L9.74 19.95a4.5 4.5 0 0 1-6.14-1.646M2.34 7.896a4.5 4.5 0 0 1 2.366-1.973V11.6a.77.77 0 0 0 .388.677l5.815 3.354l-2.02 1.168a.08.08 0 0 1-.071 0l-4.83-2.786A4.504 4.504 0 0 1 2.34 7.872zm16.597 3.855l-5.833-3.387L15.119 7.2a.08.08 0 0 1 .071 0l4.83 2.791a4.494 4.494 0 0 1-.676 8.105v-5.678a.79.79 0 0 0-.407-.667m2.01-3.023l-.141-.085l-4.774-2.782a.78.78 0 0 0-.785 0L9.409 9.23V6.897a.07.07 0 0 1 .028-.061l4.83-2.787a4.5 4.5 0 0 1 6.68 4.66zm-12.64 4.135l-2.02-1.164a.08.08 0 0 1-.038-.057V6.075a4.5 4.5 0 0 1 7.375-3.453l-.142.08L8.704 5.46a.8.8 0 0 0-.393.681zm1.097-2.365l2.602-1.5l2.607 1.5v2.999l-2.597 1.5l-2.607-1.5Z"/>
+      </svg>
+    </span>`,
+  gemini: `
+    <span class="brand-backdrop-symbol" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none">
+        <defs>
+          <linearGradient id="gemini-backdrop-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#9333ea"/>
+            <stop offset="40%" stop-color="#c084fc"/>
+            <stop offset="100%" stop-color="#38bdf8"/>
+          </linearGradient>
+        </defs>
+        <path fill="url(#gemini-backdrop-grad)" d="M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68q.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58a12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68q-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96q2.19.93 3.81 2.55t2.55 3.81"/>
+      </svg>
+    </span>
+    <span class="brand-backdrop-text">Gemini</span>`,
+  google: `<span class="brand-backdrop-text">Google</span>`,
+  grok: `<span class="brand-backdrop-text">Grok</span>`
+};
+
+function createBrandBackdropItem(engine: SearchEngine): HTMLDivElement {
+  const item = document.createElement('div');
+  item.className = `brand-backdrop-item brand-item-${engine}`;
+  item.dataset.engine = engine;
+  item.innerHTML = BRAND_BACKDROP_SVGS[engine] || `<span class="brand-backdrop-text">${engine}</span>`;
+  return item;
+}
+
+function updateBrandBackdrop(engine: SearchEngine, immediate = false) {
+  const container = document.getElementById('brand-backdrop');
+  if (!container) return;
+
+  const currentActive = container.querySelector('.brand-backdrop-item.active') as HTMLElement | null;
+  if (currentActive && currentActive.dataset.engine === engine) {
+    return;
+  }
+
+  if (immediate || !currentActive) {
+    container.innerHTML = '';
+    const item = createBrandBackdropItem(engine);
+    item.classList.add('active');
+    container.appendChild(item);
+    return;
+  }
+
+  // 立即清理任何遗留的离开中元素（防止高频快速切换时 DOM 累积）
+  container.querySelectorAll('.brand-backdrop-item.leaving').forEach(el => el.remove());
+
+  currentActive.classList.remove('active');
+  currentActive.classList.add('leaving');
+  setTimeout(() => {
+    currentActive.remove();
+  }, 400);
+
+  const incoming = createBrandBackdropItem(engine);
+  container.appendChild(incoming);
+  void incoming.offsetHeight; // 强制重绘，触发从 translateY(8px) 到 0 的贝塞尔位移动效
+  incoming.classList.add('active');
+}
+
+// ==========================================
 // 搜索板块交互
 // ==========================================
 function initSearch() {
@@ -384,6 +461,7 @@ function initSearch() {
       t.setAttribute('aria-selected', String(isActive));
     });
     updateGlider(initialTab, true);
+    updateBrandBackdrop(currentEngine, true);
     requestAnimationFrame(() => updateGlider(initialTab, true));
   }
 
@@ -415,6 +493,7 @@ function initSearch() {
       });
 
       updateGlider(tab);
+      updateBrandBackdrop(engine);
       searchInput.focus();
       updateSearchPlaceholder();
     });
