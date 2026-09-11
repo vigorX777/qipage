@@ -2,11 +2,10 @@
 
 个人专属的 Chrome 扩展，基于 Manifest V3 + TypeScript + Vite + 原生 HTML/CSS 构建，集中提供搜索、网站快捷方式与主题背景设置。
 
-## 当前协作入口
+## 当前版本入口
 
 - [优化规格](docs/v1.1/优化规格.md)：已确认的 v1.1 规则。
-- [迭代台账](docs/v1.1/迭代台账.md)：当前状态与验收入口。
-- [Gemini 首轮任务](docs/v1.1/records/R01-Gemini任务.md)：补齐基线并实现 Google 浅色样板。
+- [当前状态](docs/v1.1/当前状态.md)：当前实现与下一步。
 
 ## 项目特点
 
