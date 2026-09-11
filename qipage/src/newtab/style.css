@@ -3065,3 +3065,137 @@ button:disabled { opacity: .45; cursor: default; }
   flex: 1;
   justify-content: center;
 }
+
+/* ==========================================================================
+   类 iPhone Duo 3D 中轴双面板折叠动画 (Signature Fold Transition)
+   作用范围严格限定在 SearchStage 内部 (~850px × 280px)
+   ========================================================================== */
+.search-stage {
+  position: relative;
+  width: 100%;
+  max-width: 850px;
+  margin: 0 auto;
+  perspective: 1400px;
+}
+
+.fold-scene-overlay {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 850px;
+  height: 280px;
+  perspective: 1400px;
+  pointer-events: none;
+  z-index: 50;
+  overflow: visible;
+}
+
+.fold-panel {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  backface-visibility: hidden;
+  transition: transform 280ms cubic-bezier(0.35, 0, 0.25, 1), filter 280ms ease;
+  will-change: transform, filter;
+}
+
+.fold-panel-left {
+  clip-path: polygon(0 0, 50% 0, 50% 100%, 0 100%);
+  transform-origin: 50% center;
+}
+
+.fold-panel-right {
+  clip-path: polygon(50% 0, 100% 0, 100% 100%, 50% 100%);
+  transform-origin: 50% center;
+}
+
+.fold-panel-content {
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* 折叠相位：0~280ms 向内折叠至 86deg */
+.fold-scene-overlay.folding .fold-panel-left {
+  transform: rotateY(86deg);
+  filter: brightness(0.78);
+}
+.fold-scene-overlay.folding .fold-panel-right {
+  transform: rotateY(-86deg);
+  filter: brightness(0.78);
+}
+
+/* 展开相位：330~620ms 展开至 0deg */
+.fold-scene-overlay.unfolding .fold-panel-left {
+  transform: rotateY(0deg);
+  filter: brightness(1);
+  transition: transform 330ms cubic-bezier(0.18, 0.9, 0.2, 1), filter 330ms ease;
+}
+.fold-scene-overlay.unfolding .fold-panel-right {
+  transform: rotateY(0deg);
+  filter: brightness(1);
+  transition: transform 330ms cubic-bezier(0.18, 0.9, 0.2, 1), filter 330ms ease;
+}
+
+/* 中轴折痕柔和阴影 (14~24px) */
+.fold-hinge-shadow {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 0px;
+  height: 100%;
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.28) 0%, transparent 80%);
+  transition: width 280ms ease, opacity 280ms ease;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 55;
+}
+.fold-scene-overlay.folding .fold-hinge-shadow {
+  width: 22px;
+  opacity: 1;
+}
+.fold-scene-overlay.unfolding .fold-hinge-shadow {
+  width: 0px;
+  opacity: 0;
+  transition: width 330ms ease, opacity 330ms ease;
+}
+
+/* 中轴镜面反射高光线 (1.5px) */
+.fold-specular-line {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 1.5px;
+  height: 100%;
+  background: rgba(255, 255, 255, 0.45);
+  box-shadow: 0 0 6px rgba(255, 255, 255, 0.6);
+  opacity: 0;
+  transition: opacity 220ms ease;
+  pointer-events: none;
+  z-index: 56;
+}
+.fold-scene-overlay.folding .fold-specular-line {
+  opacity: 1;
+}
+.fold-scene-overlay.unfolding .fold-specular-line {
+  opacity: 0;
+  transition: opacity 280ms ease;
+}
+
+/* 降级动画支持 */
+.stage-fade-exit {
+  opacity: 0;
+  transform: translateY(-6px);
+  transition: opacity 100ms ease, transform 100ms ease;
+}
+.stage-fade-enter {
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 120ms ease, transform 120ms ease;
+}

@@ -33,6 +33,7 @@ import {
 } from '../utils/weather';
 import { renderBasmiliusIconHtml } from '../utils/weather-icons';
 import { BRAND_HERO_CONFIG } from './brand-hero-config';
+import { FoldTransitionController } from './fold-transition';
 
 // ==========================================
 // 状态管理
@@ -455,15 +456,17 @@ function initSearch() {
     });
   }
 
+  const searchStage = document.getElementById('search-stage');
+  const foldController = searchStage ? new FoldTransitionController(searchStage) : null;
+
   engineTabs.forEach((tab) => {
     tab.addEventListener('click', () => {
       const engine = tab.dataset.engine as SearchEngine;
       if (!engine || engine === currentEngine) return;
 
+      const fromEngine = currentEngine;
       currentEngine = engine;
-      if (searchSection) {
-        searchSection.dataset.engine = currentEngine;
-      }
+
       engineTabs.forEach((t) => {
         const isActive = t === tab;
         t.classList.toggle('active', isActive);
@@ -471,11 +474,32 @@ function initSearch() {
       });
 
       updateGlider(tab);
-      updateBrandBackdrop(engine);
-      if (document.activeElement === searchInput) {
-        searchInput.focus();
+
+      if (foldController) {
+        foldController.executeTransition(fromEngine, engine, {
+          onSwap: () => {
+            if (searchSection) {
+              searchSection.dataset.engine = currentEngine;
+            }
+            updateBrandBackdrop(engine, true);
+            updateSearchPlaceholder();
+          },
+          onDone: () => {
+            if (document.activeElement === searchInput || document.body === document.activeElement) {
+              searchInput.focus();
+            }
+          }
+        });
+      } else {
+        if (searchSection) {
+          searchSection.dataset.engine = currentEngine;
+        }
+        updateBrandBackdrop(engine);
+        updateSearchPlaceholder();
+        if (document.activeElement === searchInput) {
+          searchInput.focus();
+        }
       }
-      updateSearchPlaceholder();
     });
   });
 
