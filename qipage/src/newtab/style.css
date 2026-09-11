@@ -3416,36 +3416,6 @@ button:disabled { opacity: .45; cursor: default; }
   animation: flip-shade 620ms both;
 }
 
-/* Screen Edge 高光：仅在中点附近短暂出现的“薄亮边”，替代旧的贯穿式中轴折痕 */
-@keyframes flip-edge-glow {
-  0%, 40%   { opacity: 0; }
-  50%       { opacity: 0.85; }
-  62%, 100% { opacity: 0; }
-}
-
-.flip-edge {
-  position: absolute;
-  top: -6%;
-  left: 50%;
-  width: 2px;
-  height: 112%;
-  margin-left: -1px;
-  border-radius: 2px;
-  background: linear-gradient(180deg,
-    rgba(255, 255, 255, 0) 0%,
-    rgba(255, 255, 255, 0.5) 22%,
-    rgba(255, 255, 255, 0.62) 50%,
-    rgba(255, 255, 255, 0.5) 78%,
-    rgba(255, 255, 255, 0) 100%);
-  box-shadow: 0 0 10px rgba(30, 40, 60, 0.1);
-  opacity: 0;
-  pointer-events: none;
-}
-
-.flip-overlay.is-active .flip-edge {
-  animation: flip-edge-glow 620ms both;
-}
-
 /* 品牌环境光在翻转期间先淡出到中性，状态提交后再淡入新品牌 */
 html.flip-in-progress .brand-page-ambient {
   opacity: 0;

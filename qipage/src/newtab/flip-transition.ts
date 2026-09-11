@@ -22,7 +22,7 @@ export interface FlipOptions {
   onDone?: (res: { cancelled: boolean }) => void;
 }
 
-/** 完整翻转时长，与 style.css 中 flip-rotate / flip-edge-glow 的时长保持一致 */
+/** 完整翻转时长，与 style.css 中 flip-rotate 的时长保持一致 */
 export const FLIP_DURATION_MS = 620;
 const REDUCED_FADE_OUT_MS = 100;
 const REDUCED_FADE_IN_MS = 110;
@@ -138,12 +138,7 @@ export class FlipTransitionController {
     card.appendChild(front);
     card.appendChild(back);
 
-    // Screen Edge 高光：只在接近侧向时短暂出现，替代旧的贯穿式中轴折痕
-    const edge = document.createElement('div');
-    edge.className = 'flip-edge';
-
     overlay.appendChild(card);
-    overlay.appendChild(edge);
 
     // 隐藏真实元素但保留其布局占位（绝不能 display:none）
     this.stage.classList.add('is-flipping');

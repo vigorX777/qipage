@@ -128,7 +128,6 @@ describe('FlipTransitionController (single-axis 3D flip)', () => {
     // overlay 锚定在 SearchStage 内（不是 viewport）
     expect(overlay.parentElement).toBe(stageEl);
     expect(overlay.children.some((c: any) => c.className === 'flip-card')).toBe(true);
-    expect(overlay.children.some((c: any) => c.className === 'flip-edge')).toBe(true);
 
     vi.advanceTimersByTime(FLIP_DURATION_MS + 1);
     expect(stageEl.children.some((c: any) => c.className === 'flip-overlay')).toBe(false);
