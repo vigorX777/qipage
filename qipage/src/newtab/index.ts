@@ -33,7 +33,7 @@ import {
 } from '../utils/weather';
 import { renderBasmiliusIconHtml } from '../utils/weather-icons';
 import { BRAND_HERO_CONFIG } from './brand-hero-config';
-import { FlipTransitionController, type FlipStage } from './flip-transition';
+import { FlipTransitionController, EngineSwitchCoordinator, type FlipStage } from './flip-transition';
 
 // ==========================================
 // 状态管理
@@ -467,37 +467,6 @@ function initSearch() {
 
   const brandHeroStage = document.getElementById('brand-backdrop') || document.getElementById('brand-hero-stage');
   const flipController = brandHeroStage ? new FlipTransitionController(brandHeroStage) : null;
-  let visibleHeroEngine: SearchEngine = currentEngine;
-  let flipping = false;
-
-  window.addEventListener('resize', () => {
-    if (flipping && flipController) {
-      flipController.cancel();
-      updateBrandBackdrop(currentEngine, true);
-      visibleHeroEngine = currentEngine;
-      flipping = false;
-      document.documentElement.classList.remove('flip-in-progress');
-    }
-    const currentActive = Array.from(engineTabs).find(t => t.classList.contains('active'));
-    if (currentActive) updateGlider(currentActive, true);
-  });
-
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden && flipping && flipController) {
-      flipController.cancel();
-      updateBrandBackdrop(currentEngine, true);
-      visibleHeroEngine = currentEngine;
-      flipping = false;
-      document.documentElement.classList.remove('flip-in-progress');
-    }
-  });
-
-  if (document.fonts) {
-    document.fonts.ready.then(() => {
-      const currentActive = Array.from(engineTabs).find(t => t.classList.contains('active'));
-      if (currentActive) updateGlider(currentActive, true);
-    });
-  }
 
   function prepareFlipStage(fromEngine: SearchEngine, toEngine: SearchEngine): FlipStage | null {
     if (!brandHeroStage) return null;
@@ -526,47 +495,42 @@ function initSearch() {
     if (tab) updateGlider(tab);
   }
 
+  const engineCoordinator = new EngineSwitchCoordinator({
+    initialEngine: currentEngine,
+    flipController,
+    onApplyEngine: (engine) => {
+      currentEngine = engine;
+      applyEngine(engine);
+    },
+    onActivateTab: (engine) => activateTab(engine),
+    onUpdateSearchPlaceholder: () => updateSearchPlaceholder(),
+    onUpdateBrandBackdrop: (engine, immediate) => updateBrandBackdrop(engine, immediate),
+    onFlipStateChange: (flipping) => {
+      document.documentElement.classList.toggle('flip-in-progress', flipping);
+    },
+    prepareFlipStage: (from, to) => prepareFlipStage(from, to)
+  });
+
   function switchEngine(target: SearchEngine) {
-    if (!target || (target === currentEngine && !flipping)) return;
-    const fromEngine = visibleHeroEngine;
+    engineCoordinator.switchEngine(target);
+  }
 
-    // 1. 立即更新实际搜索目标、选中项、占位符、搜索品牌色 (SPEC-1.0 UI-07 #1)
-    currentEngine = target;
-    applyEngine(target);
-    activateTab(target);
-    updateSearchPlaceholder();
+  window.addEventListener('resize', () => {
+    engineCoordinator.cancel();
+    const currentActive = Array.from(engineTabs).find(t => t.classList.contains('active'));
+    if (currentActive) updateGlider(currentActive, true);
+  });
 
-    // prefers-reduced-motion 直接切换，不做 3D (UI-07 #7)
-    const isReduced = typeof window !== 'undefined' &&
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-    if (isReduced || !flipController) {
-      if (flipController) flipController.cancel();
-      updateBrandBackdrop(target, true);
-      visibleHeroEngine = target;
-      flipping = false;
-      document.documentElement.classList.remove('flip-in-progress');
-      return;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      engineCoordinator.cancel();
     }
+  });
 
-    // 2. 动画只控制视觉；快速切换最后选择生效，取消旧任务并清理副本 (UI-07 #2, #4)
-    flipping = true;
-    document.documentElement.classList.add('flip-in-progress');
-
-    flipController.executeTransition(fromEngine, target, {
-      prepare: () => prepareFlipStage(fromEngine, target),
-      onCommit: () => {
-        // 完成回调只更新视觉，绝不回写/覆盖搜索目标 (UI-07 #2)
-        updateBrandBackdrop(target, true);
-        visibleHeroEngine = target;
-      },
-      onDone: (res) => {
-        if (!res.cancelled) {
-          flipping = false;
-          document.documentElement.classList.remove('flip-in-progress');
-        }
-      }
+  if (document.fonts) {
+    document.fonts.ready.then(() => {
+      const currentActive = Array.from(engineTabs).find(t => t.classList.contains('active'));
+      if (currentActive) updateGlider(currentActive, true);
     });
   }
 

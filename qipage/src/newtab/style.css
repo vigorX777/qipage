@@ -251,9 +251,13 @@ html[data-engine="gemini"] .brand-page-ambient {
   }
 }
 
-/* UI-03: 图片、浏览器默认关闭背景氛围，仅保留标题细节 */
+/* UI-03 & R01-02: 图片、浏览器默认关闭背景氛围，仅保留标题细节 */
 html[data-bg-type="image"] .brand-page-ambient,
-html[data-bg-type="default"] .brand-page-ambient {
+html[data-bg-type="browser"] .brand-page-ambient,
+html[data-bg-type="default"] .brand-page-ambient,
+html[data-bg-type="image"] .brand-ambient-glow,
+html[data-bg-type="browser"] .brand-ambient-glow,
+html[data-bg-type="default"] .brand-ambient-glow {
   display: none !important;
 }
 
@@ -505,70 +509,11 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
   }
 }
 
-/* Ambient Brand Glow: 品牌环境光，集中在 Hero 附近（500~650 × 220~300，透明度 3%~5%），
-   不再大范围雾化整页；同时为搜索框玻璃提供可折射的内容 */
+/* Ambient Brand Glow: (UI-03 & R01-02)
+   按 SPEC-1.0 UI-03 收敛为唯一背景氛围层 (.brand-page-ambient，范围 400-600px，3%-6%)。
+   搜索区内部的重复叠加层 (.brand-ambient-glow) 统一关闭，消除双层叠光及背景泄漏 */
 .brand-ambient-glow {
-  position: absolute;
-  top: -6px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(100vw, clamp(320px, 42vw, 650px));
-  max-width: 100vw;
-  height: clamp(220px, 20vw, 300px);
-  border-radius: 50%;
-  pointer-events: none;
-  z-index: 0;
-  opacity: 0.048;
-  filter: blur(42px);
-  will-change: background, opacity;
-  transition: background 500ms cubic-bezier(0.22, 1, 0.36, 1),
-              opacity 500ms ease;
-  background: radial-gradient(ellipse at center, rgba(66, 133, 244, 0.5) 0%, rgba(234, 67, 53, 0.25) 35%, rgba(251, 188, 5, 0.2) 60%, transparent 78%);
-}
-
-.search-section[data-engine="google"] .brand-ambient-glow {
-  background: radial-gradient(ellipse at center, rgba(66, 133, 244, 0.45) 0%, rgba(251, 188, 5, 0.22) 42%, rgba(234, 67, 53, 0.16) 66%, transparent 82%);
-}
-
-.search-section[data-engine="chatgpt"] .brand-ambient-glow {
-  background: radial-gradient(ellipse at center, rgba(16, 163, 127, 0.5) 0%, rgba(52, 211, 153, 0.24) 46%, transparent 80%);
-}
-
-.search-section[data-engine="grok"] .brand-ambient-glow {
-  background: radial-gradient(ellipse at center, rgba(71, 85, 105, 0.42) 0%, rgba(148, 163, 184, 0.2) 50%, transparent 80%);
-}
-
-.search-section[data-engine="gemini"] .brand-ambient-glow {
-  background: radial-gradient(ellipse at center, rgba(124, 58, 237, 0.5) 0%, rgba(167, 139, 250, 0.3) 40%, rgba(56, 189, 248, 0.2) 66%, rgba(244, 114, 182, 0.14) 82%, transparent 92%);
-  opacity: 0.055;
-}
-
-[data-theme="dark"] .brand-ambient-glow {
-  opacity: 0.062;
-  filter: blur(48px);
-}
-
-[data-theme="dark"] .search-section[data-engine="gemini"] .brand-ambient-glow {
-  opacity: 0.075;
-}
-
-[data-theme="dark"] .search-section[data-engine="grok"] .brand-ambient-glow {
-  background: radial-gradient(ellipse at center, rgba(248, 250, 252, 0.35) 0%, rgba(148, 163, 184, 0.15) 50%, transparent 75%);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .brand-ambient-glow {
-    opacity: 0.065;
-    filter: blur(54px);
-  }
-  :root:not([data-theme="light"]) .search-section[data-engine="grok"] .brand-ambient-glow {
-    background: radial-gradient(ellipse at center, rgba(248, 250, 252, 0.35) 0%, rgba(148, 163, 184, 0.15) 50%, transparent 75%);
-  }
-  :root:not([data-theme="light"]) .search-section[data-engine="gemini"] .brand-ambient-glow {
-    background: radial-gradient(ellipse at center, rgba(124, 58, 237, 0.62) 0%, rgba(167, 139, 250, 0.34) 34%, rgba(56, 189, 248, 0.28) 58%, rgba(244, 114, 182, 0.18) 76%, transparent 88%);
-    width: clamp(500px, 54vw, 720px);
-    opacity: 0.085;
-  }
+  display: none !important;
 }
 
 /* ==========================================================================

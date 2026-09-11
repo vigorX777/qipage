@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { FlipTransitionController, FLIP_DURATION_MS, type FlipStage } from '../src/newtab/flip-transition';
+import {
+  FlipTransitionController,
+  EngineSwitchCoordinator,
+  FLIP_DURATION_MS,
+  type FlipStage
+} from '../src/newtab/flip-transition';
 
 function createMockElement(tagName = 'div'): any {
   return {
@@ -290,4 +295,183 @@ describe('FlipTransitionController (SPEC-1.0 brand-only 3D flip)', () => {
     expect(searchInput.value).toBe('hello qipage');
     expect(stageEl.children.some((c: any) => c.id === 'search-input')).toBe(false);
   });
+
+  it('same-provider transition cancels in-flight flip immediately without bypassing cleanup (R01-01: 同品牌捷径不得绕过清理)', () => {
+    vi.useFakeTimers();
+    const onCommit1 = vi.fn();
+    const onDone1 = vi.fn();
+
+    // 1. 发起 Google -> ChatGPT 翻转
+    controller.executeTransition('google', 'chatgpt', {
+      reducedMotion: false,
+      prepare: () => makeBrandHeroStage(stageEl),
+      onCommit: onCommit1,
+      onDone: onDone1
+    });
+    expect(controller.isAnimating()).toBe(true);
+    expect(stageEl.children.some((c: any) => c.className === 'flip-overlay')).toBe(true);
+
+    // 2. 100ms 后在途翻转未结束时，触发同品牌切换（如 Google -> Google，对应生产环境用户点回原品牌）
+    vi.advanceTimersByTime(100);
+    const onCommitSame = vi.fn();
+    const onDoneSame = vi.fn();
+    controller.executeTransition('google', 'google', {
+      reducedMotion: false,
+      prepare: () => null,
+      onCommit: onCommitSame,
+      onDone: onDoneSame
+    });
+
+    // 核心断言：必须优先取消在途的 ChatGPT 翻转，旧任务绝不能执行 onCommit
+    expect(onDone1).toHaveBeenCalledWith({ cancelled: true });
+    expect(onCommit1).not.toHaveBeenCalled();
+
+    // 同品牌自身立即提交并结束
+    expect(onCommitSame).toHaveBeenCalledTimes(1);
+    expect(onDoneSame).toHaveBeenCalledWith({ cancelled: false });
+    expect(controller.isAnimating()).toBe(false);
+    expect(stageEl.children.some((c: any) => c.className === 'flip-overlay')).toBe(false);
+
+    // 推进剩余时间，确保旧 ChatGPT 的 620ms 定时器已清理，绝不发生延迟回写
+    vi.advanceTimersByTime(FLIP_DURATION_MS + 200);
+    expect(onCommit1).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
 });
+
+describe('EngineSwitchCoordinator (SPEC-1.0 UI-07 & R01-01 生产级切换协调器)', () => {
+  let stageEl: any;
+  let controller: FlipTransitionController;
+  let appliedEngines: string[];
+  let activatedTabs: string[];
+  let backdropUpdates: Array<{ engine: string; immediate: boolean }>;
+  let flipStateChanges: boolean[];
+  let coordinator: EngineSwitchCoordinator;
+
+  beforeEach(() => {
+    (globalThis as any).document = {
+      createElement: (tag: string) => createMockElement(tag),
+      body: createMockElement('body')
+    };
+    (globalThis as any).window = { matchMedia: () => ({ matches: false }) };
+    (globalThis as any).requestAnimationFrame = (cb: () => void) => { cb(); return 1; };
+    (globalThis as any).cancelAnimationFrame = () => {};
+
+    stageEl = createMockElement('div');
+    stageEl.id = 'brand-backdrop';
+    stageEl.className = 'brand-backdrop brand-hero-stage';
+    (globalThis as any).document.body.appendChild(stageEl);
+    controller = new FlipTransitionController(stageEl as unknown as HTMLElement);
+
+    appliedEngines = [];
+    activatedTabs = [];
+    backdropUpdates = [];
+    flipStateChanges = [];
+
+    coordinator = new EngineSwitchCoordinator({
+      initialEngine: 'google',
+      flipController: controller,
+      onApplyEngine: (e) => appliedEngines.push(e),
+      onActivateTab: (e) => activatedTabs.push(e),
+      onUpdateSearchPlaceholder: () => {},
+      onUpdateBrandBackdrop: (e, imm) => backdropUpdates.push({ engine: e, immediate: imm }),
+      onFlipStateChange: (f) => flipStateChanges.push(f),
+      prepareFlipStage: () => makeBrandHeroStage(stageEl)
+    });
+  });
+
+  it('clicking back to original brand A while in-flight immediately restores A, cancels B, and timeout never overwrites Hero (R01-01 生产路径复现)', () => {
+    vi.useFakeTimers();
+
+    // 初始状态：Google 为当前引擎与 Hero
+    expect(coordinator.getCurrentEngine()).toBe('google');
+    expect(coordinator.getVisibleHeroEngine()).toBe('google');
+    expect(coordinator.isFlipping()).toBe(false);
+
+    // 用户点击 ChatGPT (t=0ms)
+    coordinator.switchEngine('chatgpt');
+    expect(coordinator.getCurrentEngine()).toBe('chatgpt'); // 搜索目标立即生效
+    expect(coordinator.getVisibleHeroEngine()).toBe('google');  // 翻转中，可见 Hero 仍为原 Google
+    expect(coordinator.isFlipping()).toBe(true);
+    expect(appliedEngines).toEqual(['chatgpt']);
+    expect(activatedTabs).toEqual(['chatgpt']);
+
+    // 翻转进行中 (t=100ms)，用户点击 Google（回点原品牌）
+    vi.advanceTimersByTime(100);
+    coordinator.switchEngine('google');
+
+    // 核心断言：
+    // 1. 搜索目标与 Tab 高亮立即回到 Google
+    expect(coordinator.getCurrentEngine()).toBe('google');
+    expect(appliedEngines).toEqual(['chatgpt', 'google']);
+    expect(activatedTabs).toEqual(['chatgpt', 'google']);
+
+    // 2. 在途 ChatGPT 动画立即被取消清理，且 Google 视觉立即生效并重置 flipping
+    expect(coordinator.getVisibleHeroEngine()).toBe('google');
+    expect(coordinator.isFlipping()).toBe(false);
+    expect(controller.isAnimating()).toBe(false);
+    expect(stageEl.children.some((c: any) => c.className === 'flip-overlay')).toBe(false);
+
+    // 3. 关键验证：等到原 ChatGPT 动画的 620ms 结束 (t=700ms)，断言 Hero 绝不被旧动画回写成 ChatGPT！
+    vi.advanceTimersByTime(FLIP_DURATION_MS + 200);
+    expect(coordinator.getCurrentEngine()).toBe('google');
+    expect(coordinator.getVisibleHeroEngine()).toBe('google');
+    expect(coordinator.isFlipping()).toBe(false);
+
+    // backdrop 更新历史中，绝不存在迟到的 chatgpt
+    const lastBackdrop = backdropUpdates[backdropUpdates.length - 1];
+    expect(lastBackdrop.engine).toBe('google');
+    expect(backdropUpdates.filter(b => b.engine === 'chatgpt')).toHaveLength(0);
+
+    vi.useRealTimers();
+  });
+
+  it('rapid switching A -> B -> C only commits the latest choice C without queuing or stale overwrites', () => {
+    vi.useFakeTimers();
+
+    coordinator.switchEngine('chatgpt');
+    vi.advanceTimersByTime(100);
+
+    coordinator.switchEngine('grok');
+    vi.advanceTimersByTime(100);
+
+    coordinator.switchEngine('gemini');
+    expect(coordinator.getCurrentEngine()).toBe('gemini');
+    expect(appliedEngines[appliedEngines.length - 1]).toBe('gemini');
+
+    // 等待全部完成
+    vi.advanceTimersByTime(FLIP_DURATION_MS + 50);
+    expect(coordinator.getCurrentEngine()).toBe('gemini');
+    expect(coordinator.getVisibleHeroEngine()).toBe('gemini');
+    expect(coordinator.isFlipping()).toBe(false);
+
+    // 最终 backdrop 必须是 gemini
+    const lastBackdrop = backdropUpdates[backdropUpdates.length - 1];
+    expect(lastBackdrop.engine).toBe('gemini');
+
+    vi.useRealTimers();
+  });
+
+  it('same brand click when idle is a no-op and does not trigger re-render', () => {
+    coordinator.switchEngine('google');
+    expect(appliedEngines).toHaveLength(0);
+    expect(activatedTabs).toHaveLength(0);
+    expect(coordinator.isFlipping()).toBe(false);
+  });
+
+  it('cancel() cleans up active flip and resets visible hero to currentEngine', () => {
+    vi.useFakeTimers();
+    coordinator.switchEngine('chatgpt');
+    expect(coordinator.isFlipping()).toBe(true);
+
+    coordinator.cancel();
+    expect(coordinator.isFlipping()).toBe(false);
+    expect(coordinator.getCurrentEngine()).toBe('chatgpt');
+    expect(coordinator.getVisibleHeroEngine()).toBe('chatgpt');
+    expect(controller.isAnimating()).toBe(false);
+    expect(stageEl.children.some((c: any) => c.className === 'flip-overlay')).toBe(false);
+
+    vi.useRealTimers();
+  });
+});
+
