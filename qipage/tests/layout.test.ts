@@ -1,10 +1,20 @@
 import { describe, it, expect } from 'vitest';
-import { normalizeLayout, pageMetrics, insertShortcut, sameShortcuts } from '../src/utils/layout';
+import { normalizeLayout, pageMetrics, gridMinHeight, insertShortcut, sameShortcuts } from '../src/utils/layout';
 const list = Array.from({ length: 20 }, (_, i) => ({ id: String(i), name: String(i), url: 'https://example.com', createdAt: i }));
 describe('shortcut layout and insertion', () => {
   it('migrates missing layout and clamps invalid values', () => {
-    expect(normalizeLayout()).toEqual({ iconSize: 52, iconRadius: 23, rows: 3, columns: 6 });
+    expect(normalizeLayout()).toEqual({ iconSize: 52, iconRadius: 33, rows: 3, columns: 6 });
     expect(normalizeLayout({ iconSize: 200, iconRadius: -2, rows: NaN, columns: 1 })).toEqual({ iconSize: 96, iconRadius: 0, rows: 3, columns: 2 });
+  });
+  it('sizes the grid by rows actually used, not the configured maximum', () => {
+    const layout = normalizeLayout();
+    // 1 used row: 52 + 44 = 96px (was 356px when sized by rows=3)
+    expect(gridMinHeight(layout, 1)).toBe(96);
+    expect(gridMinHeight(layout, 2)).toBe(96 + 16 + 96);
+    expect(gridMinHeight(layout, 3)).toBe(3 * 96 + 2 * 16);
+    // never exceeds the configured row count, never drops below one row
+    expect(gridMinHeight(layout, 9)).toBe(gridMinHeight(layout, 3));
+    expect(gridMinHeight(layout, 0)).toBe(96);
   });
   it('uses row × effective column capacity without counting add button', () => {
     expect(pageMetrics(normalizeLayout(), 720, 19)).toMatchObject({ columns: 6, capacity: 18, pages: 2 });

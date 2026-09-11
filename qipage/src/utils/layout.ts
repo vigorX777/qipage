@@ -1,21 +1,30 @@
 import type { ShortcutItem } from '../types';
 
 export interface ShortcutLayout { iconSize: number; iconRadius: number; rows: number; columns: number }
-export const DEFAULT_LAYOUT: ShortcutLayout = { iconSize: 52, iconRadius: 23, rows: 3, columns: 6 };
+export const DEFAULT_LAYOUT: ShortcutLayout = { iconSize: 52, iconRadius: 33, rows: 3, columns: 6 };
 export function normalizeLayout(value: Partial<ShortcutLayout> | null = {}): ShortcutLayout {
   value ??= {};
   const clamp = (n: unknown, fallback: number, min: number, max: number) =>
     typeof n === 'number' && Number.isFinite(n) ? Math.round(Math.min(max, Math.max(min, n))) : fallback;
   return {
-    iconSize: clamp(value.iconSize, 52, 32, 96), iconRadius: clamp(value.iconRadius, 23, 0, 50),
+    iconSize: clamp(value.iconSize, 52, 32, 96), iconRadius: clamp(value.iconRadius, 33, 0, 50),
     rows: clamp(value.rows, 3, 1, 6), columns: clamp(value.columns, 6, 2, 12)
   };
 }
 export function pageMetrics(layout: ShortcutLayout, width: number, count: number) {
-  const cell = Math.max(90, layout.iconSize + 16);
+  // cell 需容纳图标 + 两侧留白，同时保证卡片宽度足够让标题不被截断（title 区 = cell - 16）
+  const cell = Math.max(76, layout.iconSize + 16);
   const columns = Math.max(1, Math.min(layout.columns, Math.floor((width + 16) / (cell + 16))));
   const capacity = columns * layout.rows;
   return { columns, capacity, pages: Math.max(1, Math.ceil(count / capacity)), cell };
+}
+/**
+ * 网格最小高度：按当前页实际占用的行数计算，避免用 layout.rows 撑出一个永远填不满的空白盒。
+ * usedRows 为当前页真实渲染的行数（至少 1 行）；+44 覆盖卡片标题与内边距。
+ */
+export function gridMinHeight(layout: ShortcutLayout, usedRows: number): number {
+  const rows = Math.max(1, Math.min(layout.rows, Math.round(usedRows) || 1));
+  return rows * (layout.iconSize + 44) + (rows - 1) * 16;
 }
 /** insertion is a boundary in the original array (0..length), not a target index. */
 export function insertShortcut(list: ShortcutItem[], id: string, insertion: number): ShortcutItem[] {

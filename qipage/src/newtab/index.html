@@ -15,6 +15,8 @@
   <div id="bg-layer" class="bg-layer" aria-hidden="true"></div>
   <!-- 对比度遮罩层 -->
   <div id="bg-scrim" class="bg-scrim" aria-hidden="true"></div>
+  <!-- 全页品牌环境光层：随搜索引擎切换极弱改变空间气氛 -->
+  <div id="brand-page-ambient" class="brand-page-ambient" aria-hidden="true"></div>
 
   <div class="app-layout">
     <!-- 顶部导航区 -->
@@ -39,7 +41,6 @@
               <span class="weather-compact-sep">·</span>
               <span id="weather-compact-city" class="weather-compact-city">广州天河</span>
             </div>
-            <div id="weather-compact-greeting" class="weather-compact-greeting">阳光正好，开始新探索吧！</div>
           </div>
         </div>
       </div>
@@ -134,9 +135,11 @@
 
       <!-- 网站快捷方式板块 -->
       <section class="shortcuts-section" aria-label="网站快捷方式">
-        <div id="shortcuts-grid" class="shortcuts-grid"></div>
-        <div class="shortcut-toolbar">
-          <nav id="shortcut-pages" aria-label="快捷方式分页"></nav>
+        <div class="shortcut-dock">
+          <div id="shortcuts-grid" class="shortcuts-grid"></div>
+          <div class="shortcut-toolbar">
+            <nav id="shortcut-pages" aria-label="快捷方式分页"></nav>
+          </div>
         </div>
         <div id="sort-status" class="sr-only" role="status" aria-live="polite"></div>
       </section>
@@ -432,7 +435,7 @@
         <div class="layout-controls">
           <label for="layout-iconSize">图标大小 <output id="value-iconSize">52px</output></label>
           <input id="layout-iconSize" type="range" min="32" max="96" step="1" />
-          <label for="layout-iconRadius">圆角 <output id="value-iconRadius">23%</output></label>
+          <label for="layout-iconRadius">圆角 <output id="value-iconRadius">33%</output></label>
           <input id="layout-iconRadius" type="range" min="0" max="50" step="1" />
           <label for="layout-rows">每页行数</label><input id="layout-rows" type="number" min="1" max="6" />
           <label for="layout-columns">每页列数</label><input id="layout-columns" type="number" min="2" max="12" />

@@ -137,6 +137,32 @@ body {
   transition: background 0.25s ease, background-color 0.25s ease;
 }
 
+/* 纯色背景时叠加一层极微妙的上浅下深纵向渐变，让内容"浮"起来；
+   自定义图片 / 渐变背景不叠加，避免冲淡用户选择。 */
+html[data-bg-type="solid"] .bg-layer::before,
+html[data-bg-type="browser"] .bg-layer::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, #f7f9fd 0%, #f3f6fb 52%, #eef3f9 100%);
+  opacity: 0.85;
+}
+
+[data-theme="dark"][data-bg-type="solid"] .bg-layer::before,
+[data-theme="dark"][data-bg-type="browser"] .bg-layer::before {
+  background: linear-gradient(180deg, #131c2e 0%, #0f172a 52%, #0c1322 100%);
+  opacity: 0.9;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"])[data-bg-type="solid"] .bg-layer::before,
+  :root:not([data-theme="light"])[data-bg-type="browser"] .bg-layer::before {
+    background: linear-gradient(180deg, #131c2e 0%, #0f172a 52%, #0c1322 100%);
+    opacity: 0.9;
+  }
+}
+
 .bg-scrim {
   position: fixed;
   inset: 0;
@@ -148,6 +174,62 @@ body {
   -webkit-backdrop-filter: blur(var(--scrim-blur));
   opacity: var(--scrim-opacity, 1);
   transition: background-color 0.25s ease, backdrop-filter 0.25s ease, opacity 0.25s ease;
+}
+
+/* ==========================================================================
+   全页品牌环境光 (Brand Page Ambient)
+   只集中在 Hero 附近的固定像素椭圆内（约 500~760 × 240~340，落在页面 29% 高度处），
+   模拟固定光源视角，所以不随窗口大小被放大成"整页雾化"。
+   用极弱的光改变空间气氛，而不是加纹理。
+   ========================================================================== */
+.brand-page-ambient {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.85;
+  transition: background 760ms cubic-bezier(0.22, 1, 0.36, 1), opacity 760ms ease;
+  background:
+    radial-gradient(640px 300px at 50% 29%, rgba(66, 133, 244, 0.05), transparent 100%),
+    radial-gradient(380px 260px at 36% 26%, rgba(234, 67, 53, 0.03), transparent 100%),
+    radial-gradient(380px 260px at 64% 28%, rgba(251, 188, 5, 0.03), transparent 100%);
+}
+
+html[data-engine="google"] .brand-page-ambient,
+html:not([data-engine]) .brand-page-ambient {
+  background:
+    radial-gradient(640px 300px at 50% 29%, rgba(66, 133, 244, 0.05), transparent 100%),
+    radial-gradient(380px 260px at 36% 26%, rgba(234, 67, 53, 0.03), transparent 100%),
+    radial-gradient(380px 260px at 64% 28%, rgba(251, 188, 5, 0.03), transparent 100%);
+}
+
+html[data-engine="chatgpt"] .brand-page-ambient {
+  background:
+    radial-gradient(660px 310px at 50% 29%, rgba(16, 163, 127, 0.055), transparent 100%),
+    radial-gradient(400px 270px at 36% 26%, rgba(52, 211, 153, 0.034), transparent 100%);
+}
+
+html[data-engine="grok"] .brand-page-ambient {
+  background:
+    radial-gradient(660px 310px at 50% 29%, rgba(71, 85, 105, 0.042), transparent 100%),
+    radial-gradient(400px 270px at 36% 26%, rgba(148, 163, 184, 0.028), transparent 100%);
+}
+
+html[data-engine="gemini"] .brand-page-ambient {
+  background:
+    radial-gradient(680px 320px at 50% 29%, rgba(124, 58, 237, 0.06), transparent 100%),
+    radial-gradient(400px 280px at 37% 26%, rgba(56, 189, 248, 0.034), transparent 100%),
+    radial-gradient(400px 280px at 63% 28%, rgba(244, 114, 182, 0.028), transparent 100%);
+}
+
+[data-theme="dark"] .brand-page-ambient {
+  opacity: 0.72;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .brand-page-ambient {
+    opacity: 0.72;
+  }
 }
 
 html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
@@ -181,55 +263,55 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
 }
 
 .icon-btn {
-  background: rgba(255, 255, 255, 0.45);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.46);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.62);
   color: var(--text-secondary);
-  width: 40px;
-  height: 40px;
+  width: 38px;
+  height: 38px;
   border-radius: var(--radius-full);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  box-shadow: 0 1px 4px rgba(25, 40, 70, 0.045), inset 0 1px 0 rgba(255, 255, 255, 0.7);
   transition: all 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .icon-btn:hover {
   color: var(--text-primary);
-  background: rgba(255, 255, 255, 0.75);
-  border-color: rgba(255, 255, 255, 0.7);
+  background: rgba(255, 255, 255, 0.78);
+  border-color: rgba(255, 255, 255, 0.78);
   transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08), inset 0 1px 0 #ffffff;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.07), inset 0 1px 0 #ffffff;
 }
 
 [data-theme="dark"] .icon-btn {
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   color: var(--text-secondary);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
 
 [data-theme="dark"] .icon-btn:hover {
   color: var(--text-primary);
-  background: rgba(255, 255, 255, 0.13);
-  border-color: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.22);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .icon-btn {
-    background: rgba(255, 255, 255, 0.07);
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.09);
+    border: 1px solid rgba(255, 255, 255, 0.14);
     color: var(--text-secondary);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.1);
   }
   :root:not([data-theme="light"]) .icon-btn:hover {
     color: var(--text-primary);
-    background: rgba(255, 255, 255, 0.13);
-    border-color: rgba(255, 255, 255, 0.2);
+    background: rgba(255, 255, 255, 0.16);
+    border-color: rgba(255, 255, 255, 0.22);
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.18);
   }
 }
@@ -245,7 +327,7 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: clamp(16px, 3vh, 38px) 20px 40px;
+  padding: clamp(44px, 8vh, 80px) 20px 40px;
   max-width: 1640px;
   margin: 0 auto;
   width: 100%;
@@ -385,44 +467,50 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
   }
 }
 
-/* Ambient Brand Glow: 品牌弱化环境弥散光层 */
+/* Ambient Brand Glow: 品牌环境光，集中在 Hero 附近（500~650 × 220~300，透明度 3%~5%），
+   不再大范围雾化整页；同时为搜索框玻璃提供可折射的内容 */
 .brand-ambient-glow {
   position: absolute;
-  top: -30px;
+  top: -6px;
   left: 50%;
   transform: translateX(-50%);
-  width: clamp(480px, 52vw, 760px);
-  height: clamp(200px, 20vw, 300px);
+  width: clamp(500px, 42vw, 650px);
+  height: clamp(220px, 20vw, 300px);
   border-radius: 50%;
   pointer-events: none;
   z-index: 0;
-  opacity: 0.045;
-  filter: blur(48px);
+  opacity: 0.048;
+  filter: blur(42px);
   will-change: background, opacity;
   transition: background 500ms cubic-bezier(0.22, 1, 0.36, 1),
               opacity 500ms ease;
-  background: radial-gradient(ellipse at center, rgba(66, 133, 244, 0.5) 0%, rgba(234, 67, 53, 0.25) 35%, rgba(251, 188, 5, 0.2) 60%, transparent 75%);
+  background: radial-gradient(ellipse at center, rgba(66, 133, 244, 0.5) 0%, rgba(234, 67, 53, 0.25) 35%, rgba(251, 188, 5, 0.2) 60%, transparent 78%);
 }
 
 .search-section[data-engine="google"] .brand-ambient-glow {
-  background: radial-gradient(ellipse at center, rgba(66, 133, 244, 0.5) 0%, rgba(234, 67, 53, 0.25) 35%, rgba(251, 188, 5, 0.2) 60%, transparent 75%);
+  background: radial-gradient(ellipse at center, rgba(66, 133, 244, 0.45) 0%, rgba(251, 188, 5, 0.22) 42%, rgba(234, 67, 53, 0.16) 66%, transparent 82%);
 }
 
 .search-section[data-engine="chatgpt"] .brand-ambient-glow {
-  background: radial-gradient(ellipse at center, rgba(16, 163, 127, 0.55) 0%, rgba(52, 211, 153, 0.25) 45%, transparent 75%);
+  background: radial-gradient(ellipse at center, rgba(16, 163, 127, 0.5) 0%, rgba(52, 211, 153, 0.24) 46%, transparent 80%);
 }
 
 .search-section[data-engine="grok"] .brand-ambient-glow {
-  background: radial-gradient(ellipse at center, rgba(71, 85, 105, 0.45) 0%, rgba(148, 163, 184, 0.2) 50%, transparent 75%);
+  background: radial-gradient(ellipse at center, rgba(71, 85, 105, 0.42) 0%, rgba(148, 163, 184, 0.2) 50%, transparent 80%);
 }
 
 .search-section[data-engine="gemini"] .brand-ambient-glow {
-  background: radial-gradient(ellipse at center, rgba(124, 58, 237, 0.5) 0%, rgba(56, 189, 248, 0.3) 50%, transparent 75%);
+  background: radial-gradient(ellipse at center, rgba(124, 58, 237, 0.5) 0%, rgba(167, 139, 250, 0.3) 40%, rgba(56, 189, 248, 0.2) 66%, rgba(244, 114, 182, 0.14) 82%, transparent 92%);
+  opacity: 0.055;
 }
 
 [data-theme="dark"] .brand-ambient-glow {
-  opacity: 0.065;
-  filter: blur(54px);
+  opacity: 0.062;
+  filter: blur(48px);
+}
+
+[data-theme="dark"] .search-section[data-engine="gemini"] .brand-ambient-glow {
+  opacity: 0.075;
 }
 
 [data-theme="dark"] .search-section[data-engine="grok"] .brand-ambient-glow {
@@ -437,6 +525,11 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
   :root:not([data-theme="light"]) .search-section[data-engine="grok"] .brand-ambient-glow {
     background: radial-gradient(ellipse at center, rgba(248, 250, 252, 0.35) 0%, rgba(148, 163, 184, 0.15) 50%, transparent 75%);
   }
+  :root:not([data-theme="light"]) .search-section[data-engine="gemini"] .brand-ambient-glow {
+    background: radial-gradient(ellipse at center, rgba(124, 58, 237, 0.62) 0%, rgba(167, 139, 250, 0.34) 34%, rgba(56, 189, 248, 0.28) 58%, rgba(244, 114, 182, 0.18) 76%, transparent 88%);
+    width: clamp(500px, 54vw, 720px);
+    opacity: 0.085;
+  }
 }
 
 /* ==========================================================================
@@ -449,7 +542,7 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
 .brand-backdrop,
 .brand-hero-stage {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: center;
   position: relative;
   z-index: 1;
@@ -457,9 +550,9 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
   user-select: none;
   width: 100%;
   max-width: 760px;
-  height: 130px;
-  margin: 0 auto -14px;
-  line-height: 0.95;
+  height: 148px;
+  margin: 0 auto 14px;
+  line-height: 1.15;
   isolation: isolate;
   overflow: visible;
 }
@@ -467,13 +560,14 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
 .brand-backdrop-item,
 .brand-hero-item {
   position: absolute;
-  bottom: 0;
+  top: 50%;
   left: 50%;
-  transform: translateX(-50%) translateY(8px);
+  transform: translate(-50%, calc(-50% + 8px));
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: clamp(18px, 2.2vw, 24px);
+  gap: clamp(14px, 1.7vw, 20px);
+  line-height: 1.15;
   opacity: 0;
   white-space: nowrap;
   pointer-events: none;
@@ -485,21 +579,28 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
 .brand-backdrop-item.active,
 .brand-hero-item.active {
   opacity: 1;
-  transform: translateX(-50%) translateY(0);
+  transform: translate(-50%, -50%);
 }
 
 .brand-backdrop-item.leaving,
 .brand-hero-item.leaving {
   opacity: 0;
-  transform: translateX(-50%) translateY(-8px);
+  transform: translate(-50%, calc(-50% - 8px));
 }
 
+/* --------------------------------------------------------------------------
+   BrandHero Wordmark 骨架：四种品牌人格共用同一套基线 / 字号 / 结构；
+   人格差异只通过 --hero-weight、--hero-tracking、渐变、光晕、微动效表达。
+   充足 padding 与 line-height: 1.18 彻底消除字顶与字脚截断，
+   纵向 opacity 渐变保留 62% 可读下限。
+   -------------------------------------------------------------------------- */
 .brand-backdrop-text,
 .brand-hero-wordmark {
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Segoe UI", sans-serif;
-  font-size: clamp(86px, 9.2vw, 122px);
-  line-height: 0.95;
-  letter-spacing: -0.025em;
+  font-size: clamp(76px, 7.2vw, 104px);
+  line-height: 1.18;
+  letter-spacing: var(--hero-tracking, -0.025em);
+  font-weight: var(--hero-weight, 650);
   text-align: center;
   white-space: nowrap;
   background-clip: text;
@@ -507,14 +608,18 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
   -webkit-text-fill-color: transparent;
   color: transparent;
   display: inline-block;
-  vertical-align: bottom;
+  vertical-align: middle;
+  padding: 0.12em 0.05em;
   pointer-events: none;
+  /* 纵向明暗层级：上部清晰、下部自然渐隐，避免"整块统一低透明度"的廉价感 */
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 1) 68%, rgba(0, 0, 0, 0.88) 88%, rgba(0, 0, 0, 0.62) 100%);
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 1) 68%, rgba(0, 0, 0, 0.88) 88%, rgba(0, 0, 0, 0.62) 100%);
 }
 
 .brand-backdrop-symbol,
 .brand-hero-symbol {
-  width: clamp(56px, 5.5vw, 66px);
-  height: clamp(56px, 5.5vw, 66px);
+  width: clamp(50px, 4.6vw, 62px);
+  height: clamp(50px, 4.6vw, 62px);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -530,63 +635,123 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
   display: block;
 }
 
-/* 1. Google (纯品牌词、纵向透明度渐变、柔和四色 bloom) */
+/* 1. Google (Airy / Friendly / Clean / Colorful)
+   圆润中等字重 + 略开字距；横向四色渐变 + 顶部受光带 + 浮雕下沉 + 柔和多色 Bloom */
+.brand-item-google {
+  --hero-weight: 620;
+  --hero-tracking: -0.016em;
+}
+
 .brand-item-google .brand-backdrop-text,
 .brand-item-google .brand-hero-wordmark {
-  font-weight: 650;
-  background: linear-gradient(180deg, rgba(66, 133, 244, 0.16) 0%, rgba(234, 67, 53, 0.14) 30%, rgba(251, 188, 5, 0.12) 65%, rgba(52, 168, 83, 0.05) 100%);
+  background-image: 
+    linear-gradient(180deg, rgba(255, 255, 255, 0.30) 0%, rgba(255, 255, 255, 0.08) 9%, rgba(255, 255, 255, 0) 17%),
+    linear-gradient(96deg,
+      rgba(66, 133, 244, 0.30) 0%,
+      rgba(234, 67, 53, 0.27) 30%,
+      rgba(240, 170, 10, 0.25) 58%,
+      rgba(52, 168, 83, 0.27) 84%,
+      rgba(66, 133, 244, 0.26) 100%);
   -webkit-background-clip: text;
   background-clip: text;
-  filter: drop-shadow(0 4px 28px rgba(66, 133, 244, 0.08));
+  filter: drop-shadow(0 2px 0 rgba(60, 90, 150, 0.10))
+          drop-shadow(0 9px 32px rgba(66, 133, 244, 0.11))
+          drop-shadow(0 3px 16px rgba(234, 67, 53, 0.07));
 }
 
 [data-theme="dark"] .brand-item-google .brand-backdrop-text,
 [data-theme="dark"] .brand-item-google .brand-hero-wordmark {
-  background: linear-gradient(180deg, rgba(96, 165, 250, 0.20) 0%, rgba(248, 113, 113, 0.17) 30%, rgba(251, 191, 36, 0.14) 65%, rgba(74, 222, 128, 0.06) 100%);
+  background-image: 
+    linear-gradient(180deg, rgba(255, 255, 255, 0.30) 0%, rgba(255, 255, 255, 0.08) 9%, rgba(255, 255, 255, 0) 17%),
+    linear-gradient(96deg,
+      rgba(96, 165, 250, 0.40) 0%,
+      rgba(248, 113, 113, 0.35) 30%,
+      rgba(251, 191, 36, 0.32) 58%,
+      rgba(74, 222, 128, 0.34) 84%,
+      rgba(96, 165, 250, 0.32) 100%);
   -webkit-background-clip: text;
   background-clip: text;
 }
 
-/* 2. ChatGPT (薄荷青绿流体渐变、内高光、超慢 Logo 微摆动) */
+/* 2. ChatGPT (Technical / Intelligent / Organic / Flow)
+   紧致字距 + 左下青绿 → 右上近白的流体渐变 + 顶部内高光；Logo 超慢微摆动 */
+.brand-item-chatgpt {
+  --hero-weight: 645;
+  --hero-tracking: -0.038em;
+}
+
 .brand-item-chatgpt .brand-backdrop-text,
 .brand-item-chatgpt .brand-hero-wordmark {
-  font-weight: 600;
-  background: linear-gradient(135deg, rgba(16, 163, 127, 0.18) 0%, rgba(52, 211, 153, 0.14) 50%, rgba(255, 255, 255, 0.20) 100%);
+  background-image: 
+    linear-gradient(180deg, rgba(255, 255, 255, 0.40) 0%, rgba(255, 255, 255, 0.09) 8%, rgba(255, 255, 255, 0) 16%),
+    linear-gradient(38deg,
+      rgba(6, 148, 116, 0.36) 0%,
+      rgba(16, 185, 129, 0.31) 42%,
+      rgba(45, 212, 191, 0.26) 76%,
+      rgba(94, 234, 212, 0.22) 100%);
   -webkit-background-clip: text;
   background-clip: text;
-  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45), 0 10px 36px rgba(16, 163, 127, 0.10);
+  /* 内高光使用 drop-shadow 贴合字形；text-shadow 会在透明填充文字后留下虚影 */
+  filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.5))
+          drop-shadow(0 2px 0 rgba(6, 90, 72, 0.09))
+          drop-shadow(0 10px 30px rgba(16, 163, 127, 0.11));
 }
 
 [data-theme="dark"] .brand-item-chatgpt .brand-backdrop-text,
 [data-theme="dark"] .brand-item-chatgpt .brand-hero-wordmark {
-  background: linear-gradient(135deg, rgba(52, 211, 153, 0.22) 0%, rgba(16, 185, 129, 0.18) 50%, rgba(255, 255, 255, 0.25) 100%);
+  background-image: 
+    linear-gradient(180deg, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0.10) 8%, rgba(255, 255, 255, 0) 16%),
+    linear-gradient(38deg,
+      rgba(52, 211, 153, 0.44) 0%,
+      rgba(16, 185, 129, 0.36) 45%,
+      rgba(94, 234, 212, 0.28) 78%,
+      rgba(236, 254, 255, 0.24) 100%);
   -webkit-background-clip: text;
   background-clip: text;
 }
 
 .brand-item-chatgpt .brand-backdrop-symbol,
 .brand-item-chatgpt .brand-hero-symbol {
-  animation: chatgpt-micro-rotate 24s ease-in-out infinite alternate;
+  animation: chatgpt-micro-rotate 28s ease-in-out infinite alternate;
+  filter: drop-shadow(0 8px 22px rgba(16, 163, 127, 0.22));
 }
 @keyframes chatgpt-micro-rotate {
   0% { transform: rotate(-2.5deg); }
   100% { transform: rotate(2.5deg); }
 }
 
-/* 3. Grok (冷灰金属渐变、对角线光掠) */
+/* 3. Grok (Dark / Sharp / Industrial / Futuristic)
+   最重字重 + 最紧字距 + 石墨金属高对比；折叠淡出下限最弱，轮廓四者最锐利 */
 .brand-item-grok {
   position: absolute;
   overflow: hidden;
+  --hero-weight: 800;
+  --hero-tracking: -0.048em;
 }
 
 .brand-item-grok .brand-backdrop-text,
 .brand-item-grok .brand-hero-wordmark {
-  font-weight: 700;
-  letter-spacing: -0.035em;
-  background: linear-gradient(135deg, #111827 0%, #475569 35%, #94a3b8 50%, #475569 65%, #111827 100%);
+  background-image: 
+    linear-gradient(180deg, rgba(255, 255, 255, 0.46) 0%, rgba(255, 255, 255, 0.11) 7%, rgba(255, 255, 255, 0) 15%),
+    linear-gradient(148deg,
+      #0b1220 0%,
+      #334155 26%,
+      #8fa0b5 46%,
+      #cbd5e1 50%,
+      #334155 74%,
+      #0b1220 100%);
   -webkit-background-clip: text;
   background-clip: text;
-  opacity: 0.15;
+  opacity: 0.22;
+  filter: drop-shadow(0 2px 0 rgba(8, 14, 24, 0.18))
+          drop-shadow(0 12px 36px rgba(15, 23, 42, 0.14));
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 1) 84%, rgba(0, 0, 0, 0.86) 100%);
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 1) 84%, rgba(0, 0, 0, 0.86) 100%);
+}
+
+.brand-item-grok .brand-backdrop-symbol,
+.brand-item-grok .brand-hero-symbol {
+  filter: drop-shadow(0 6px 16px rgba(15, 23, 42, 0.20));
 }
 
 .brand-item-grok .brand-backdrop-symbol path.grok-path {
@@ -595,10 +760,18 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
 
 [data-theme="dark"] .brand-item-grok .brand-backdrop-text,
 [data-theme="dark"] .brand-item-grok .brand-hero-wordmark {
-  background: linear-gradient(135deg, #ffffff 0%, #cbd5e1 35%, #64748b 50%, #cbd5e1 65%, #ffffff 100%);
+  background-image: 
+    linear-gradient(180deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.08) 7%, rgba(255, 255, 255, 0) 15%),
+    linear-gradient(148deg,
+      #f8fafc 0%,
+      #cbd5e1 26%,
+      #7c8ca1 46%,
+      #e2e8f0 50%,
+      #cbd5e1 74%,
+      #f8fafc 100%);
   -webkit-background-clip: text;
   background-clip: text;
-  opacity: 0.18;
+  opacity: 0.30;
 }
 
 .brand-item-grok::after {
@@ -608,30 +781,49 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
   left: -40%;
   width: 25%;
   height: 150%;
-  background: linear-gradient(105deg, transparent 0%, rgba(255, 255, 255, 0.35) 50%, transparent 100%);
+  background: linear-gradient(105deg, transparent 0%, rgba(255, 255, 255, 0.38) 50%, transparent 100%);
   transform: skewX(-25deg);
   pointer-events: none;
-  animation: grok-light-sweep 8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  animation: grok-light-sweep 9s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 @keyframes grok-light-sweep {
-  0%, 72% { transform: translateX(0) skewX(-25deg); opacity: 0; }
-  76% { opacity: 0.8; }
-  86% { transform: translateX(550px) skewX(-25deg); opacity: 0; }
+  0%, 74% { transform: translateX(0) skewX(-25deg); opacity: 0; }
+  78% { opacity: 0.75; }
+  88% { transform: translateX(560px) skewX(-25deg); opacity: 0; }
   100% { opacity: 0; }
 }
 
-/* 4. Gemini (天体蓝紫粉渐变、星芒呼吸脉冲) */
+/* 4. Gemini (AI / Cosmic / Generative / Fluid)
+   轻字重 + 略开字距 + 蓝紫粉天体系渐变；星芒呼吸与四者中最华丽的环境光 */
+.brand-item-gemini {
+  --hero-weight: 380;
+  --hero-tracking: 0.004em;
+}
+
 .brand-item-gemini .brand-backdrop-text,
 .brand-item-gemini .brand-hero-wordmark {
-  font-weight: 600;
-  background: linear-gradient(135deg, rgba(129, 140, 248, 0.20) 0%, rgba(192, 132, 252, 0.17) 50%, rgba(244, 114, 182, 0.15) 100%);
+  background-image: 
+    linear-gradient(180deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.08) 9%, rgba(255, 255, 255, 0) 17%),
+    linear-gradient(118deg,
+      rgba(96, 165, 250, 0.30) 0%,
+      rgba(139, 92, 246, 0.30) 38%,
+      rgba(186, 120, 250, 0.27) 68%,
+      rgba(238, 100, 170, 0.24) 100%);
   -webkit-background-clip: text;
   background-clip: text;
+  filter: drop-shadow(0 2px 0 rgba(80, 50, 160, 0.10))
+          drop-shadow(0 12px 38px rgba(139, 92, 246, 0.17));
 }
 
 [data-theme="dark"] .brand-item-gemini .brand-backdrop-text,
 [data-theme="dark"] .brand-item-gemini .brand-hero-wordmark {
-  background: linear-gradient(135deg, rgba(167, 139, 250, 0.24) 0%, rgba(216, 180, 254, 0.20) 50%, rgba(244, 114, 182, 0.18) 100%);
+  background-image: 
+    linear-gradient(180deg, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0.08) 9%, rgba(255, 255, 255, 0) 17%),
+    linear-gradient(118deg,
+      rgba(147, 197, 253, 0.48) 0%,
+      rgba(167, 139, 250, 0.46) 38%,
+      rgba(216, 180, 254, 0.36) 68%,
+      rgba(249, 168, 212, 0.30) 100%);
   -webkit-background-clip: text;
   background-clip: text;
 }
@@ -639,6 +831,7 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
 .brand-item-gemini .brand-backdrop-symbol,
 .brand-item-gemini .brand-hero-symbol {
   animation: gemini-star-breathe 5s ease-in-out infinite;
+  filter: drop-shadow(0 8px 24px rgba(139, 92, 246, 0.26));
 }
 @keyframes gemini-star-breathe {
   0%, 100% { transform: scale(1); opacity: 0.12; }
@@ -648,28 +841,68 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .brand-item-google .brand-backdrop-text,
   :root:not([data-theme="light"]) .brand-item-google .brand-hero-wordmark {
-    background: linear-gradient(180deg, rgba(96, 165, 250, 0.20) 0%, rgba(248, 113, 113, 0.17) 30%, rgba(251, 191, 36, 0.14) 65%, rgba(74, 222, 128, 0.06) 100%);
+    background-image: 
+      linear-gradient(180deg, rgba(255, 255, 255, 0.30) 0%, rgba(255, 255, 255, 0.08) 9%, rgba(255, 255, 255, 0) 17%),
+      linear-gradient(96deg,
+        rgba(96, 165, 250, 0.32) 0%,
+        rgba(248, 113, 113, 0.28) 30%,
+        rgba(251, 191, 36, 0.25) 58%,
+        rgba(74, 222, 128, 0.27) 84%,
+        rgba(96, 165, 250, 0.25) 100%);
     -webkit-background-clip: text;
     background-clip: text;
   }
   :root:not([data-theme="light"]) .brand-item-chatgpt .brand-backdrop-text,
   :root:not([data-theme="light"]) .brand-item-chatgpt .brand-hero-wordmark {
-    background: linear-gradient(135deg, rgba(52, 211, 153, 0.22) 0%, rgba(16, 185, 129, 0.18) 50%, rgba(255, 255, 255, 0.25) 100%);
+    background-image: 
+      linear-gradient(180deg, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0.10) 8%, rgba(255, 255, 255, 0) 16%),
+      linear-gradient(38deg,
+        rgba(52, 211, 153, 0.44) 0%,
+        rgba(16, 185, 129, 0.36) 45%,
+        rgba(94, 234, 212, 0.28) 78%,
+        rgba(236, 254, 255, 0.24) 100%);
     -webkit-background-clip: text;
     background-clip: text;
   }
   :root:not([data-theme="light"]) .brand-item-gemini .brand-backdrop-text,
   :root:not([data-theme="light"]) .brand-item-gemini .brand-hero-wordmark {
-    background: linear-gradient(135deg, rgba(167, 139, 250, 0.24) 0%, rgba(216, 180, 254, 0.20) 50%, rgba(244, 114, 182, 0.18) 100%);
+    background-image: 
+      linear-gradient(180deg, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0.08) 9%, rgba(255, 255, 255, 0) 17%),
+      linear-gradient(118deg,
+        rgba(147, 197, 253, 0.48) 0%,
+        rgba(167, 139, 250, 0.46) 38%,
+        rgba(216, 180, 254, 0.36) 68%,
+        rgba(249, 168, 212, 0.30) 100%);
     -webkit-background-clip: text;
     background-clip: text;
   }
   :root:not([data-theme="light"]) .brand-item-grok .brand-backdrop-text,
   :root:not([data-theme="light"]) .brand-item-grok .brand-hero-wordmark {
-    background: linear-gradient(135deg, #ffffff 0%, #cbd5e1 35%, #64748b 50%, #cbd5e1 65%, #ffffff 100%);
+    background-image: 
+      linear-gradient(180deg, rgba(255, 255, 255, 0.38) 0%, rgba(255, 255, 255, 0.09) 7%, rgba(255, 255, 255, 0) 15%),
+      linear-gradient(148deg,
+        #f8fafc 0%,
+        #cbd5e1 26%,
+        #7c8ca1 46%,
+        #e2e8f0 50%,
+        #cbd5e1 74%,
+        #f8fafc 100%);
     -webkit-background-clip: text;
     background-clip: text;
-    opacity: 0.18;
+    opacity: 0.28;
+  }
+}
+
+/* BrandHero 品牌微动效的 reduced-motion 降级：保留静态品牌气质，停掉一切 idle 运动 */
+@media (prefers-reduced-motion: reduce) {
+  .brand-hero-symbol,
+  .brand-item-chatgpt .brand-backdrop-symbol,
+  .brand-item-gemini .brand-backdrop-symbol {
+    animation: none !important;
+  }
+  .brand-item-grok::after {
+    animation: none !important;
+    opacity: 0 !important;
   }
 }
 
@@ -679,74 +912,75 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
   z-index: 2;
   display: inline-flex;
   align-items: center;
-  background: rgba(255, 255, 255, 0.55);
-  backdrop-filter: blur(24px) saturate(190%);
-  -webkit-backdrop-filter: blur(24px) saturate(190%);
-  border: 1px solid rgba(255, 255, 255, 0.45);
-  padding: 3.5px;
+  background: rgba(255, 255, 255, 0.34);
+  backdrop-filter: blur(20px) saturate(170%);
+  -webkit-backdrop-filter: blur(20px) saturate(170%);
+  border: 1px solid rgba(255, 255, 255, 0.44);
+  padding: 3px;
   border-radius: var(--radius-full);
-  box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.06), 
-              0 1px 3px rgba(0, 0, 0, 0.04),
-              inset 0 1px 1px rgba(255, 255, 255, 0.8);
+  box-shadow: 0 2px 10px rgba(30, 50, 80, 0.04),
+              inset 0 1px 0 rgba(255, 255, 255, 0.6);
   gap: 2px;
   isolation: isolate;
   user-select: none;
 }
 
 [data-theme="dark"] .search-engine-tabs {
-  background: rgba(15, 23, 42, 0.58);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.5), 
-              0 2px 6px rgba(0, 0, 0, 0.3),
-              inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  background: rgba(15, 23, 42, 0.50);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4),
+              inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .search-engine-tabs {
-    background: rgba(15, 23, 42, 0.58);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.5), 
-                0 2px 6px rgba(0, 0, 0, 0.3),
-                inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    background: rgba(15, 23, 42, 0.50);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4),
+                inset 0 1px 0 rgba(255, 255, 255, 0.08);
   }
 }
 
-/* 动态滑动的苹果液态玻璃胶囊指示器 */
+/* 动态滑动的液态玻璃指示器：透明玻璃底 + 一点品牌色 glow，而非实心白胶囊 */
 .engine-tab-glider {
   position: absolute;
-  top: 3.5px;
+  top: 3px;
   left: 0;
-  height: calc(100% - 7px);
+  height: calc(100% - 6px);
   border-radius: var(--radius-full);
   pointer-events: none;
   z-index: 1;
   background: rgba(255, 255, 255, 0.72);
-  backdrop-filter: blur(20px) saturate(160%);
-  -webkit-backdrop-filter: blur(20px) saturate(160%);
-  border: 1px solid rgba(255, 255, 255, 0.75);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.85);
   box-shadow: 
-    inset 0 1px 0 rgba(255, 255, 255, 0.9),
-    0 4px 14px rgba(30, 50, 80, 0.10);
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -1px 2px rgba(255, 255, 255, 0.4),
+    0 0 0 1px var(--engine-focus-glow, rgba(66, 133, 244, 0.06)),
+    0 3px 10px rgba(30, 50, 80, 0.07);
   transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1),
               width 420ms cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform, width;
 }
 
 [data-theme="dark"] .engine-tab-glider {
-  background: rgba(255, 255, 255, 0.14);
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.2);
   box-shadow: 
-    inset 0 1px 0 rgba(255, 255, 255, 0.35),
-    0 4px 16px rgba(0, 0, 0, 0.35);
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 0 0 1px var(--engine-focus-glow, rgba(255, 255, 255, 0.05)),
+    0 3px 12px rgba(0, 0, 0, 0.3);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .engine-tab-glider {
-    background: rgba(255, 255, 255, 0.14);
-    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.2);
     box-shadow: 
-      inset 0 1px 0 rgba(255, 255, 255, 0.35),
-      0 4px 16px rgba(0, 0, 0, 0.35);
+      inset 0 1px 0 rgba(255, 255, 255, 0.3),
+      0 0 0 1px var(--engine-focus-glow, rgba(255, 255, 255, 0.05)),
+      0 3px 12px rgba(0, 0, 0, 0.3);
   }
 }
 
@@ -755,12 +989,12 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
   z-index: 2;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   background: transparent;
   border: none;
-  padding: 6px 15px;
+  padding: 4px 13px;
   border-radius: var(--radius-full);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 500;
   color: var(--text-secondary);
   cursor: pointer;
@@ -801,7 +1035,8 @@ html:not([data-theme="light"]) .engine-tab.active {
 .engine-tab.active .engine-dot {
   opacity: 1;
   transform: scale(1.25);
-  box-shadow: 0 0 8px currentColor;
+  /* 极淡的品牌色 glow，作为选中态的细节提示 */
+  box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 16%, transparent), 0 0 7px currentColor;
 }
 
 .engine-tab[data-engine="google"] .engine-dot { background-color: #4285f4; color: #4285f4; }
@@ -818,21 +1053,23 @@ html:not([data-theme="light"]) .engine-tab[data-engine="grok"] .engine-dot {
 /* Liquid Glass 搜索框容器 */
 .search-box-wrapper {
   width: 100%;
-  max-width: 680px;
+  max-width: min(720px, 56vw);
   position: relative;
   z-index: 3;
   display: flex;
   align-items: center;
-  background: rgba(255, 255, 255, 0.76);
-  backdrop-filter: blur(24px) saturate(130%);
-  -webkit-backdrop-filter: blur(24px) saturate(130%);
-  border: 1px solid rgba(255, 255, 255, 0.75);
+  background: rgba(255, 255, 255, 0.62);
+  backdrop-filter: blur(24px) saturate(135%);
+  -webkit-backdrop-filter: blur(24px) saturate(135%);
+  border: 1px solid rgba(255, 255, 255, 0.76);
   border-radius: var(--radius-full);
   padding: 0 16px;
   box-shadow: 
-    inset 0 1px 0 rgba(255, 255, 255, 0.9),
-    0 1px 2px rgba(25, 40, 70, 0.03),
-    0 10px 30px rgba(25, 40, 70, 0.06);
+    inset 0 1.5px 0 rgba(255, 255, 255, 1),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.4),
+    0 2px 4px rgba(40, 50, 80, 0.022),
+    0 8px 20px rgba(60, 70, 100, 0.04),
+    0 0 0 1px var(--engine-focus-glow, rgba(66, 133, 244, 0.04));
   transition: border-color 0.22s ease, box-shadow 0.22s ease, background-color 0.22s ease;
 }
 
@@ -885,7 +1122,8 @@ html:not([data-theme="light"]) .engine-tab[data-engine="grok"] .engine-dot {
 }
 
 .search-icon-slot {
-  color: var(--text-muted);
+  color: var(--text-secondary);
+  opacity: 0.82;
   display: flex;
   align-items: center;
   margin-right: 12px;
@@ -893,7 +1131,7 @@ html:not([data-theme="light"]) .engine-tab[data-engine="grok"] .engine-dot {
 
 .search-input {
   flex: 1;
-  height: 52px;
+  height: 56px;
   border: none;
   background: transparent;
   color: var(--text-primary);
@@ -902,7 +1140,17 @@ html:not([data-theme="light"]) .engine-tab[data-engine="grok"] .engine-dot {
 }
 
 .search-input::placeholder {
-  color: var(--text-muted);
+  color: #8f9db2;
+}
+
+[data-theme="dark"] .search-input::placeholder {
+  color: #7f8ea6;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .search-input::placeholder {
+    color: #7f8ea6;
+  }
 }
 
 .search-action-btn {
@@ -939,34 +1187,25 @@ html:not([data-theme="light"]) .engine-tab[data-engine="grok"] .engine-dot {
 }
 
 /* 快捷方式网格与浮动 Dock */
+/* 快捷方式区块：外层仅用于测量宽度与垂直节奏，本身不绘制任何背景 */
 .shortcuts-section {
   width: 100%;
   max-width: min(100%, 1600px);
   margin-top: 48px;
+  display: flex;
+  justify-content: center;
   position: relative;
-  padding: 14px 20px;
-  border-radius: 28px;
   background: transparent;
-  transition: background-color 280ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.shortcuts-section:hover {
-  background: rgba(255, 255, 255, 0.25);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.03);
-}
-
-[data-theme="dark"] .shortcuts-section:hover {
-  background: rgba(15, 23, 42, 0.25);
-  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.3);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .shortcuts-section:hover {
-    background: rgba(15, 23, 42, 0.25);
-    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.3);
-  }
+/* Floating Dock：宽度贴合内容（fit-content），默认完全透明，仅悬停时渐显极弱玻璃底 */
+/* Dock 默认与悬停都不绘制背景：快捷方式只靠自身 Squircle 卡片浮在页面背景上 */
+.shortcut-dock {
+  width: fit-content;
+  max-width: 100%;
+  padding: 10px 16px;
+  border-radius: 24px;
+  background: transparent;
 }
 
 .shortcuts-grid {
@@ -974,20 +1213,20 @@ html:not([data-theme="light"]) .engine-tab[data-engine="grok"] .engine-dot {
   justify-content: center;
   align-content: start;
   position: relative;
-  gap: 16px;
+  /* 列间距同时决定 Dock 总宽：收紧后整组更像一个 Dock，而不是七个独立按钮 */
+  gap: 6px;
   justify-items: center;
 }
 
 /* 单个快捷方式卡片 */
 .shortcut-card {
-  width: 100%;
   touch-action: none;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-decoration: none;
   position: relative;
-  padding: 8px;
+  padding: 6px 4px;
   border-radius: var(--radius-md);
   transition: transform 0.2s ease;
   user-select: none;
@@ -1004,23 +1243,25 @@ html:not([data-theme="light"]) .engine-tab[data-engine="grok"] .engine-dot {
   transform: scale(0.95);
 }
 
-/* Squircle 卡片：54px × 54px，圆角 17px */
+/* Squircle 卡片：尺寸与圆角由 JS 写入的 --icon-size / --icon-radius 驱动（设置滑块生效） */
 .shortcut-icon-box {
-  width: 54px;
-  height: 54px;
-  border-radius: 17px;
+  width: var(--icon-size, 52px);
+  height: var(--icon-size, 52px);
+  border-radius: var(--icon-radius, 17px);
   flex-shrink: 0;
-  background: rgba(255, 255, 255, 0.68);
+  background: rgba(255, 255, 255, 0.62);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.8);
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
   box-shadow: 
-    inset 0 1px 0 rgba(255, 255, 255, 0.9),
-    0 2px 8px rgba(25, 40, 70, 0.04);
+    inset 0 1.5px 0 rgba(255, 255, 255, 1),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.35),
+    0 1px 2px rgba(25, 40, 70, 0.045),
+    0 4px 12px rgba(25, 40, 70, 0.035);
   margin-bottom: 8px;
   position: relative;
   transition: transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1), 
@@ -1049,7 +1290,7 @@ html:not([data-theme="light"]) .engine-tab[data-engine="grok"] .engine-dot {
 /* 分层 Hover 动效：容器上浮 4px、放大 1.04 */
 .shortcut-card:not(.add-card):hover .shortcut-icon-box,
 .shortcut-card.add-card:hover .shortcut-icon-box {
-  transform: translateY(-4px) scale(1.04);
+  transform: translateY(-3px) scale(1.04);
   box-shadow: 
     inset 0 1px 0 rgba(255, 255, 255, 0.95),
     0 8px 24px rgba(25, 40, 70, 0.09);
@@ -1083,8 +1324,8 @@ html:not([data-theme="light"]) .engine-tab[data-engine="grok"] .engine-dot {
 }
 
 .shortcut-icon-img {
-  width: 74%;
-  height: 74%;
+  width: 60%;
+  height: 60%;
   pointer-events: none;
   object-fit: contain;
   image-rendering: -webkit-optimize-contrast;
@@ -1108,15 +1349,16 @@ html:not([data-theme="light"]) .shortcut-icon-img {
 }
 
 .shortcut-title {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--text-primary);
+  opacity: 0.68;
   text-align: center;
-  width: 100%;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  padding: 0 4px;
+  padding: 0 2px;
 }
 
 /* 快捷方式编辑按钮（悬浮出现） */
@@ -1589,12 +1831,12 @@ dialog:not([open]) {
     padding: 16px 20px 0;
   }
   .weather-compact-icon {
-    width: 32px !important;
-    height: 32px !important;
+    width: 60px !important;
+    height: 60px !important;
   }
   .compact-icon-img {
-    max-width: 32px !important;
-    max-height: 32px !important;
+    max-width: 60px !important;
+    max-height: 60px !important;
   }
   .main-content {
     padding-top: 2vh;
@@ -1793,10 +2035,11 @@ html:not(.appearance-ready) *, html:not(.appearance-ready) *::before, html:not(.
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 .shortcut-link { display: flex; flex-direction: column; align-items: center; width: 100%; text-decoration: none; color: inherit; }
 .shortcut-link:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 4px; border-radius: 6px; }
-.shortcut-title { width: 100%; }
+.shortcut-title { max-width: 100%; }
 .shortcut-toolbar, #shortcut-pages { display: flex; align-items: center; justify-content: center; gap: 12px; }
 .shortcut-toolbar { margin-top: 18px; flex-wrap: wrap; }
-.shortcut-end { min-height: 30px; grid-column: 1 / -1; }
+/* 末尾拖放占位：抵消网格行间距，避免单行时 Dock 底部多出一段空白 */
+.shortcut-end { min-height: 8px; margin-top: -6px; grid-column: 1 / -1; }
 .insert-before::before, .insert-after::after { content: ''; position: absolute; top: 4px; bottom: 4px; width: 3px; background: var(--accent-color); border-radius: 2px; }
 .insert-before::before { left: -8px; } .insert-after::after { right: -8px; }
 .shortcut-end.insert-before { position: relative; outline: 2px dashed var(--accent-color); }
@@ -1818,7 +2061,7 @@ html:not(.appearance-ready) *, html:not(.appearance-ready) *::before, html:not(.
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 button:disabled { opacity: .45; cursor: default; }
 
-.shortcut-row { grid-column: 1 / -1; display: flex; justify-content: center; gap: 16px; }
+.shortcut-row { grid-column: 1 / -1; display: flex; justify-content: center; gap: 3px; }
 .shortcut-row .shortcut-card { flex-shrink: 0; }
 #bg-type-options { flex-wrap: wrap; }
 #bg-type-options .segment-btn { flex: 1 0 40%; }
@@ -1903,11 +2146,11 @@ button:disabled { opacity: .45; cursor: default; }
   gap: 14px;
 }
 
-/* WeatherVisual 独立气象锚点容器 */
+/* WeatherVisual 独立气象锚点容器（感知尺寸约 82px，与时间共同构成 Widget） */
 .weather-compact-icon,
 .weather-visual-icon {
-  width: 46px;
-  height: 46px;
+  width: 82px;
+  height: 82px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -1917,7 +2160,7 @@ button:disabled { opacity: .45; cursor: default; }
   transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-/* WeatherVisual ~80px 柔和径向暖光外晕 */
+/* WeatherVisual 柔和径向环境光晕：把视觉体量放在光晕而非实心圆盘 */
 .weather-compact-icon::before,
 .weather-visual-icon::before {
   content: "";
@@ -1925,30 +2168,30 @@ button:disabled { opacity: .45; cursor: default; }
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 82px;
-  height: 82px;
+  width: 108px;
+  height: 108px;
   transform: translate(-50%, -50%);
   border-radius: 50%;
   pointer-events: none;
   z-index: 0;
-  background: radial-gradient(circle, rgba(255, 190, 40, 0.18) 0%, rgba(255, 190, 40, 0.06) 45%, transparent 70%);
+  background: radial-gradient(circle, rgba(255, 180, 30, 0.14) 0%, rgba(255, 180, 30, 0.05) 45%, transparent 72%);
   transition: opacity 0.4s ease, transform 0.4s ease, background 0.4s ease;
 }
 
 /* 不同天气的专属环境光晕 */
 .weather-visual-icon.weather-sunny::before {
-  background: radial-gradient(circle, rgba(255, 190, 40, 0.20) 0%, rgba(255, 190, 40, 0.07) 45%, transparent 70%);
+  background: radial-gradient(circle, rgba(255, 180, 30, 0.16) 0%, rgba(255, 180, 30, 0.06) 46%, transparent 72%);
   animation: sunny-aura-pulse 5s ease-in-out infinite alternate;
 }
 .weather-visual-icon.weather-night::before {
-  background: radial-gradient(circle, rgba(147, 197, 253, 0.20) 0%, rgba(147, 197, 253, 0.06) 45%, transparent 70%);
+  background: radial-gradient(circle, rgba(147, 197, 253, 0.18) 0%, rgba(147, 197, 253, 0.05) 45%, transparent 72%);
   animation: moon-aura-pulse 6s ease-in-out infinite alternate;
 }
 .weather-visual-icon.weather-cloudy::before {
-  background: radial-gradient(circle, rgba(148, 163, 184, 0.16) 0%, rgba(148, 163, 184, 0.05) 45%, transparent 70%);
+  background: radial-gradient(circle, rgba(148, 163, 184, 0.14) 0%, rgba(148, 163, 184, 0.045) 45%, transparent 72%);
 }
 .weather-visual-icon.weather-rain::before {
-  background: radial-gradient(circle, rgba(56, 189, 248, 0.18) 0%, rgba(56, 189, 248, 0.05) 45%, transparent 70%);
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.16) 0%, rgba(56, 189, 248, 0.045) 45%, transparent 72%);
 }
 
 @keyframes sunny-aura-pulse {
@@ -1964,17 +2207,33 @@ button:disabled { opacity: .45; cursor: default; }
   transform: scale(1.06);
 }
 
-/* 天气图标实体：46px 纯净矢量展示 */
+/* 晴天：在太阳圆盘中心叠一层很轻的暖色径向渐变，让扁平黄色更有层次（#FFD34E → #FFB300） */
+.weather-visual-icon.weather-sunny::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 46%;
+  height: 46%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 2;
+  background: radial-gradient(circle at 44% 38%, rgba(255, 214, 82, 0.55) 0%, rgba(255, 179, 0, 0.22) 66%, transparent 82%);
+  opacity: 0.75;
+}
+
+/* 天气图标实体：与容器同为 82px */
 .compact-icon-img {
   width: 100%;
   height: 100%;
-  max-width: 46px;
-  max-height: 46px;
+  max-width: 82px;
+  max-height: 82px;
   object-fit: contain;
   display: block;
   position: relative;
   z-index: 1;
-  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.06));
+  filter: drop-shadow(0 2px 10px rgba(0, 0, 0, 0.08));
   transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.3s ease;
 }
 
@@ -2013,12 +2272,12 @@ button:disabled { opacity: .45; cursor: default; }
 }
 
 .weather-compact-time {
-  font-size: 22px;
+  font-size: 27px;
   font-weight: 700;
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.025em;
-  line-height: 1.1;
+  letter-spacing: -0.03em;
+  line-height: 1.02;
 }
 
 .weather-compact-date {
@@ -2057,15 +2316,6 @@ button:disabled { opacity: .45; cursor: default; }
 .weather-compact-city {
   color: var(--text-secondary);
   font-weight: 400;
-}
-
-.weather-compact-greeting {
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--text-muted);
-  opacity: 0.88;
-  line-height: 1.25;
-  margin-top: 1px;
 }
 
 /* 上半部：气象场景与文字 Hero 区（横向左右自然排布） */
@@ -3066,126 +3316,140 @@ button:disabled { opacity: .45; cursor: default; }
   justify-content: center;
 }
 
+
 /* ==========================================================================
-   类 iPhone Duo 3D 中轴双面板折叠动画 (Signature Fold Transition)
-   作用范围严格限定在 SearchStage 内部 (~850px × 280px)
+   单轴 3D 连续翻转 (Single-axis 3D Flip)，Signature Motion
+   整块 SearchStage（Brand Hero + Search Input）视为一张薄玻璃屏，
+   FrontFace = currentProvider，BackFace = targetProvider，
+   仅旋转父容器 .flip-card：rotateY 0° → 180°，两面 backface-visibility: hidden。
+   不在 90° 停留，快速跨越侧向，避免中轴竖线与抗锯齿残影。
+   Engine Switcher 的 z-index 高于 overlay，因此不参与翻转。
    ========================================================================== */
 .search-stage {
   position: relative;
   width: 100%;
   max-width: 850px;
   margin: 0 auto;
-  perspective: 1400px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 
-.fold-scene-overlay {
+/* 视觉层级：Hero → Switcher → Search。
+   Hero 与 Switcher 之间 12px（brand-hero-stage margin-bottom），Switcher 与搜索框之间 18px。 */
+.search-stage > .search-engine-tabs {
+  margin-bottom: 24px;
+}
+
+/* 翻转期间隐藏真实元素，但保留布局占位（绝不 display:none）。
+   必须用直接子选择器，否则会连带隐藏 overlay 内克隆出来的 .search-box-wrapper，
+   导致背面的搜索框整块不可见。 */
+.search-stage.is-flipping > .brand-hero-stage,
+.search-stage.is-flipping > .search-box-wrapper {
+  visibility: hidden;
+}
+
+/* 临时翻转层：绝对锚定在 SearchStage 内（inset:0）。
+   注意：绝不能加 contain: paint 或 overflow: hidden，它们会把克隆搜索框的大范围
+   box-shadow 在舞台边界处硬切成一条水平直线，看起来就像底部被"遮挡"。 */
+.flip-overlay {
   position: absolute;
-  top: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 100%;
-  max-width: 850px;
-  height: 280px;
-  perspective: 1400px;
+  inset: 0;
+  z-index: 1;
   pointer-events: none;
-  z-index: 50;
-  overflow: visible;
+  perspective: 1600px;
+  perspective-origin: 50% 50%;
+  isolation: isolate;
 }
 
-.fold-panel {
+.flip-card {
   position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
+  inset: 0;
+  transform-style: preserve-3d;
+  transform-origin: 50% 50%;
+  will-change: transform;
+}
+
+.flip-face {
+  position: absolute;
+  inset: 0;
   backface-visibility: hidden;
-  transition: transform 280ms cubic-bezier(0.35, 0, 0.25, 1), filter 280ms ease;
-  will-change: transform, filter;
+  -webkit-backface-visibility: hidden;
 }
 
-.fold-panel-left {
-  clip-path: polygon(0 0, 50% 0, 50% 100%, 0 100%);
-  transform-origin: 50% center;
+.flip-face-back {
+  transform: rotateY(180deg);
 }
 
-.fold-panel-right {
-  clip-path: polygon(50% 0, 100% 0, 100% 100%, 50% 100%);
-  transform-origin: 50% center;
+.flip-slot {
+  position: absolute;
 }
 
-.fold-panel-content {
+/* 搜索框中止 max-width，令翻转面内的克隆精确填满真实搜索框尺寸 */
+.flip-slot-search .search-box-wrapper {
   width: 100%;
-  height: 100%;
-  pointer-events: none;
+  max-width: none;
 }
 
-/* 折叠相位：0~280ms 向内折叠至 86deg */
-.fold-scene-overlay.folding .fold-panel-left {
-  transform: rotateY(86deg);
-  filter: brightness(0.78);
-}
-.fold-scene-overlay.folding .fold-panel-right {
-  transform: rotateY(-86deg);
-  filter: brightness(0.78);
+/* 翻转运动：两段式曲线，快速跨越 75° → 105°，不在 90° 停留 */
+@keyframes flip-rotate {
+  0%   { transform: translateZ(0) scale(1) rotateY(0deg); animation-timing-function: cubic-bezier(0.50, 0.02, 0.40, 0.95); }
+  42%  { transform: translateZ(16px) scale(0.988) rotateY(75deg); animation-timing-function: cubic-bezier(0.40, 0, 0.25, 1); }
+  56%  { transform: translateZ(20px) scale(0.985) rotateY(105deg); animation-timing-function: cubic-bezier(0.18, 0.80, 0.22, 1); }
+  100% { transform: translateZ(0) scale(1) rotateY(180deg); }
 }
 
-/* 展开相位：330~620ms 展开至 0deg */
-.fold-scene-overlay.unfolding .fold-panel-left {
-  transform: rotateY(0deg);
-  filter: brightness(1);
-  transition: transform 330ms cubic-bezier(0.18, 0.9, 0.2, 1), filter 330ms ease;
-}
-.fold-scene-overlay.unfolding .fold-panel-right {
-  transform: rotateY(0deg);
-  filter: brightness(1);
-  transition: transform 330ms cubic-bezier(0.18, 0.9, 0.2, 1), filter 330ms ease;
+.flip-overlay.is-active .flip-card {
+  animation: flip-rotate 620ms both;
 }
 
-/* 中轴折痕柔和阴影 (14~24px) */
-.fold-hinge-shadow {
+/* 接近侧向时内容离开光源：轻微压暗。
+   注意只对内容 slot 施加 filter，不能用覆盖整面的半透明遮罩，
+   整面遮罩会在 3D 空间中渲染成一块灰色厚板，而不是“薄玻璃屏”。 */
+@keyframes flip-shade {
+  0%, 38%   { filter: brightness(1); }
+  50%       { filter: brightness(0.86); }
+  64%, 100% { filter: brightness(1); }
+}
+
+.flip-overlay.is-active .flip-slot {
+  animation: flip-shade 620ms both;
+}
+
+/* Screen Edge 高光：仅在中点附近短暂出现的“薄亮边”，替代旧的贯穿式中轴折痕 */
+@keyframes flip-edge-glow {
+  0%, 40%   { opacity: 0; }
+  50%       { opacity: 0.85; }
+  62%, 100% { opacity: 0; }
+}
+
+.flip-edge {
   position: absolute;
-  top: 0;
+  top: -6%;
   left: 50%;
-  transform: translateX(-50%);
-  width: 0px;
-  height: 100%;
-  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.28) 0%, transparent 80%);
-  transition: width 280ms ease, opacity 280ms ease;
+  width: 2px;
+  height: 112%;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: linear-gradient(180deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.5) 22%,
+    rgba(255, 255, 255, 0.62) 50%,
+    rgba(255, 255, 255, 0.5) 78%,
+    rgba(255, 255, 255, 0) 100%);
+  box-shadow: 0 0 10px rgba(30, 40, 60, 0.1);
   opacity: 0;
   pointer-events: none;
-  z-index: 55;
-}
-.fold-scene-overlay.folding .fold-hinge-shadow {
-  width: 22px;
-  opacity: 1;
-}
-.fold-scene-overlay.unfolding .fold-hinge-shadow {
-  width: 0px;
-  opacity: 0;
-  transition: width 330ms ease, opacity 330ms ease;
 }
 
-/* 中轴镜面反射高光线 (1.5px) */
-.fold-specular-line {
-  position: absolute;
-  top: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 1.5px;
-  height: 100%;
-  background: rgba(255, 255, 255, 0.45);
-  box-shadow: 0 0 6px rgba(255, 255, 255, 0.6);
-  opacity: 0;
-  transition: opacity 220ms ease;
-  pointer-events: none;
-  z-index: 56;
+.flip-overlay.is-active .flip-edge {
+  animation: flip-edge-glow 620ms both;
 }
-.fold-scene-overlay.folding .fold-specular-line {
-  opacity: 1;
-}
-.fold-scene-overlay.unfolding .fold-specular-line {
+
+/* 品牌环境光在翻转期间先淡出到中性，状态提交后再淡入新品牌 */
+html.flip-in-progress .brand-page-ambient {
   opacity: 0;
-  transition: opacity 280ms ease;
+  transition: opacity 260ms ease;
 }
 
 /* 降级动画支持 */

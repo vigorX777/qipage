@@ -1,16 +1,20 @@
 import type { ShortcutItem } from '../types';
-import { insertShortcut, pageMetrics, type ShortcutLayout } from '../utils/layout';
+import { gridMinHeight, insertShortcut, pageMetrics, type ShortcutLayout } from '../utils/layout';
 
 export function createShortcutGrid(options: {
   grid: HTMLElement; pages: HTMLElement; status: HTMLElement;
+  /** 稳定的宽度来源（保持满宽的外层容器），避免视觉 Dock 收窄后影响列数计算 */
+  widthSource?: HTMLElement;
   renderIcon: (box: HTMLElement, item: ShortcutItem) => void;
   edit: (item: ShortcutItem) => void;
   save: (items: ShortcutItem[]) => Promise<void>;
   error: (message: string) => void;
 }) {
   const { grid, pages, status } = options;
+  const widthSource = options.widthSource ?? grid.parentElement!;
   let items: ShortcutItem[] = [], layout: ShortcutLayout, page = 0;
   let metric = { columns: 6, capacity: 18, pages: 1, cell: 90 };
+  let visualColumns = 6;
   let gesture: { id: string; x: number; y: number; pointer: number; active: boolean; insertion: number } | null = null;
   let ghost: HTMLElement | null = null;
   let keyboard: { id: string; original: ShortcutItem[] } | null = null;
@@ -25,19 +29,23 @@ export function createShortcutGrid(options: {
     grid.querySelectorAll('.insert-before,.insert-after,.dragging').forEach(el => el.classList.remove('insert-before', 'insert-after', 'dragging'));
   }
   function measure() {
-    metric = pageMetrics(layout, grid.parentElement!.clientWidth, items.length);
+    metric = pageMetrics(layout, widthSource.clientWidth, items.length);
     page = Math.min(page, metric.pages - 1);
   }
   function render(focusId?: string) {
     if (!layout) return;
     measure();
-    grid.style.gridTemplateColumns = `repeat(${metric.columns}, ${metric.cell}px)`;
-    grid.style.minHeight = `${layout.rows * (layout.iconSize + 56) + (layout.rows - 1) * 16}px`;
+    const onPage = items.slice(page * metric.capacity, (page + 1) * metric.capacity);
+    const usedRows = Math.ceil(onPage.length / metric.columns);
+    // 单行时只保留实际使用的列，使 Dock 紧贴内容（fit-content）；多行时保持规则网格
+    visualColumns = usedRows === 1 ? Math.max(1, Math.min(metric.columns, onPage.length)) : metric.columns;
+    grid.style.gridTemplateColumns = `repeat(${visualColumns}, ${metric.cell}px)`;
+    grid.style.minHeight = `${gridMinHeight(layout, usedRows)}px`;
     grid.style.setProperty('--icon-size', `${layout.iconSize}px`);
     grid.style.setProperty('--icon-radius', `${layout.iconRadius}%`);
     grid.replaceChildren();
     let row: HTMLElement;
-    items.slice(page * metric.capacity, (page + 1) * metric.capacity).forEach((item, index) => {
+    onPage.forEach((item, index) => {
       if (index % metric.columns === 0) {
         row = document.createElement('div'); row.className = 'shortcut-row'; grid.append(row);
       }
@@ -98,7 +106,7 @@ export function createShortcutGrid(options: {
     } else if (keyboard?.id === id && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
       event.preventDefault();
       const from = items.findIndex(item => item.id === id);
-      const delta = ({ ArrowLeft: -1, ArrowRight: 1, ArrowUp: -metric.columns, ArrowDown: metric.columns })[event.key]!;
+      const delta = ({ ArrowLeft: -1, ArrowRight: 1, ArrowUp: -visualColumns, ArrowDown: visualColumns })[event.key]!;
       const to = Math.max(0, Math.min(items.length - 1, from + delta));
       items = insertShortcut(items, id, to + (to > from ? 1 : 0));
       page = Math.floor(to / metric.capacity); render(id); status.textContent = `第 ${to + 1} 位`;
@@ -161,7 +169,7 @@ export function createShortcutGrid(options: {
   document.addEventListener('pointerup', () => { setTimeout(() => { suppressClick = false; }, 0); });
   document.addEventListener('keydown', event => { if (event.key === 'Escape') { clearGesture(); cancelKeyboard(); } });
   window.addEventListener('blur', clearGesture);
-  new ResizeObserver(() => { if (layout) { const old = metric.columns; measure(); if (old !== metric.columns) { clearGesture(); render(); } } }).observe(grid.parentElement!);
+  new ResizeObserver(() => { if (layout) { const old = metric.columns; measure(); if (old !== metric.columns) { clearGesture(); render(); } } }).observe(widthSource);
   return {
     update(next: ShortcutItem[], nextLayout: ShortcutLayout, lastPage = false) {
       clearGesture(); keyboard = null; items = next; layout = nextLayout; measure();

@@ -33,7 +33,7 @@ import {
 } from '../utils/weather';
 import { renderBasmiliusIconHtml } from '../utils/weather-icons';
 import { BRAND_HERO_CONFIG } from './brand-hero-config';
-import { FoldTransitionController } from './fold-transition';
+import { FlipTransitionController, type FlipBox, type FlipStage } from './flip-transition';
 
 // ==========================================
 // 状态管理
@@ -114,6 +114,12 @@ const shortcutColorSwatches = document.getElementById('shortcut-color-swatches')
 const scBgColorInput = document.getElementById('sc-bgcolor-input') as HTMLInputElement | null;
 const scBgColorResetBtn = document.getElementById('sc-bgcolor-reset-btn') as HTMLButtonElement | null;
 const searchSection = document.querySelector('.search-section') as HTMLElement | null;
+
+/** 同步搜索引擎到 <html>，驱动全页品牌环境光（.brand-page-ambient）、Hero、Switcher 与搜索框配色 */
+function applyEngine(engine: SearchEngine) {
+  document.documentElement.dataset.engine = engine;
+  if (searchSection) searchSection.dataset.engine = engine;
+}
 
 const confirmDialog = document.getElementById('confirm-dialog') as HTMLDialogElement;
 const confirmCancelBtn = document.getElementById('confirm-cancel-btn') as HTMLButtonElement;
@@ -429,7 +435,7 @@ function initSearch() {
   }
 
   if (searchSection) {
-    searchSection.dataset.engine = currentEngine;
+    applyEngine(currentEngine);
   }
 
   const initialTab = Array.from(engineTabs).find(t => t.dataset.engine === currentEngine) || engineTabs[0];
@@ -457,49 +463,136 @@ function initSearch() {
   }
 
   const searchStage = document.getElementById('search-stage');
-  const foldController = searchStage ? new FoldTransitionController(searchStage) : null;
+  const flipController = searchStage ? new FlipTransitionController(searchStage) : null;
+  // 翻转时长的一半：指示器在中点滑动，视觉上滞后于点击
+  const GLIDER_MIDPOINT_MS = 300;
+
+  // 把真实元素克隆到一个绝对定位的翻转面内：slot 严格等于源元素自身的矩形
+  // （left/top 为相对舞台的偏移，width/height 为源尺寸），保证克隆与真实元素逐像素对齐。
+  function cloneIntoFace(face: HTMLElement, box: FlipBox, selector: string, slotClass: string) {
+    const src = document.querySelector<HTMLElement>(selector);
+    const slot = document.createElement('div');
+    slot.className = `flip-slot ${slotClass}`;
+    if (src) {
+      const r = src.getBoundingClientRect();
+      slot.style.left = `${r.left - box.left}px`;
+      slot.style.top = `${r.top - box.top}px`;
+      slot.style.width = `${r.width}px`;
+      slot.style.height = `${r.height}px`;
+    }
+    const outer = src ? src.cloneNode(true) as HTMLElement : document.createElement('div');
+    // 克隆只是视觉副本：移除 id，并清空可能带有的输入内容/清除按钮状态
+    outer.removeAttribute('id');
+    const input = outer.tagName === 'INPUT' ? outer as HTMLInputElement : outer.querySelector<HTMLInputElement>('input');
+    if (input) { input.removeAttribute('id'); input.value = ''; }
+    outer.querySelectorAll('.search-action-btn.hidden, #search-clear-btn').forEach(el => el.classList.add('hidden'));
+    slot.appendChild(outer);
+    face.appendChild(slot);
+  }
+
+  // 渲染某个引擎的 Hero：复用主渲染逻辑，再移除 id（避免克隆出重复 id）
+  function buildHeroSlot(face: HTMLElement, box: FlipBox, engine: SearchEngine, slotClass: string) {
+    const item = createBrandBackdropItem(engine);
+    item.classList.add('active');
+    item.removeAttribute('id');
+    const slot = document.createElement('div');
+    slot.className = `flip-slot ${slotClass}`;
+    const src = document.querySelector<HTMLElement>('.brand-hero-stage');
+    if (src) {
+      const r = src.getBoundingClientRect();
+      slot.style.top = `${r.top - box.top}px`;
+      slot.style.left = `${r.left - box.left}px`;
+      slot.style.width = `${r.width}px`;
+      slot.style.height = `${r.height}px`;
+    }
+    slot.appendChild(item);
+    face.appendChild(slot);
+  }
+
+  function prepareFlipStage(fromEngine: SearchEngine, toEngine: SearchEngine): FlipStage | null {
+    if (!searchStage) return null;
+    const stageRect = searchStage.getBoundingClientRect();
+    if (!stageRect.width || !stageRect.height) return null;
+    const box: FlipBox = { left: stageRect.left, top: stageRect.top, width: stageRect.width, height: stageRect.height };
+
+    const front = document.createElement('div');
+    buildHeroSlot(front, box, fromEngine, 'flip-slot-hero');
+    cloneIntoFace(front, box, '.search-box-wrapper', 'flip-slot-search');
+
+    const back = document.createElement('div');
+    buildHeroSlot(back, box, toEngine, 'flip-slot-hero');
+    cloneIntoFace(back, box, '.search-box-wrapper', 'flip-slot-search');
+    // 背面取目标引擎的占位符
+    const backInput = back.querySelector<HTMLInputElement>('input');
+    if (backInput) backInput.placeholder = SEARCH_PLACEHOLDERS[toEngine] || '';
+
+    return { box, front, back };
+  }
+
+  function commitEngine(engine: SearchEngine) {
+    currentEngine = engine;
+    applyEngine(engine);
+    updateBrandBackdrop(engine, true);
+    updateSearchPlaceholder();
+  }
+
+  function activateTab(engine: SearchEngine) {
+    engineTabs.forEach(t => {
+      const isActive = t.dataset.engine === engine;
+      t.classList.toggle('active', isActive);
+      t.setAttribute('aria-selected', String(isActive));
+    });
+    const tab = Array.from(engineTabs).find(t => t.dataset.engine === engine);
+    if (tab) updateGlider(tab);
+  }
+
+  let flipping = false;
+  let pendingTarget: SearchEngine | null = null;
+
+  function beginFlip(target: SearchEngine) {
+    const fromEngine = currentEngine;
+    flipping = true;
+    document.documentElement.classList.add('flip-in-progress');
+    if (flipController) {
+      flipController.executeTransition(fromEngine, target, {
+        prepare: () => prepareFlipStage(fromEngine, target),
+        onCommit: () => commitEngine(target),
+        onDone: () => {
+          document.documentElement.classList.remove('flip-in-progress');
+          flipping = false;
+          // 保证指示器与真实状态一致（reduced-motion 路径没有中点滑动，必须在此收口）
+          activateTab(currentEngine);
+          const last = Array.from(engineTabs).find(t => t.classList.contains('active'));
+          if (last) updateGlider(last, true);
+          if (document.activeElement === searchInput || document.body === document.activeElement) {
+            searchInput.focus();
+          }
+          if (pendingTarget && pendingTarget !== currentEngine) {
+            const next = pendingTarget;
+            pendingTarget = null;
+            beginFlip(next);
+          } else {
+            pendingTarget = null;
+          }
+        }
+      });
+    } else {
+      commitEngine(target);
+      activateTab(target);
+      document.documentElement.classList.remove('flip-in-progress');
+      flipping = false;
+    }
+    // 正常翻转路径：指示器在中点才滑动到目标，形成“视觉滞后于点击”的系统感
+    setTimeout(() => { if (flipping) activateTab(target); }, GLIDER_MIDPOINT_MS);
+  }
 
   engineTabs.forEach((tab) => {
     tab.addEventListener('click', () => {
       const engine = tab.dataset.engine as SearchEngine;
       if (!engine || engine === currentEngine) return;
-
-      const fromEngine = currentEngine;
-      currentEngine = engine;
-
-      engineTabs.forEach((t) => {
-        const isActive = t === tab;
-        t.classList.toggle('active', isActive);
-        t.setAttribute('aria-selected', String(isActive));
-      });
-
-      updateGlider(tab);
-
-      if (foldController) {
-        foldController.executeTransition(fromEngine, engine, {
-          onSwap: () => {
-            if (searchSection) {
-              searchSection.dataset.engine = currentEngine;
-            }
-            updateBrandBackdrop(engine, true);
-            updateSearchPlaceholder();
-          },
-          onDone: () => {
-            if (document.activeElement === searchInput || document.body === document.activeElement) {
-              searchInput.focus();
-            }
-          }
-        });
-      } else {
-        if (searchSection) {
-          searchSection.dataset.engine = currentEngine;
-        }
-        updateBrandBackdrop(engine);
-        updateSearchPlaceholder();
-        if (document.activeElement === searchInput) {
-          searchInput.focus();
-        }
-      }
+      // 动画进行中：只记住最新目标，绝不并行启动第二套翻转
+      if (flipping) { pendingTarget = engine; return; }
+      beginFlip(engine);
     });
   });
 
@@ -534,14 +627,15 @@ function initSearch() {
   });
 }
 
+const SEARCH_PLACEHOLDERS: Record<SearchEngine, string> = {
+  google: '搜索 Google 或输入网址...',
+  chatgpt: '向 ChatGPT 提问并自动发送...',
+  grok: '向 Grok 提问并自动发送...',
+  gemini: '向 Gemini 提问并自动发送...'
+};
+
 function updateSearchPlaceholder() {
-  const map: Record<SearchEngine, string> = {
-    google: '搜索 Google 或输入网址...',
-    chatgpt: '向 ChatGPT 提问并自动发送...',
-    grok: '向 Grok 提问并自动发送...',
-    gemini: '向 Gemini 提问并自动发送...'
-  };
-  searchInput.placeholder = map[currentEngine] || '请输入搜索内容...';
+  searchInput.placeholder = SEARCH_PLACEHOLDERS[currentEngine] || '请输入搜索内容...';
 }
 
 async function executeSearch() {
@@ -608,6 +702,7 @@ function renderIconIntoContainer(container: HTMLElement, url: string, name: stri
 }
 const gridController = createShortcutGrid({
   grid: shortcutsGrid, pages: document.getElementById('shortcut-pages')!, status: document.getElementById('sort-status')!,
+  widthSource: document.querySelector<HTMLElement>('.shortcuts-section') ?? undefined,
   renderIcon: (box, item) => {
     renderIconIntoContainer(box, item.url, item.name, item.customIcon);
     const isTrans = item.bgColor === 'transparent';
@@ -1380,19 +1475,6 @@ function renderWeatherWidget(data: WeatherData) {
     }
     weatherCompactIcon.setAttribute('data-weather-glow', glowTheme);
     weatherCompactIcon.className = `weather-compact-icon weather-visual-icon weather-${glowTheme}`;
-  }
-
-  const greetingEl = document.getElementById('weather-compact-greeting');
-  if (greetingEl) {
-    if (!data.isDay) {
-      greetingEl.textContent = '“探索更深邃的真相。”';
-    } else if (data.conditionType === 'clear') {
-      greetingEl.textContent = '阳光正好，开始新探索吧！';
-    } else if (data.conditionType === 'rain' || data.conditionType === 'thunderstorm') {
-      greetingEl.textContent = '细雨微风，保持专注思考。';
-    } else {
-      greetingEl.textContent = '好问题，值得好答案。';
-    }
   }
 
   if (weatherCompactTemp) weatherCompactTemp.textContent = `${data.temperature}°`;
