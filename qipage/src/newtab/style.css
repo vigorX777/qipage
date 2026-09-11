@@ -422,49 +422,60 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
    - Logo 尺寸严格保持为品牌文字高度的 55%~60%
    - 切换器轻微压住标题底部 12~14px (margin-bottom: -14px)
    ========================================================================== */
-.brand-backdrop {
-  display: grid;
-  place-items: center;
+.brand-backdrop,
+.brand-hero-stage {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
   position: relative;
   z-index: 1;
   pointer-events: none;
   user-select: none;
   width: 100%;
-  max-width: 100%;
-  margin-bottom: -14px;
+  max-width: 760px;
+  height: 130px;
+  margin: 0 auto -14px;
   line-height: 0.95;
   isolation: isolate;
+  overflow: visible;
 }
 
-.brand-backdrop-item {
-  grid-area: 1 / 1;
+.brand-backdrop-item,
+.brand-hero-item {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%) translateY(8px);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: clamp(16px, 1.8vw, 24px);
+  gap: clamp(18px, 2.2vw, 24px);
   opacity: 0;
-  transform: translateY(8px);
-  will-change: transform, opacity;
-  transition: opacity 380ms cubic-bezier(0.22, 1, 0.36, 1),
-              transform 380ms cubic-bezier(0.22, 1, 0.36, 1);
+  white-space: nowrap;
   pointer-events: none;
+  will-change: transform, opacity;
+  transition: opacity 350ms cubic-bezier(0.22, 1, 0.36, 1),
+              transform 350ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.brand-backdrop-item.active {
-  opacity: var(--brand-backdrop-opacity, 0.11);
-  transform: translateY(0);
+.brand-backdrop-item.active,
+.brand-hero-item.active {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
 }
 
-.brand-backdrop-item.leaving {
+.brand-backdrop-item.leaving,
+.brand-hero-item.leaving {
   opacity: 0;
-  transform: translateY(-8px);
+  transform: translateX(-50%) translateY(-8px);
 }
 
-.brand-backdrop-text {
-  font-size: clamp(92px, 8.5vw, 120px);
-  font-weight: 700;
+.brand-backdrop-text,
+.brand-hero-wordmark {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Segoe UI", sans-serif;
+  font-size: clamp(86px, 9.2vw, 122px);
   line-height: 0.95;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.025em;
   text-align: center;
   white-space: nowrap;
   background-clip: text;
@@ -472,12 +483,14 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
   -webkit-text-fill-color: transparent;
   color: transparent;
   display: inline-block;
+  vertical-align: bottom;
   pointer-events: none;
 }
 
-.brand-backdrop-symbol {
-  width: clamp(54px, 5.2vw, 68px);
-  height: clamp(54px, 5.2vw, 68px);
+.brand-backdrop-symbol,
+.brand-hero-symbol {
+  width: clamp(56px, 5.5vw, 66px);
+  height: clamp(56px, 5.5vw, 66px);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -485,95 +498,154 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
   pointer-events: none;
 }
 
-.brand-backdrop-symbol svg {
+.brand-backdrop-symbol svg,
+.brand-hero-symbol svg {
   width: 100%;
   height: 100%;
   overflow: visible;
+  display: block;
 }
 
-/* 品牌色彩：Google (柔和四色光谱渐变) */
-.brand-item-google .brand-backdrop-text {
-  background: linear-gradient(110deg, #4285f4 0%, #ea4335 30%, #fbbc05 60%, #34a853 85%, #4285f4 100%);
+/* 1. Google (纯品牌词、纵向透明度渐变、柔和四色 bloom) */
+.brand-item-google .brand-backdrop-text,
+.brand-item-google .brand-hero-wordmark {
+  font-weight: 650;
+  background: linear-gradient(180deg, rgba(66, 133, 244, 0.16) 0%, rgba(234, 67, 53, 0.14) 30%, rgba(251, 188, 5, 0.12) 65%, rgba(52, 168, 83, 0.05) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  filter: drop-shadow(0 4px 28px rgba(66, 133, 244, 0.08));
+}
+
+[data-theme="dark"] .brand-item-google .brand-backdrop-text,
+[data-theme="dark"] .brand-item-google .brand-hero-wordmark {
+  background: linear-gradient(180deg, rgba(96, 165, 250, 0.20) 0%, rgba(248, 113, 113, 0.17) 30%, rgba(251, 191, 36, 0.14) 65%, rgba(74, 222, 128, 0.06) 100%);
   -webkit-background-clip: text;
   background-clip: text;
 }
 
-[data-theme="dark"] .brand-item-google .brand-backdrop-text {
-  background: linear-gradient(110deg, #60a5fa 0%, #f87171 30%, #fbbf24 60%, #4ade80 85%, #60a5fa 100%);
+/* 2. ChatGPT (薄荷青绿流体渐变、内高光、超慢 Logo 微摆动) */
+.brand-item-chatgpt .brand-backdrop-text,
+.brand-item-chatgpt .brand-hero-wordmark {
+  font-weight: 600;
+  background: linear-gradient(135deg, rgba(16, 163, 127, 0.18) 0%, rgba(52, 211, 153, 0.14) 50%, rgba(255, 255, 255, 0.20) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45), 0 10px 36px rgba(16, 163, 127, 0.10);
+}
+
+[data-theme="dark"] .brand-item-chatgpt .brand-backdrop-text,
+[data-theme="dark"] .brand-item-chatgpt .brand-hero-wordmark {
+  background: linear-gradient(135deg, rgba(52, 211, 153, 0.22) 0%, rgba(16, 185, 129, 0.18) 50%, rgba(255, 255, 255, 0.25) 100%);
   -webkit-background-clip: text;
   background-clip: text;
 }
 
-/* 品牌色彩：ChatGPT (柔和薄荷翠绿微光渐变) */
-.brand-item-chatgpt .brand-backdrop-text {
-  background: linear-gradient(135deg, #0d9488 0%, #10a37f 45%, #34d399 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
+.brand-item-chatgpt .brand-backdrop-symbol,
+.brand-item-chatgpt .brand-hero-symbol {
+  animation: chatgpt-micro-rotate 24s ease-in-out infinite alternate;
+}
+@keyframes chatgpt-micro-rotate {
+  0% { transform: rotate(-2.5deg); }
+  100% { transform: rotate(2.5deg); }
 }
 
-[data-theme="dark"] .brand-item-chatgpt .brand-backdrop-text {
-  background: linear-gradient(135deg, #34d399 0%, #10b981 45%, #059669 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
+/* 3. Grok (冷灰金属渐变、对角线光掠) */
+.brand-item-grok {
+  position: absolute;
+  overflow: hidden;
 }
 
-/* 品牌色彩：Gemini (淡雅天蓝至紫罗兰渐变) */
-.brand-item-gemini .brand-backdrop-text {
-  background: linear-gradient(135deg, #7c3aed 0%, #9333ea 35%, #818cf8 70%, #38bdf8 100%);
+.brand-item-grok .brand-backdrop-text,
+.brand-item-grok .brand-hero-wordmark {
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  background: linear-gradient(135deg, #111827 0%, #475569 35%, #94a3b8 50%, #475569 65%, #111827 100%);
   -webkit-background-clip: text;
   background-clip: text;
-}
-
-[data-theme="dark"] .brand-item-gemini .brand-backdrop-text {
-  background: linear-gradient(135deg, #a78bfa 0%, #c084fc 35%, #818cf8 70%, #38bdf8 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-}
-
-/* 品牌色彩：Grok (冷静石板灰与金属渐变) */
-.brand-item-grok .brand-backdrop-text {
-  background: linear-gradient(135deg, #1e293b 0%, #334155 50%, #64748b 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
+  opacity: 0.15;
 }
 
 .brand-item-grok .brand-backdrop-symbol path.grok-path {
-  fill: url(#grok-backdrop-grad-light);
+  fill: url(#grok-hero-grad);
 }
 
-[data-theme="dark"] .brand-item-grok .brand-backdrop-text {
-  background: linear-gradient(135deg, #f8fafc 0%, #cbd5e1 50%, #94a3b8 100%);
+[data-theme="dark"] .brand-item-grok .brand-backdrop-text,
+[data-theme="dark"] .brand-item-grok .brand-hero-wordmark {
+  background: linear-gradient(135deg, #ffffff 0%, #cbd5e1 35%, #64748b 50%, #cbd5e1 65%, #ffffff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  opacity: 0.18;
+}
+
+.brand-item-grok::after {
+  content: "";
+  position: absolute;
+  top: -25%;
+  left: -40%;
+  width: 25%;
+  height: 150%;
+  background: linear-gradient(105deg, transparent 0%, rgba(255, 255, 255, 0.35) 50%, transparent 100%);
+  transform: skewX(-25deg);
+  pointer-events: none;
+  animation: grok-light-sweep 8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes grok-light-sweep {
+  0%, 72% { transform: translateX(0) skewX(-25deg); opacity: 0; }
+  76% { opacity: 0.8; }
+  86% { transform: translateX(550px) skewX(-25deg); opacity: 0; }
+  100% { opacity: 0; }
+}
+
+/* 4. Gemini (天体蓝紫粉渐变、星芒呼吸脉冲) */
+.brand-item-gemini .brand-backdrop-text,
+.brand-item-gemini .brand-hero-wordmark {
+  font-weight: 600;
+  background: linear-gradient(135deg, rgba(129, 140, 248, 0.20) 0%, rgba(192, 132, 252, 0.17) 50%, rgba(244, 114, 182, 0.15) 100%);
   -webkit-background-clip: text;
   background-clip: text;
 }
 
-[data-theme="dark"] .brand-item-grok .brand-backdrop-symbol path.grok-path {
-  fill: url(#grok-backdrop-grad-dark);
+[data-theme="dark"] .brand-item-gemini .brand-backdrop-text,
+[data-theme="dark"] .brand-item-gemini .brand-hero-wordmark {
+  background: linear-gradient(135deg, rgba(167, 139, 250, 0.24) 0%, rgba(216, 180, 254, 0.20) 50%, rgba(244, 114, 182, 0.18) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+.brand-item-gemini .brand-backdrop-symbol,
+.brand-item-gemini .brand-hero-symbol {
+  animation: gemini-star-breathe 5s ease-in-out infinite;
+}
+@keyframes gemini-star-breathe {
+  0%, 100% { transform: scale(1); opacity: 0.12; }
+  50% { transform: scale(1.045); opacity: 0.18; }
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .brand-item-google .brand-backdrop-text {
-    background: linear-gradient(110deg, #60a5fa 0%, #f87171 30%, #fbbf24 60%, #4ade80 85%, #60a5fa 100%);
+  :root:not([data-theme="light"]) .brand-item-google .brand-backdrop-text,
+  :root:not([data-theme="light"]) .brand-item-google .brand-hero-wordmark {
+    background: linear-gradient(180deg, rgba(96, 165, 250, 0.20) 0%, rgba(248, 113, 113, 0.17) 30%, rgba(251, 191, 36, 0.14) 65%, rgba(74, 222, 128, 0.06) 100%);
     -webkit-background-clip: text;
     background-clip: text;
   }
-  :root:not([data-theme="light"]) .brand-item-chatgpt .brand-backdrop-text {
-    background: linear-gradient(135deg, #34d399 0%, #10b981 45%, #059669 100%);
+  :root:not([data-theme="light"]) .brand-item-chatgpt .brand-backdrop-text,
+  :root:not([data-theme="light"]) .brand-item-chatgpt .brand-hero-wordmark {
+    background: linear-gradient(135deg, rgba(52, 211, 153, 0.22) 0%, rgba(16, 185, 129, 0.18) 50%, rgba(255, 255, 255, 0.25) 100%);
     -webkit-background-clip: text;
     background-clip: text;
   }
-  :root:not([data-theme="light"]) .brand-item-gemini .brand-backdrop-text {
-    background: linear-gradient(135deg, #a78bfa 0%, #c084fc 35%, #818cf8 70%, #38bdf8 100%);
+  :root:not([data-theme="light"]) .brand-item-gemini .brand-backdrop-text,
+  :root:not([data-theme="light"]) .brand-item-gemini .brand-hero-wordmark {
+    background: linear-gradient(135deg, rgba(167, 139, 250, 0.24) 0%, rgba(216, 180, 254, 0.20) 50%, rgba(244, 114, 182, 0.18) 100%);
     -webkit-background-clip: text;
     background-clip: text;
   }
-  :root:not([data-theme="light"]) .brand-item-grok .brand-backdrop-text {
-    background: linear-gradient(135deg, #f8fafc 0%, #cbd5e1 50%, #94a3b8 100%);
+  :root:not([data-theme="light"]) .brand-item-grok .brand-backdrop-text,
+  :root:not([data-theme="light"]) .brand-item-grok .brand-hero-wordmark {
+    background: linear-gradient(135deg, #ffffff 0%, #cbd5e1 35%, #64748b 50%, #cbd5e1 65%, #ffffff 100%);
     -webkit-background-clip: text;
     background-clip: text;
-  }
-  :root:not([data-theme="light"]) .brand-item-grok .brand-backdrop-symbol path.grok-path {
-    fill: url(#grok-backdrop-grad-dark);
+    opacity: 0.18;
   }
 }
 
