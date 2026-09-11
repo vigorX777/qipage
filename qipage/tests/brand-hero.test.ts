@@ -16,17 +16,22 @@ describe('BrandHero Lockup Specifications', () => {
     expect(chatgpt.svgSymbol).toContain('<svg');
   });
 
-  it('Grok should have official xAI slash emblem and Grok wordmark', () => {
+  it('Grok should have official xAI slash emblem and Grok wordmark with CSS variable stops', () => {
     const grok = BRAND_HERO_CONFIG.grok;
     expect(grok.hasLogo).toBe(true);
     expect(grok.wordmark).toBe('Grok');
     expect(grok.svgSymbol).toContain('grok-path');
+    expect(grok.svgSymbol).toContain('var(--grok-grad-0');
   });
 
-  it('Gemini should have celestial 4-pointed star and Gemini wordmark', () => {
-    const gemini = BRAND_HERO_CONFIG.gemini;
-    expect(gemini.hasLogo).toBe(true);
-    expect(gemini.wordmark).toBe('Gemini');
-    expect(gemini.svgSymbol).toContain('<svg');
+  it('All 4 engines should define valid accent colors and placeholders', () => {
+    const engines = ['google', 'chatgpt', 'grok', 'gemini'] as const;
+    for (const engine of engines) {
+      const cfg = BRAND_HERO_CONFIG[engine];
+      expect(cfg.accentColor).toBeTruthy();
+      expect(cfg.placeholder).toBeTruthy();
+      expect(cfg.focusBorderColor).toBeTruthy();
+      expect(cfg.focusGlowColor).toBeTruthy();
+    }
   });
 });

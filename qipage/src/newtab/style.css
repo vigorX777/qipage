@@ -233,6 +233,25 @@ html[data-engine="gemini"] .brand-page-ambient {
     radial-gradient(380px 240px at 65% 29%, rgba(74, 222, 128, 0.040), transparent 100%);
 }
 
+[data-theme="dark"] html[data-engine="chatgpt"] .brand-page-ambient {
+  background:
+    radial-gradient(540px 300px at 50% 28%, rgba(52, 211, 153, 0.052), transparent 100%),
+    radial-gradient(380px 250px at 38% 26%, rgba(16, 185, 129, 0.034), transparent 100%);
+}
+
+[data-theme="dark"] html[data-engine="grok"] .brand-page-ambient {
+  background:
+    radial-gradient(520px 280px at 50% 28%, rgba(148, 163, 184, 0.045), transparent 100%),
+    radial-gradient(380px 240px at 38% 26%, rgba(203, 213, 225, 0.028), transparent 100%);
+}
+
+[data-theme="dark"] html[data-engine="gemini"] .brand-page-ambient {
+  background:
+    radial-gradient(540px 300px at 50% 28%, rgba(167, 139, 250, 0.058), transparent 100%),
+    radial-gradient(380px 260px at 38% 26%, rgba(96, 165, 250, 0.036), transparent 100%),
+    radial-gradient(380px 260px at 62% 28%, rgba(244, 114, 182, 0.028), transparent 100%);
+}
+
 [data-theme="dark"] .brand-page-ambient {
   opacity: 0.85;
 }
@@ -245,6 +264,22 @@ html[data-engine="gemini"] .brand-page-ambient {
       radial-gradient(380px 240px at 40% 25%, rgba(248, 113, 113, 0.042), transparent 100%),
       radial-gradient(360px 240px at 56% 27%, rgba(251, 191, 36, 0.038), transparent 100%),
       radial-gradient(380px 240px at 65% 29%, rgba(74, 222, 128, 0.040), transparent 100%);
+  }
+  :root:not([data-theme="light"]) html[data-engine="chatgpt"] .brand-page-ambient {
+    background:
+      radial-gradient(540px 300px at 50% 28%, rgba(52, 211, 153, 0.052), transparent 100%),
+      radial-gradient(380px 250px at 38% 26%, rgba(16, 185, 129, 0.034), transparent 100%);
+  }
+  :root:not([data-theme="light"]) html[data-engine="grok"] .brand-page-ambient {
+    background:
+      radial-gradient(520px 280px at 50% 28%, rgba(148, 163, 184, 0.045), transparent 100%),
+      radial-gradient(380px 240px at 38% 26%, rgba(203, 213, 225, 0.028), transparent 100%);
+  }
+  :root:not([data-theme="light"]) html[data-engine="gemini"] .brand-page-ambient {
+    background:
+      radial-gradient(540px 300px at 50% 28%, rgba(167, 139, 250, 0.058), transparent 100%),
+      radial-gradient(380px 260px at 38% 26%, rgba(96, 165, 250, 0.036), transparent 100%),
+      radial-gradient(380px 260px at 62% 28%, rgba(244, 114, 182, 0.028), transparent 100%);
   }
   :root:not([data-theme="light"]) .brand-page-ambient {
     opacity: 0.85;
@@ -617,7 +652,15 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
   display: block;
 }
 
-/* 1. Google (SPEC-1.0 UI-02: 近不透明白灰主体，四色边缘色散 1~2px 和邻近柔光 30~50px) */
+/* ==========================================
+   品牌 Lockup 视觉体系 (SPEC-1.0 UI-02)
+   1. Google: 近不透明白灰主体，四色微色散 1~2px，邻近柔光 30~50px
+   2. ChatGPT: 高透白绿流体渐变，薄荷绿微色散 1~2px，邻近柔光 30~50px，Logo 微摆动
+   3. Grok: 锐利工业冷钢灰/白金渐变，高对比微色散 1~2px，微光扫掠，Logo 保持冷金属对比
+   4. Gemini: 轻盈空灵蓝紫星芒渐变，霓光微色散 1~2px，柔光呼吸，Logo 星芒微呼吸
+   ========================================== */
+
+.brand-hero-lockup,
 .brand-google-lockup {
   position: relative;
   display: inline-flex;
@@ -625,6 +668,44 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
   justify-content: center;
 }
 
+.brand-hero-wordmark-dispersion {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Segoe UI", sans-serif;
+  font-size: clamp(76px, 7.2vw, 104px);
+  line-height: 1.22;
+  letter-spacing: var(--hero-tracking, -0.016em);
+  font-weight: var(--hero-weight, 650);
+  text-align: center;
+  white-space: nowrap;
+  padding: 0.16em 0.08em;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  -webkit-background-clip: text;
+  transform: translate(0.5px, 0.5px);
+}
+
+.brand-hero-wordmark-glow {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 110%;
+  height: 120%;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: 50%;
+}
+
+/* ------------------------------------------
+   1. Google
+   ------------------------------------------ */
 .brand-item-google {
   --hero-weight: 650;
   --hero-tracking: -0.016em;
@@ -645,27 +726,7 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
   line-height: 1.22;
 }
 
-/* 四色边缘色散 (偏移 1~2px) */
 .brand-item-google .brand-hero-wordmark-dispersion {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 1;
-  pointer-events: none;
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Segoe UI", sans-serif;
-  font-size: clamp(76px, 7.2vw, 104px);
-  line-height: 1.22;
-  letter-spacing: var(--hero-tracking, -0.016em);
-  font-weight: var(--hero-weight, 650);
-  text-align: center;
-  white-space: nowrap;
-  padding: 0.16em 0.08em;
-  color: transparent;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-  -webkit-background-clip: text;
   background-image: linear-gradient(92deg,
     #4285f4 0%,
     #ea4335 32%,
@@ -677,20 +738,9 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
           drop-shadow(0 -1.5px 0.5px rgba(234, 67, 53, 0.50))
           drop-shadow(1.5px 0 0.5px rgba(251, 188, 5, 0.45))
           drop-shadow(1px 1.5px 0.5px rgba(52, 168, 83, 0.50));
-  transform: translate(0.5px, 0.5px);
 }
 
-/* 邻近柔光 (blur 30~50px) */
 .brand-item-google .brand-hero-wordmark-glow {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 110%;
-  height: 120%;
-  z-index: 0;
-  pointer-events: none;
-  border-radius: 50%;
   background:
     radial-gradient(circle at 22% 48%, rgba(66, 133, 244, 0.32) 0%, transparent 58%),
     radial-gradient(circle at 44% 42%, rgba(234, 67, 53, 0.28) 0%, transparent 54%),
@@ -735,8 +785,9 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
   opacity: 0.90;
 }
 
-/* 2. ChatGPT (Technical / Intelligent / Organic / Flow)
-   紧致字距 + 左下青绿 → 右上近白的流体渐变 + 顶部内高光；Logo 超慢微摆动 */
+/* ------------------------------------------
+   2. ChatGPT
+   ------------------------------------------ */
 .brand-item-chatgpt {
   --hero-weight: 645;
   --hero-tracking: -0.038em;
@@ -744,32 +795,35 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
 
 .brand-item-chatgpt .brand-backdrop-text,
 .brand-item-chatgpt .brand-hero-wordmark {
-  background-image: 
-    linear-gradient(180deg, rgba(255, 255, 255, 0.40) 0%, rgba(255, 255, 255, 0.09) 8%, rgba(255, 255, 255, 0) 16%),
-    linear-gradient(38deg,
-      rgba(6, 148, 116, 0.36) 0%,
-      rgba(16, 185, 129, 0.31) 42%,
-      rgba(45, 212, 191, 0.26) 76%,
-      rgba(94, 234, 212, 0.22) 100%);
+  position: relative;
+  z-index: 2;
+  background-image: linear-gradient(180deg, #ffffff 0%, #f0fdf4 55%, #d1fae5 100%);
   -webkit-background-clip: text;
   background-clip: text;
-  /* 内高光使用 drop-shadow 贴合字形；text-shadow 会在透明填充文字后留下虚影 */
-  filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.5))
-          drop-shadow(0 2px 0 rgba(6, 90, 72, 0.09))
-          drop-shadow(0 10px 30px rgba(16, 163, 127, 0.11));
+  -webkit-text-fill-color: transparent;
+  opacity: 0.96;
+  filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.85))
+          drop-shadow(0 2px 6px rgba(16, 185, 129, 0.12));
+  padding: 0.16em 0.08em;
+  line-height: 1.22;
 }
 
-[data-theme="dark"] .brand-item-chatgpt .brand-backdrop-text,
-[data-theme="dark"] .brand-item-chatgpt .brand-hero-wordmark {
-  background-image: 
-    linear-gradient(180deg, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0.10) 8%, rgba(255, 255, 255, 0) 16%),
-    linear-gradient(38deg,
-      rgba(52, 211, 153, 0.44) 0%,
-      rgba(16, 185, 129, 0.36) 45%,
-      rgba(94, 234, 212, 0.28) 78%,
-      rgba(236, 254, 255, 0.24) 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
+.brand-item-chatgpt .brand-hero-wordmark-dispersion {
+  background-image: linear-gradient(98deg,
+    #0d9488 0%,
+    #10b981 45%,
+    #34d399 80%,
+    #14b8a6 100%);
+  opacity: 0.85;
+  filter: drop-shadow(-1.5px 0 0.5px rgba(13, 148, 136, 0.55))
+          drop-shadow(0 -1.5px 0.5px rgba(16, 185, 129, 0.50))
+          drop-shadow(1.5px 1px 0.5px rgba(52, 211, 153, 0.45));
+}
+
+.brand-item-chatgpt .brand-hero-wordmark-glow {
+  background: radial-gradient(circle at 40% 50%, rgba(16, 185, 129, 0.32) 0%, rgba(52, 211, 153, 0.20) 45%, transparent 65%);
+  filter: blur(38px);
+  opacity: 0.85;
 }
 
 .brand-item-chatgpt .brand-backdrop-symbol,
@@ -777,38 +831,85 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
   animation: chatgpt-micro-rotate 28s ease-in-out infinite alternate;
   filter: drop-shadow(0 8px 22px rgba(16, 163, 127, 0.22));
 }
+
 @keyframes chatgpt-micro-rotate {
   0% { transform: rotate(-2.5deg); }
   100% { transform: rotate(2.5deg); }
 }
 
-/* 3. Grok (Dark / Sharp / Industrial / Futuristic)
-   最重字重 + 最紧字距 + 石墨金属高对比；折叠淡出下限最弱，轮廓四者最锐利 */
+[data-theme="dark"] .brand-item-chatgpt .brand-backdrop-text,
+[data-theme="dark"] .brand-item-chatgpt .brand-hero-wordmark {
+  background-image: linear-gradient(180deg, #ffffff 0%, #ecfdf5 50%, #a7f3d0 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  opacity: 0.94;
+  filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.5))
+          drop-shadow(0 4px 14px rgba(0, 0, 0, 0.35));
+}
+
+[data-theme="dark"] .brand-item-chatgpt .brand-hero-wordmark-dispersion {
+  background-image: linear-gradient(98deg,
+    #14b8a6 0%,
+    #10b981 40%,
+    #34d399 75%,
+    #6ee7b7 100%);
+  opacity: 0.90;
+  filter: drop-shadow(-1.5px 0 0.5px rgba(20, 184, 166, 0.65))
+          drop-shadow(0 -1.5px 0.5px rgba(16, 185, 129, 0.60))
+          drop-shadow(1.5px 1px 0.5px rgba(52, 211, 153, 0.55));
+}
+
+[data-theme="dark"] .brand-item-chatgpt .brand-hero-wordmark-glow {
+  background: radial-gradient(circle at 40% 50%, rgba(16, 185, 129, 0.36) 0%, rgba(52, 211, 153, 0.24) 45%, transparent 65%);
+  filter: blur(42px);
+  opacity: 0.90;
+}
+
+/* ------------------------------------------
+   3. Grok
+   ------------------------------------------ */
 .brand-item-grok {
-  position: absolute;
-  overflow: hidden;
-  --hero-weight: 800;
-  --hero-tracking: -0.048em;
+  position: relative;
+  overflow: visible;
+  --hero-weight: 780;
+  --hero-tracking: -0.045em;
+  --grok-grad-0: #1e293b;
+  --grok-grad-50: #475569;
+  --grok-grad-100: #64748b;
 }
 
 .brand-item-grok .brand-backdrop-text,
 .brand-item-grok .brand-hero-wordmark {
-  background-image: 
-    linear-gradient(180deg, rgba(255, 255, 255, 0.46) 0%, rgba(255, 255, 255, 0.11) 7%, rgba(255, 255, 255, 0) 15%),
-    linear-gradient(148deg,
-      #0b1220 0%,
-      #334155 26%,
-      #8fa0b5 46%,
-      #cbd5e1 50%,
-      #334155 74%,
-      #0b1220 100%);
+  position: relative;
+  z-index: 2;
+  background-image: linear-gradient(148deg, #0f172a 0%, #1e293b 28%, #475569 55%, #1e293b 82%, #0f172a 100%);
   -webkit-background-clip: text;
   background-clip: text;
-  opacity: 0.22;
-  filter: drop-shadow(0 2px 0 rgba(8, 14, 24, 0.18))
-          drop-shadow(0 12px 36px rgba(15, 23, 42, 0.14));
-  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 1) 84%, rgba(0, 0, 0, 0.86) 100%);
-  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 1) 84%, rgba(0, 0, 0, 0.86) 100%);
+  -webkit-text-fill-color: transparent;
+  opacity: 0.92;
+  filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.9))
+          drop-shadow(0 3px 8px rgba(15, 23, 42, 0.12));
+  padding: 0.16em 0.08em;
+  line-height: 1.22;
+}
+
+.brand-item-grok .brand-hero-wordmark-dispersion {
+  background-image: linear-gradient(148deg,
+    #334155 0%,
+    #64748b 40%,
+    #94a3b8 70%,
+    #cbd5e1 100%);
+  opacity: 0.70;
+  filter: drop-shadow(-1.5px 0 0.5px rgba(51, 65, 85, 0.45))
+          drop-shadow(0 -1.5px 0.5px rgba(100, 116, 139, 0.40))
+          drop-shadow(1.5px 1px 0.5px rgba(148, 163, 184, 0.35));
+}
+
+.brand-item-grok .brand-hero-wordmark-glow {
+  background: radial-gradient(circle at 50% 50%, rgba(100, 116, 139, 0.22) 0%, rgba(148, 163, 184, 0.12) 50%, transparent 70%);
+  filter: blur(36px);
+  opacity: 0.75;
 }
 
 .brand-item-grok .brand-backdrop-symbol,
@@ -816,24 +917,9 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
   filter: drop-shadow(0 6px 16px rgba(15, 23, 42, 0.20));
 }
 
-.brand-item-grok .brand-backdrop-symbol path.grok-path {
+.brand-item-grok .brand-backdrop-symbol path.grok-path,
+.brand-item-grok .brand-hero-symbol path.grok-path {
   fill: url(#grok-hero-grad);
-}
-
-[data-theme="dark"] .brand-item-grok .brand-backdrop-text,
-[data-theme="dark"] .brand-item-grok .brand-hero-wordmark {
-  background-image: 
-    linear-gradient(180deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.08) 7%, rgba(255, 255, 255, 0) 15%),
-    linear-gradient(148deg,
-      #f8fafc 0%,
-      #cbd5e1 26%,
-      #7c8ca1 46%,
-      #e2e8f0 50%,
-      #cbd5e1 74%,
-      #f8fafc 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  opacity: 0.30;
 }
 
 .brand-item-grok::after {
@@ -848,6 +934,7 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
   pointer-events: none;
   animation: grok-light-sweep 9s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
+
 @keyframes grok-light-sweep {
   0%, 74% { transform: translateX(0) skewX(-25deg); opacity: 0; }
   78% { opacity: 0.75; }
@@ -855,39 +942,85 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
   100% { opacity: 0; }
 }
 
-/* 4. Gemini (AI / Cosmic / Generative / Fluid)
-   轻字重 + 略开字距 + 蓝紫粉天体系渐变；星芒呼吸与四者中最华丽的环境光 */
+[data-theme="dark"] .brand-item-grok {
+  --grok-grad-0: #94a3b8;
+  --grok-grad-50: #cbd5e1;
+  --grok-grad-100: #ffffff;
+}
+
+[data-theme="dark"] .brand-item-grok .brand-backdrop-text,
+[data-theme="dark"] .brand-item-grok .brand-hero-wordmark {
+  background-image: linear-gradient(148deg, #ffffff 0%, #f1f5f9 30%, #cbd5e1 60%, #94a3b8 85%, #f8fafc 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  opacity: 0.95;
+  filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.5))
+          drop-shadow(0 4px 14px rgba(0, 0, 0, 0.4));
+}
+
+[data-theme="dark"] .brand-item-grok .brand-hero-wordmark-dispersion {
+  background-image: linear-gradient(148deg,
+    #cbd5e1 0%,
+    #94a3b8 35%,
+    #e2e8f0 70%,
+    #ffffff 100%);
+  opacity: 0.80;
+  filter: drop-shadow(-1.5px 0 0.5px rgba(203, 213, 225, 0.55))
+          drop-shadow(0 -1.5px 0.5px rgba(148, 163, 184, 0.50))
+          drop-shadow(1.5px 1px 0.5px rgba(255, 255, 255, 0.40));
+}
+
+[data-theme="dark"] .brand-item-grok .brand-hero-wordmark-glow {
+  background: radial-gradient(circle at 50% 50%, rgba(203, 213, 225, 0.24) 0%, rgba(148, 163, 184, 0.14) 50%, transparent 70%);
+  filter: blur(40px);
+  opacity: 0.85;
+}
+
+[data-theme="dark"] .brand-item-grok .brand-backdrop-symbol,
+[data-theme="dark"] .brand-item-grok .brand-hero-symbol {
+  filter: drop-shadow(0 6px 18px rgba(203, 213, 225, 0.25));
+}
+
+/* ------------------------------------------
+   4. Gemini
+   ------------------------------------------ */
 .brand-item-gemini {
-  --hero-weight: 380;
-  --hero-tracking: 0.004em;
+  --hero-weight: 420;
+  --hero-tracking: 0.005em;
 }
 
 .brand-item-gemini .brand-backdrop-text,
 .brand-item-gemini .brand-hero-wordmark {
-  background-image: 
-    linear-gradient(180deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.08) 9%, rgba(255, 255, 255, 0) 17%),
-    linear-gradient(118deg,
-      rgba(96, 165, 250, 0.30) 0%,
-      rgba(139, 92, 246, 0.30) 38%,
-      rgba(186, 120, 250, 0.27) 68%,
-      rgba(238, 100, 170, 0.24) 100%);
+  position: relative;
+  z-index: 2;
+  background-image: linear-gradient(118deg, #ffffff 0%, #f5f3ff 45%, #ede9fe 75%, #e0e7ff 100%);
   -webkit-background-clip: text;
   background-clip: text;
-  filter: drop-shadow(0 2px 0 rgba(80, 50, 160, 0.10))
-          drop-shadow(0 12px 38px rgba(139, 92, 246, 0.17));
+  -webkit-text-fill-color: transparent;
+  opacity: 0.96;
+  filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.85))
+          drop-shadow(0 3px 8px rgba(139, 92, 246, 0.14));
+  padding: 0.16em 0.08em;
+  line-height: 1.22;
 }
 
-[data-theme="dark"] .brand-item-gemini .brand-backdrop-text,
-[data-theme="dark"] .brand-item-gemini .brand-hero-wordmark {
-  background-image: 
-    linear-gradient(180deg, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0.08) 9%, rgba(255, 255, 255, 0) 17%),
-    linear-gradient(118deg,
-      rgba(147, 197, 253, 0.48) 0%,
-      rgba(167, 139, 250, 0.46) 38%,
-      rgba(216, 180, 254, 0.36) 68%,
-      rgba(249, 168, 212, 0.30) 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
+.brand-item-gemini .brand-hero-wordmark-dispersion {
+  background-image: linear-gradient(112deg,
+    #60a5fa 0%,
+    #8b5cf6 38%,
+    #c084fc 70%,
+    #f472b6 100%);
+  opacity: 0.85;
+  filter: drop-shadow(-1.5px 0 0.5px rgba(96, 165, 250, 0.55))
+          drop-shadow(0 -1.5px 0.5px rgba(139, 92, 246, 0.50))
+          drop-shadow(1.5px 1px 0.5px rgba(244, 114, 182, 0.45));
+}
+
+.brand-item-gemini .brand-hero-wordmark-glow {
+  background: radial-gradient(circle at 45% 50%, rgba(139, 92, 246, 0.28) 0%, rgba(96, 165, 250, 0.20) 45%, rgba(244, 114, 182, 0.12) 70%, transparent 80%);
+  filter: blur(38px);
+  opacity: 0.85;
 }
 
 .brand-item-gemini .brand-backdrop-symbol,
@@ -895,63 +1028,177 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
   animation: gemini-star-breathe 5s ease-in-out infinite;
   filter: drop-shadow(0 8px 24px rgba(139, 92, 246, 0.26));
 }
+
 @keyframes gemini-star-breathe {
-  0%, 100% { transform: scale(1); opacity: 0.12; }
-  50% { transform: scale(1.045); opacity: 0.18; }
+  0%, 100% { transform: scale(1); opacity: 0.14; }
+  50% { transform: scale(1.045); opacity: 0.22; }
 }
 
+[data-theme="dark"] .brand-item-gemini .brand-backdrop-text,
+[data-theme="dark"] .brand-item-gemini .brand-hero-wordmark {
+  background-image: linear-gradient(118deg, #ffffff 0%, #f3e8ff 45%, #ddd6fe 75%, #c7d2fe 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  opacity: 0.94;
+  filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.5))
+          drop-shadow(0 4px 14px rgba(0, 0, 0, 0.35));
+}
+
+[data-theme="dark"] .brand-item-gemini .brand-hero-wordmark-dispersion {
+  background-image: linear-gradient(112deg,
+    #93c5fd 0%,
+    #a78bfa 38%,
+    #d8b4fe 70%,
+    #f472b6 100%);
+  opacity: 0.90;
+  filter: drop-shadow(-1.5px 0 0.5px rgba(147, 197, 253, 0.65))
+          drop-shadow(0 -1.5px 0.5px rgba(167, 139, 250, 0.60))
+          drop-shadow(1.5px 1px 0.5px rgba(244, 114, 182, 0.55));
+}
+
+[data-theme="dark"] .brand-item-gemini .brand-hero-wordmark-glow {
+  background: radial-gradient(circle at 45% 50%, rgba(167, 139, 250, 0.35) 0%, rgba(147, 197, 253, 0.25) 45%, rgba(244, 114, 182, 0.16) 70%, transparent 80%);
+  filter: blur(42px);
+  opacity: 0.90;
+}
+
+/* ------------------------------------------
+   系统深色模式联动 (:root:not([data-theme="light"]))
+   与 [data-theme="dark"] 规则完全对齐，杜绝底色泛黄泛绿
+   ------------------------------------------ */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .brand-item-google .brand-backdrop-text,
   :root:not([data-theme="light"]) .brand-item-google .brand-hero-wordmark {
-    background-image: 
-      linear-gradient(180deg, rgba(255, 255, 255, 0.30) 0%, rgba(255, 255, 255, 0.08) 9%, rgba(255, 255, 255, 0) 17%),
-      linear-gradient(96deg,
-        rgba(96, 165, 250, 0.32) 0%,
-        rgba(248, 113, 113, 0.28) 30%,
-        rgba(251, 191, 36, 0.25) 58%,
-        rgba(74, 222, 128, 0.27) 84%,
-        rgba(96, 165, 250, 0.25) 100%);
+    background-image: linear-gradient(180deg, #ffffff 0%, #f1f5f9 60%, #cbd5e1 100%);
     -webkit-background-clip: text;
     background-clip: text;
+    -webkit-text-fill-color: transparent;
+    opacity: 0.94;
+    filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.5))
+            drop-shadow(0 4px 12px rgba(0, 0, 0, 0.35));
   }
+
+  :root:not([data-theme="light"]) .brand-item-google .brand-hero-wordmark-dispersion {
+    background-image: linear-gradient(92deg,
+      #60a5fa 0%,
+      #f87171 32%,
+      #fbbf24 60%,
+      #4ade80 82%,
+      #60a5fa 100%);
+    opacity: 0.90;
+    filter: drop-shadow(-1.5px 0 0.5px rgba(96, 165, 250, 0.65))
+            drop-shadow(0 -1.5px 0.5px rgba(248, 113, 113, 0.60))
+            drop-shadow(1.5px 0 0.5px rgba(251, 191, 36, 0.55))
+            drop-shadow(1px 1.5px 0.5px rgba(74, 222, 128, 0.60));
+  }
+
+  :root:not([data-theme="light"]) .brand-item-google .brand-hero-wordmark-glow {
+    background:
+      radial-gradient(circle at 22% 48%, rgba(96, 165, 250, 0.35) 0%, transparent 58%),
+      radial-gradient(circle at 44% 42%, rgba(248, 113, 113, 0.30) 0%, transparent 54%),
+      radial-gradient(circle at 62% 46%, rgba(251, 191, 36, 0.28) 0%, transparent 52%),
+      radial-gradient(circle at 82% 50%, rgba(74, 222, 128, 0.32) 0%, transparent 60%);
+    filter: blur(42px);
+    opacity: 0.90;
+  }
+
   :root:not([data-theme="light"]) .brand-item-chatgpt .brand-backdrop-text,
   :root:not([data-theme="light"]) .brand-item-chatgpt .brand-hero-wordmark {
-    background-image: 
-      linear-gradient(180deg, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0.10) 8%, rgba(255, 255, 255, 0) 16%),
-      linear-gradient(38deg,
-        rgba(52, 211, 153, 0.44) 0%,
-        rgba(16, 185, 129, 0.36) 45%,
-        rgba(94, 234, 212, 0.28) 78%,
-        rgba(236, 254, 255, 0.24) 100%);
+    background-image: linear-gradient(180deg, #ffffff 0%, #ecfdf5 50%, #a7f3d0 100%);
     -webkit-background-clip: text;
     background-clip: text;
+    -webkit-text-fill-color: transparent;
+    opacity: 0.94;
+    filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.5))
+            drop-shadow(0 4px 14px rgba(0, 0, 0, 0.35));
   }
-  :root:not([data-theme="light"]) .brand-item-gemini .brand-backdrop-text,
-  :root:not([data-theme="light"]) .brand-item-gemini .brand-hero-wordmark {
-    background-image: 
-      linear-gradient(180deg, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0.08) 9%, rgba(255, 255, 255, 0) 17%),
-      linear-gradient(118deg,
-        rgba(147, 197, 253, 0.48) 0%,
-        rgba(167, 139, 250, 0.46) 38%,
-        rgba(216, 180, 254, 0.36) 68%,
-        rgba(249, 168, 212, 0.30) 100%);
-    -webkit-background-clip: text;
-    background-clip: text;
+
+  :root:not([data-theme="light"]) .brand-item-chatgpt .brand-hero-wordmark-dispersion {
+    background-image: linear-gradient(98deg,
+      #14b8a6 0%,
+      #10b981 40%,
+      #34d399 75%,
+      #6ee7b7 100%);
+    opacity: 0.90;
+    filter: drop-shadow(-1.5px 0 0.5px rgba(20, 184, 166, 0.65))
+            drop-shadow(0 -1.5px 0.5px rgba(16, 185, 129, 0.60))
+            drop-shadow(1.5px 1px 0.5px rgba(52, 211, 153, 0.55));
   }
+
+  :root:not([data-theme="light"]) .brand-item-chatgpt .brand-hero-wordmark-glow {
+    background: radial-gradient(circle at 40% 50%, rgba(16, 185, 129, 0.36) 0%, rgba(52, 211, 153, 0.24) 45%, transparent 65%);
+    filter: blur(42px);
+    opacity: 0.90;
+  }
+
+  :root:not([data-theme="light"]) .brand-item-grok {
+    --grok-grad-0: #94a3b8;
+    --grok-grad-50: #cbd5e1;
+    --grok-grad-100: #ffffff;
+  }
+
   :root:not([data-theme="light"]) .brand-item-grok .brand-backdrop-text,
   :root:not([data-theme="light"]) .brand-item-grok .brand-hero-wordmark {
-    background-image: 
-      linear-gradient(180deg, rgba(255, 255, 255, 0.38) 0%, rgba(255, 255, 255, 0.09) 7%, rgba(255, 255, 255, 0) 15%),
-      linear-gradient(148deg,
-        #f8fafc 0%,
-        #cbd5e1 26%,
-        #7c8ca1 46%,
-        #e2e8f0 50%,
-        #cbd5e1 74%,
-        #f8fafc 100%);
+    background-image: linear-gradient(148deg, #ffffff 0%, #f1f5f9 30%, #cbd5e1 60%, #94a3b8 85%, #f8fafc 100%);
     -webkit-background-clip: text;
     background-clip: text;
-    opacity: 0.28;
+    -webkit-text-fill-color: transparent;
+    opacity: 0.95;
+    filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.5))
+            drop-shadow(0 4px 14px rgba(0, 0, 0, 0.4));
+  }
+
+  :root:not([data-theme="light"]) .brand-item-grok .brand-hero-wordmark-dispersion {
+    background-image: linear-gradient(148deg,
+      #cbd5e1 0%,
+      #94a3b8 35%,
+      #e2e8f0 70%,
+      #ffffff 100%);
+    opacity: 0.80;
+    filter: drop-shadow(-1.5px 0 0.5px rgba(203, 213, 225, 0.55))
+            drop-shadow(0 -1.5px 0.5px rgba(148, 163, 184, 0.50))
+            drop-shadow(1.5px 1px 0.5px rgba(255, 255, 255, 0.40));
+  }
+
+  :root:not([data-theme="light"]) .brand-item-grok .brand-hero-wordmark-glow {
+    background: radial-gradient(circle at 50% 50%, rgba(203, 213, 225, 0.24) 0%, rgba(148, 163, 184, 0.14) 50%, transparent 70%);
+    filter: blur(40px);
+    opacity: 0.85;
+  }
+
+  :root:not([data-theme="light"]) .brand-item-grok .brand-backdrop-symbol,
+  :root:not([data-theme="light"]) .brand-item-grok .brand-hero-symbol {
+    filter: drop-shadow(0 6px 18px rgba(203, 213, 225, 0.25));
+  }
+
+  :root:not([data-theme="light"]) .brand-item-gemini .brand-backdrop-text,
+  :root:not([data-theme="light"]) .brand-item-gemini .brand-hero-wordmark {
+    background-image: linear-gradient(118deg, #ffffff 0%, #f3e8ff 45%, #ddd6fe 75%, #c7d2fe 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    opacity: 0.94;
+    filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.5))
+            drop-shadow(0 4px 14px rgba(0, 0, 0, 0.35));
+  }
+
+  :root:not([data-theme="light"]) .brand-item-gemini .brand-hero-wordmark-dispersion {
+    background-image: linear-gradient(112deg,
+      #93c5fd 0%,
+      #a78bfa 38%,
+      #d8b4fe 70%,
+      #f472b6 100%);
+    opacity: 0.90;
+    filter: drop-shadow(-1.5px 0 0.5px rgba(147, 197, 253, 0.65))
+            drop-shadow(0 -1.5px 0.5px rgba(167, 139, 250, 0.60))
+            drop-shadow(1.5px 1px 0.5px rgba(244, 114, 182, 0.55));
+  }
+
+  :root:not([data-theme="light"]) .brand-item-gemini .brand-hero-wordmark-glow {
+    background: radial-gradient(circle at 45% 50%, rgba(167, 139, 250, 0.35) 0%, rgba(147, 197, 253, 0.25) 45%, rgba(244, 114, 182, 0.16) 70%, transparent 80%);
+    filter: blur(42px);
+    opacity: 0.90;
   }
 }
 
@@ -3575,33 +3822,8 @@ button:disabled { opacity: .45; cursor: default; }
   animation: flip-rotate 620ms both;
 }
 
-/* 接近侧向时内容离开光源：轻微压暗。
-   注意只对内容 slot 施加 filter，不能用覆盖整面的半透明遮罩，
-   整面遮罩会在 3D 空间中渲染成一块灰色厚板，而不是“薄玻璃屏”。 */
-@keyframes flip-shade {
-  0%, 38%   { filter: brightness(1); }
-  50%       { filter: brightness(0.86); }
-  64%, 100% { filter: brightness(1); }
-}
-
-.flip-overlay.is-active .flip-slot {
-  animation: flip-shade 620ms both;
-}
-
 /* 品牌环境光在翻转期间先淡出到中性，状态提交后再淡入新品牌 */
 html.flip-in-progress .brand-page-ambient {
   opacity: 0;
   transition: opacity 260ms ease;
-}
-
-/* 降级动画支持 */
-.stage-fade-exit {
-  opacity: 0;
-  transform: translateY(-6px);
-  transition: opacity 100ms ease, transform 100ms ease;
-}
-.stage-fade-enter {
-  opacity: 1;
-  transform: translateY(0);
-  transition: opacity 120ms ease, transform 120ms ease;
 }

@@ -51,9 +51,9 @@ export const BRAND_HERO_CONFIG: Record<SearchEngine, BrandConfig> = {
     svgSymbol: `<svg viewBox="0 0 512 512" fill="none" class="brand-hero-svg">
       <defs>
         <linearGradient id="grok-hero-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#1e293b"/>
-          <stop offset="50%" stop-color="#475569"/>
-          <stop offset="100%" stop-color="#64748b"/>
+          <stop offset="0%" stop-color="var(--grok-grad-0, #1e293b)"/>
+          <stop offset="50%" stop-color="var(--grok-grad-50, #475569)"/>
+          <stop offset="100%" stop-color="var(--grok-grad-100, #64748b)"/>
         </linearGradient>
       </defs>
       <path class="grok-path" fill="url(#grok-hero-grad)" d="M210.484 312.759L343.465 210.383C349.984 205.364 359.302 207.322 362.408 215.117C378.758 256.231 371.454 305.64 338.925 339.563C306.397 373.487 261.137 380.927 219.768 363.983L174.577 385.803C239.394 432.008 318.104 420.581 367.289 369.251C406.303 328.564 418.386 273.104 407.088 223.091L407.19 223.198C390.807 149.726 411.218 120.359 453.03 60.3072C454.02 58.8833 455.01 57.4595 456 56L400.978 113.382V113.204L210.45 312.794"/>

@@ -382,15 +382,14 @@ function createBrandBackdropItem(engine: SearchEngine, suffix?: string): HTMLDiv
     content += `<span class="brand-backdrop-symbol brand-hero-symbol" aria-hidden="true">${symbol}</span>`;
   }
   const wordmark = cfg ? cfg.wordmark : engine;
-  if (engine === 'google') {
-    content += `<div class="brand-google-lockup">
-      <span class="brand-backdrop-text brand-hero-wordmark">${wordmark}</span>
-      <span class="brand-hero-wordmark-dispersion" aria-hidden="true">${wordmark}</span>
-      <span class="brand-hero-wordmark-glow" aria-hidden="true"></span>
-    </div>`;
-  } else {
-    content += `<span class="brand-backdrop-text brand-hero-wordmark">${wordmark}</span>`;
-  }
+  const lockupClasses = engine === 'google'
+    ? 'brand-hero-lockup brand-google-lockup'
+    : `brand-hero-lockup brand-${engine}-lockup`;
+  content += `<div class="${lockupClasses}">
+    <span class="brand-backdrop-text brand-hero-wordmark">${wordmark}</span>
+    <span class="brand-hero-wordmark-dispersion" aria-hidden="true">${wordmark}</span>
+    <span class="brand-hero-wordmark-glow" aria-hidden="true"></span>
+  </div>`;
 
   item.innerHTML = content;
   return item;
