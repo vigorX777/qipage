@@ -76,6 +76,8 @@
     <main class="main-content">
       <!-- 搜索板块 -->
       <section class="search-section" aria-label="网页搜索">
+        <!-- 品牌弱化环境微光层 (Ambient Brand Glow) -->
+        <div class="brand-ambient-glow" id="brand-ambient-glow" aria-hidden="true"></div>
         <!-- 搜索区域 Brand Backdrop 背景品牌层 -->
         <div class="brand-backdrop" id="brand-backdrop" aria-hidden="true"></div>
 
@@ -109,7 +111,6 @@
             placeholder="搜索 Google 或向 AI 提问..."
             autocomplete="off"
             spellcheck="false"
-            autofocus
             aria-label="搜索输入框"
           />
           <button id="search-clear-btn" class="search-action-btn hidden" title="清空内容" aria-label="清空输入框">

@@ -181,8 +181,10 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
 }
 
 .icon-btn {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-color);
+  background: rgba(255, 255, 255, 0.45);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.55);
   color: var(--text-secondary);
   width: 40px;
   height: 40px;
@@ -191,15 +193,45 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  box-shadow: var(--shadow-sm);
-  transition: all 0.2s ease;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  transition: all 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .icon-btn:hover {
   color: var(--text-primary);
-  background: var(--bg-surface-hover);
+  background: rgba(255, 255, 255, 0.75);
+  border-color: rgba(255, 255, 255, 0.7);
   transform: translateY(-1px);
-  box-shadow: var(--shadow-md);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08), inset 0 1px 0 #ffffff;
+}
+
+[data-theme="dark"] .icon-btn {
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--text-secondary);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+[data-theme="dark"] .icon-btn:hover {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.13);
+  border-color: rgba(255, 255, 255, 0.2);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .icon-btn {
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: var(--text-secondary);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  }
+  :root:not([data-theme="light"]) .icon-btn:hover {
+    color: var(--text-primary);
+    background: rgba(255, 255, 255, 0.13);
+    border-color: rgba(255, 255, 255, 0.2);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  }
 }
 
 .icon-btn:focus-visible {
@@ -213,7 +245,7 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: clamp(24px, 4vh, 52px) 20px 40px;
+  padding: clamp(16px, 3vh, 38px) 20px 40px;
   max-width: 1640px;
   margin: 0 auto;
   width: 100%;
@@ -228,19 +260,20 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
   align-items: center;
   gap: 12px;
   position: relative;
-  --brand-backdrop-opacity: 0.14;
+  --brand-backdrop-opacity: 0.11;
   --engine-accent: #4285f4;
   --engine-glow: rgba(66, 133, 244, 0.28);
   --engine-hover-bg: rgba(66, 133, 244, 0.12);
+  --engine-border-subtle: rgba(66, 133, 244, 0.22);
 }
 
 [data-theme="dark"] .search-section {
-  --brand-backdrop-opacity: 0.16;
+  --brand-backdrop-opacity: 0.13;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .search-section {
-    --brand-backdrop-opacity: 0.16;
+    --brand-backdrop-opacity: 0.13;
   }
 }
 
@@ -248,24 +281,28 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
   --engine-accent: #4285f4;
   --engine-glow: rgba(66, 133, 244, 0.28);
   --engine-hover-bg: rgba(66, 133, 244, 0.12);
+  --engine-border-subtle: rgba(66, 133, 244, 0.22);
 }
 
 .search-section[data-engine="chatgpt"] {
   --engine-accent: #10a37f;
   --engine-glow: rgba(16, 163, 127, 0.28);
   --engine-hover-bg: rgba(16, 163, 127, 0.12);
+  --engine-border-subtle: rgba(16, 163, 127, 0.22);
 }
 
 .search-section[data-engine="grok"] {
   --engine-accent: #0f1419;
   --engine-glow: rgba(15, 20, 25, 0.22);
   --engine-hover-bg: rgba(0, 0, 0, 0.08);
+  --engine-border-subtle: rgba(15, 20, 25, 0.18);
 }
 
 .search-section[data-engine="gemini"] {
   --engine-accent: #7c3aed;
   --engine-glow: rgba(124, 58, 237, 0.28);
   --engine-hover-bg: rgba(124, 58, 237, 0.12);
+  --engine-border-subtle: rgba(124, 58, 237, 0.22);
 }
 
 /* 深色模式下的厂商高亮色微调（更通透亮丽） */
@@ -273,24 +310,28 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
   --engine-accent: #60a5fa;
   --engine-glow: rgba(96, 165, 250, 0.35);
   --engine-hover-bg: rgba(96, 165, 250, 0.16);
+  --engine-border-subtle: rgba(96, 165, 250, 0.28);
 }
 
 [data-theme="dark"] .search-section[data-engine="chatgpt"] {
   --engine-accent: #10b981;
   --engine-glow: rgba(16, 185, 129, 0.35);
   --engine-hover-bg: rgba(16, 185, 129, 0.16);
+  --engine-border-subtle: rgba(16, 185, 129, 0.28);
 }
 
 [data-theme="dark"] .search-section[data-engine="grok"] {
   --engine-accent: #f4f4f5;
   --engine-glow: rgba(255, 255, 255, 0.25);
   --engine-hover-bg: rgba(255, 255, 255, 0.14);
+  --engine-border-subtle: rgba(255, 255, 255, 0.20);
 }
 
 [data-theme="dark"] .search-section[data-engine="gemini"] {
   --engine-accent: #a78bfa;
   --engine-glow: rgba(167, 139, 250, 0.35);
   --engine-hover-bg: rgba(167, 139, 250, 0.16);
+  --engine-border-subtle: rgba(167, 139, 250, 0.28);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -298,43 +339,100 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
     --engine-accent: #60a5fa;
     --engine-glow: rgba(96, 165, 250, 0.35);
     --engine-hover-bg: rgba(96, 165, 250, 0.16);
+    --engine-border-subtle: rgba(96, 165, 250, 0.28);
   }
   :root:not([data-theme="light"]) .search-section[data-engine="chatgpt"] {
     --engine-accent: #10b981;
     --engine-glow: rgba(16, 185, 129, 0.35);
     --engine-hover-bg: rgba(16, 185, 129, 0.16);
+    --engine-border-subtle: rgba(16, 185, 129, 0.28);
   }
   :root:not([data-theme="light"]) .search-section[data-engine="grok"] {
     --engine-accent: #f4f4f5;
     --engine-glow: rgba(255, 255, 255, 0.25);
     --engine-hover-bg: rgba(255, 255, 255, 0.14);
+    --engine-border-subtle: rgba(255, 255, 255, 0.20);
   }
   :root:not([data-theme="light"]) .search-section[data-engine="gemini"] {
     --engine-accent: #a78bfa;
     --engine-glow: rgba(167, 139, 250, 0.35);
     --engine-hover-bg: rgba(167, 139, 250, 0.16);
+    --engine-border-subtle: rgba(167, 139, 250, 0.28);
+  }
+}
+
+/* Ambient Brand Glow: 品牌弱化环境弥散光层 */
+.brand-ambient-glow {
+  position: absolute;
+  top: -30px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: clamp(480px, 52vw, 760px);
+  height: clamp(200px, 20vw, 300px);
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.045;
+  filter: blur(48px);
+  will-change: background, opacity;
+  transition: background 500ms cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 500ms ease;
+  background: radial-gradient(ellipse at center, rgba(66, 133, 244, 0.5) 0%, rgba(234, 67, 53, 0.25) 35%, rgba(251, 188, 5, 0.2) 60%, transparent 75%);
+}
+
+.search-section[data-engine="google"] .brand-ambient-glow {
+  background: radial-gradient(ellipse at center, rgba(66, 133, 244, 0.5) 0%, rgba(234, 67, 53, 0.25) 35%, rgba(251, 188, 5, 0.2) 60%, transparent 75%);
+}
+
+.search-section[data-engine="chatgpt"] .brand-ambient-glow {
+  background: radial-gradient(ellipse at center, rgba(16, 163, 127, 0.55) 0%, rgba(52, 211, 153, 0.25) 45%, transparent 75%);
+}
+
+.search-section[data-engine="grok"] .brand-ambient-glow {
+  background: radial-gradient(ellipse at center, rgba(71, 85, 105, 0.45) 0%, rgba(148, 163, 184, 0.2) 50%, transparent 75%);
+}
+
+.search-section[data-engine="gemini"] .brand-ambient-glow {
+  background: radial-gradient(ellipse at center, rgba(124, 58, 237, 0.5) 0%, rgba(56, 189, 248, 0.3) 50%, transparent 75%);
+}
+
+[data-theme="dark"] .brand-ambient-glow {
+  opacity: 0.065;
+  filter: blur(54px);
+}
+
+[data-theme="dark"] .search-section[data-engine="grok"] .brand-ambient-glow {
+  background: radial-gradient(ellipse at center, rgba(248, 250, 252, 0.35) 0%, rgba(148, 163, 184, 0.15) 50%, transparent 75%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .brand-ambient-glow {
+    opacity: 0.065;
+    filter: blur(54px);
+  }
+  :root:not([data-theme="light"]) .search-section[data-engine="grok"] .brand-ambient-glow {
+    background: radial-gradient(ellipse at center, rgba(248, 250, 252, 0.35) 0%, rgba(148, 163, 184, 0.15) 50%, transparent 75%);
   }
 }
 
 /* ==========================================================================
    Brand Backdrop: 搜索区域背景品牌层
    - 位于搜索框正上方水平居中，z-index 低于切换器与搜索框
-   - 不参与交互，pointer-events: none
-   - 字体 clamp(80px, 10vw, 160px), font-weight: 700, line-height: 0.9
-   - linear-gradient + background-clip: text + filter: blur(0.4px)
-   - 切换时 380ms cubic-bezier(0.22, 1, 0.36, 1) Y 轴位移交叉淡入淡出
+   - 统一遵循 Logo 在左、Wordmark 在右的 Brand Lockup 结构
+   - Logo 尺寸严格保持为品牌文字高度的 55%~60%
+   - 切换器轻微压住标题底部 12~14px (margin-bottom: -14px)
    ========================================================================== */
 .brand-backdrop {
   display: grid;
   place-items: center;
   position: relative;
-  z-index: 0;
+  z-index: 1;
   pointer-events: none;
   user-select: none;
   width: 100%;
   max-width: 100%;
-  margin-bottom: -22px;
-  line-height: 0.9;
+  margin-bottom: -14px;
+  line-height: 0.95;
   isolation: isolate;
 }
 
@@ -343,7 +441,7 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: clamp(12px, 1.8vw, 24px);
+  gap: clamp(16px, 1.8vw, 24px);
   opacity: 0;
   transform: translateY(8px);
   will-change: transform, opacity;
@@ -353,7 +451,7 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
 }
 
 .brand-backdrop-item.active {
-  opacity: var(--brand-backdrop-opacity, 0.14);
+  opacity: var(--brand-backdrop-opacity, 0.11);
   transform: translateY(0);
 }
 
@@ -363,10 +461,10 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
 }
 
 .brand-backdrop-text {
-  font-size: clamp(80px, 10vw, 160px);
+  font-size: clamp(92px, 8.5vw, 120px);
   font-weight: 700;
-  line-height: 0.9;
-  letter-spacing: -0.04em;
+  line-height: 0.95;
+  letter-spacing: -0.035em;
   text-align: center;
   white-space: nowrap;
   background-clip: text;
@@ -378,8 +476,8 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
 }
 
 .brand-backdrop-symbol {
-  width: clamp(52px, 7vw, 105px);
-  height: clamp(52px, 7vw, 105px);
+  width: clamp(54px, 5.2vw, 68px);
+  height: clamp(54px, 5.2vw, 68px);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -393,22 +491,22 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
   overflow: visible;
 }
 
-/* 品牌色彩与光晕方案：Google (经典 4 色光谱) */
+/* 品牌色彩：Google (柔和四色光谱渐变) */
 .brand-item-google .brand-backdrop-text {
-  background: linear-gradient(110deg, #4285f4 0%, #ea4335 28%, #fbbc05 56%, #34a853 82%, #4285f4 100%);
+  background: linear-gradient(110deg, #4285f4 0%, #ea4335 30%, #fbbc05 60%, #34a853 85%, #4285f4 100%);
   -webkit-background-clip: text;
   background-clip: text;
 }
 
 [data-theme="dark"] .brand-item-google .brand-backdrop-text {
-  background: linear-gradient(110deg, #60a5fa 0%, #f87171 28%, #fbbf24 56%, #4ade80 82%, #60a5fa 100%);
+  background: linear-gradient(110deg, #60a5fa 0%, #f87171 30%, #fbbf24 60%, #4ade80 85%, #60a5fa 100%);
   -webkit-background-clip: text;
   background-clip: text;
 }
 
-/* 品牌色彩与光晕方案：ChatGPT (对齐参考图：祖母绿翡翠微光) */
+/* 品牌色彩：ChatGPT (柔和薄荷翠绿微光渐变) */
 .brand-item-chatgpt .brand-backdrop-text {
-  background: linear-gradient(135deg, #10a37f 0%, #0d9488 45%, #34d399 100%);
+  background: linear-gradient(135deg, #0d9488 0%, #10a37f 45%, #34d399 100%);
   -webkit-background-clip: text;
   background-clip: text;
 }
@@ -419,9 +517,9 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
   background-clip: text;
 }
 
-/* 品牌色彩与光晕方案：Gemini (对齐参考图：星宿紫罗兰至天蓝微光) */
+/* 品牌色彩：Gemini (淡雅天蓝至紫罗兰渐变) */
 .brand-item-gemini .brand-backdrop-text {
-  background: linear-gradient(135deg, #7c3aed 0%, #9333ea 35%, #c084fc 70%, #38bdf8 100%);
+  background: linear-gradient(135deg, #7c3aed 0%, #9333ea 35%, #818cf8 70%, #38bdf8 100%);
   -webkit-background-clip: text;
   background-clip: text;
 }
@@ -432,22 +530,22 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
   background-clip: text;
 }
 
-/* 品牌色彩与光晕方案：Grok (金属银白质感) */
+/* 品牌色彩：Grok (冷静石板灰与金属渐变) */
 .brand-item-grok .brand-backdrop-text {
-  background: linear-gradient(135deg, #09090b 0%, #27272a 50%, #71717a 100%);
+  background: linear-gradient(135deg, #1e293b 0%, #334155 50%, #64748b 100%);
   -webkit-background-clip: text;
   background-clip: text;
 }
 
 [data-theme="dark"] .brand-item-grok .brand-backdrop-text {
-  background: linear-gradient(135deg, #ffffff 0%, #e4e4e7 50%, #a1a1aa 100%);
+  background: linear-gradient(135deg, #f8fafc 0%, #cbd5e1 50%, #94a3b8 100%);
   -webkit-background-clip: text;
   background-clip: text;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .brand-item-google .brand-backdrop-text {
-    background: linear-gradient(110deg, #60a5fa 0%, #f87171 28%, #fbbf24 56%, #4ade80 82%, #60a5fa 100%);
+    background: linear-gradient(110deg, #60a5fa 0%, #f87171 30%, #fbbf24 60%, #4ade80 85%, #60a5fa 100%);
     -webkit-background-clip: text;
     background-clip: text;
   }
@@ -462,7 +560,7 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
     background-clip: text;
   }
   :root:not([data-theme="light"]) .brand-item-grok .brand-backdrop-text {
-    background: linear-gradient(135deg, #ffffff 0%, #e4e4e7 50%, #a1a1aa 100%);
+    background: linear-gradient(135deg, #f8fafc 0%, #cbd5e1 50%, #94a3b8 100%);
     -webkit-background-clip: text;
     background-clip: text;
   }
@@ -624,19 +722,39 @@ html:not([data-theme="light"]) .engine-tab[data-engine="grok"] .engine-dot {
   display: flex;
   align-items: center;
   background: var(--bg-surface);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--engine-border-subtle, var(--border-color));
   border-radius: var(--radius-full);
   padding: 0 16px;
-  box-shadow: var(--shadow-md);
-  transition: all 0.25s ease;
+  box-shadow: 0 4px 18px -2px rgba(0, 0, 0, 0.05), 0 1px 3px rgba(0, 0, 0, 0.03);
+  transition: border-color 0.25s ease, box-shadow 0.25s ease, background-color 0.25s ease;
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
 }
 
+[data-theme="dark"] .search-box-wrapper {
+  box-shadow: 0 6px 20px -2px rgba(0, 0, 0, 0.35), 0 2px 6px rgba(0, 0, 0, 0.2);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .search-box-wrapper {
+    box-shadow: 0 6px 20px -2px rgba(0, 0, 0, 0.35), 0 2px 6px rgba(0, 0, 0, 0.2);
+  }
+}
+
 .search-box-wrapper:focus-within {
   border-color: var(--engine-accent);
-  box-shadow: 0 0 0 3px var(--engine-glow), var(--shadow-lg);
+  box-shadow: 0 0 0 3px var(--engine-glow), 0 8px 28px -4px rgba(0, 0, 0, 0.12);
   background: var(--bg-surface-hover);
+}
+
+[data-theme="dark"] .search-box-wrapper:focus-within {
+  box-shadow: 0 0 0 3px var(--engine-glow), 0 8px 30px -4px rgba(0, 0, 0, 0.55);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .search-box-wrapper:focus-within {
+    box-shadow: 0 0 0 3px var(--engine-glow), 0 8px 30px -4px rgba(0, 0, 0, 0.55);
+  }
 }
 
 .search-icon-slot {
@@ -691,7 +809,7 @@ html:not([data-theme="light"]) .engine-tab[data-engine="grok"] .engine-dot {
 .shortcuts-section {
   width: 100%;
   max-width: min(100%, 1600px);
-  margin-top: 48px;
+  margin-top: 56px;
 }
 
 .shortcuts-grid {
@@ -746,7 +864,7 @@ html:not([data-theme="light"]) .engine-tab[data-engine="grok"] .engine-dot {
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  box-shadow: var(--shortcut-icon-shadow, var(--shadow-sm));
+  box-shadow: var(--shortcut-icon-shadow, 0 3px 12px -2px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04));
   margin-bottom: 8px;
   position: relative;
   transition: all 0.2s ease;
@@ -1585,12 +1703,12 @@ button:disabled { opacity: .45; cursor: default; }
 .weather-compact-content {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
 }
 
 .weather-compact-icon {
-  width: 36px;
-  height: 36px;
+  width: 42px;
+  height: 42px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -1609,43 +1727,53 @@ button:disabled { opacity: .45; cursor: default; }
   transform: scale(1.08);
 }
 
-/* 天气图标：纯净矢量展示，无外发光/光晕遮罩 */
+/* 天气图标：42px 纯净矢量展示，附带极轻微自然环境发光 */
 .compact-icon-img {
   width: 100%;
   height: 100%;
-  max-width: 36px;
-  max-height: 36px;
+  max-width: 42px;
+  max-height: 42px;
   object-fit: contain;
   display: block;
   position: relative;
   z-index: 1;
-  filter: none;
-  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+  filter: drop-shadow(0 0 8px rgba(245, 158, 11, 0.22));
+  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.3s ease;
+}
+
+[data-theme="dark"] .compact-icon-img {
+  filter: drop-shadow(0 0 10px rgba(245, 158, 11, 0.32));
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .compact-icon-img {
+    filter: drop-shadow(0 0 10px rgba(245, 158, 11, 0.32));
+  }
 }
 
 .weather-compact-meta {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
 }
 
 .weather-compact-clock-row {
   display: flex;
   align-items: baseline;
-  gap: 6px;
+  gap: 7px;
 }
 
 .weather-compact-time {
-  font-size: 16px;
+  font-size: 21px;
   font-weight: 700;
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
-  line-height: 1.15;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
 }
 
 .weather-compact-date {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   color: var(--text-muted);
   line-height: 1.15;
@@ -1654,15 +1782,17 @@ button:disabled { opacity: .45; cursor: default; }
 .weather-compact-weather-row {
   display: flex;
   align-items: center;
-  gap: 5px;
-  font-size: 12px;
+  gap: 6px;
+  font-size: 12.5px;
   color: var(--text-secondary);
   line-height: 1.2;
 }
 
 .weather-compact-temp {
+  font-size: 15px;
   font-weight: 600;
   color: var(--text-primary);
+  letter-spacing: -0.01em;
 }
 
 .weather-compact-sep {
