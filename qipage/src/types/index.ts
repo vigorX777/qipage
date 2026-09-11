@@ -35,7 +35,6 @@ export interface UserConfig {
   qweatherApiHost?: string; // 和风天气专属 API Host (如 xxxxx.xy.qweatherapi.com)
   amapApiKey?: string;
   shortcuts: ShortcutItem[];
-  showBookmarksBar?: boolean;
 }
 
 export interface AISearchTask {

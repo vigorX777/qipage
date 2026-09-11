@@ -21,7 +21,7 @@
 ```text
 qipage/
 ├── public/
-│   ├── manifest.json         # Chrome MV3 清单 (权限: storage, bookmarks, favicon)
+│   ├── manifest.json         # Chrome MV3 清单 (权限: storage, favicon)
 │   ├── icons/                # 扩展图标 (16, 48, 128)
 │   └── weather-icons/        # 官方矢量气象图标库
 ├── src/
@@ -29,7 +29,6 @@ qipage/
 │   │   ├── index.html        # 新标签页主体骨架
 │   │   ├── index.ts          # 状态总线、生命周期调度与抽屉联动
 │   │   ├── style.css         # 现代化视觉体系全套样式表
-│   │   ├── bookmarks-bar.ts  # 顶部书签栏控制器 (Chrome Bookmarks API + 文件夹下拉)
 │   │   ├── brand-hero.ts     # 居中固定品牌舞台与动效
 │   │   ├── flip-transition.ts# 3D 双面卡片翻转平滑过渡引擎
 │   │   ├── switcher.ts       # Apple 动效引擎切换胶囊
@@ -39,7 +38,7 @@ qipage/
 │   ├── storage/              # chrome.storage 本地持久化封装
 │   ├── types/                # 全局 TypeScript 类型定义 (UserConfig 等)
 │   └── utils/                # 通用工具函数 (Favicon 解析、URL 处理等)
-├── tests/                    # 14 套 Vitest 单元测试套件 (87 个用例，全部绿灯)
+├── tests/                    # 13 套 Vitest 单元测试套件 (80 个用例，全部绿灯)
 ├── package.json              # 依赖与脚本定义 (Vite 6, TypeScript 5.7, Vitest 3)
 └── vite.config.ts            # Chrome Extension 打包配置
 ```
@@ -47,7 +46,7 @@ qipage/
 ### 1.3 核心开发与验证命令
 > **注意**：所有命令均在 `qipage/` 目录下执行！
 - **安装依赖**：`npm install`
-- **运行单元测试**：`npm test`（运行全部 14 套 Vitest 测试套件）
+- **运行单元测试**：`npm test`（运行全部 13 套 Vitest 测试套件）
 - **类型检查与构建**：`npm run build`（`tsc --noEmit && vite build`）
 - **打包分发 ZIP**：`npm run package`（自动构建并生成 `qipage/qipage.zip`）
 
@@ -80,16 +79,6 @@ qipage/
 - **3D 翻转白线去除 (Flip Transition Midpoint Edge Removal)**：
   - 彻底移除了 2D 绝对定位的 `.flip-edge` 假反光细线，3D 旋转过渡纯净通透。
 
-### 2.5 最新功能：顶部 Apple 级毛玻璃书签栏 (Bookmarks Bar)
-- **Manifest 授权**：已添加官方 `"bookmarks"` 权限。
-- **通栏视觉**：`height: 34px`，`backdrop-filter: blur(16px)`，与浏览器原生顶栏无缝契合。
-- **Chrome Bookmarks API 真实对接**：自动解析书签栏树结构。
-- **文件夹多级悬浮窗**：点击展开半透明 Apple 风格下拉菜单，支持子文件夹与书签递归展示，失焦自动收起。
-- **高清 Favicon**：调用 Chrome 官方内部解析服务，支持彩色首字母平滑降级。
-- **自适应视口折叠**：超出屏幕宽度的书签自动聚拢入右侧 `»` 更多菜单。
-- **设置抽屉开关**：在右侧设置抽屉中提供开关，状态写入 `chrome.storage.sync`（默认开启）。
-- **Mock 兜底**：在测试或非扩展环境下自动启用拟真 Mock 数据，不阻断渲染。
-
 ---
 
 ## 3. 当前卡在哪 / 当前状态 (Current Status & Blockers)
@@ -97,7 +86,7 @@ qipage/
 - **当前状态**：**零阻塞 (Zero Blockers)，处于里程碑交付就绪状态**。
 - **代码库健康度**：
   - `git status` 干净，所有特性均已提交到 `main` 分支。
-  - `npm test`：14 个测试文件，87 个测试用例全部通过（0 失败）。
+  - `npm test`：13 个测试文件，80 个测试用例全部通过（0 失败）。
   - `npm run build`：`tsc --noEmit` 0 错误，Vite 构建 0 警告。
   - `npm run package`：已重新构建并更新 `qipage/qipage.zip`。
 - **目前没有卡点**。若继续推进，属于**下一阶段的功能扩展与体验调优**。

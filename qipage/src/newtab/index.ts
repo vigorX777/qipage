@@ -34,13 +34,11 @@ import {
 import { renderBasmiliusIconHtml } from '../utils/weather-icons';
 import { BRAND_HERO_CONFIG } from './brand-hero-config';
 import { FlipTransitionController, type FlipBox, type FlipStage } from './flip-transition';
-import { BookmarksBarController } from './bookmarks-bar';
 
 // ==========================================
 // 状态管理
 // ==========================================
 let currentConfig: UserConfig;
-let bookmarksBarController: BookmarksBarController | null = null;
 let currentEngine: SearchEngine = 'google';
 let isComposing = false; // 中文输入法状态守卫
 let editingShortcutId: string | null = null;
@@ -244,15 +242,6 @@ async function init() {
 
   // 8. 初始化天气服务
   initWeather();
-
-  // 9. 初始化顶部书签栏
-  const bookmarksBarContainer = document.getElementById('bookmarks-bar');
-  if (bookmarksBarContainer) {
-    bookmarksBarController = new BookmarksBarController(bookmarksBarContainer);
-    void bookmarksBarController.init().then(() => {
-      bookmarksBarController?.setVisible(currentConfig.showBookmarksBar ?? true);
-    });
-  }
 }
 
 // ==========================================
@@ -276,7 +265,6 @@ function receiveConfig(next: UserConfig) {
     (['iconSize', 'iconRadius', 'rows', 'columns'] as const).some(key => currentConfig.layout[key] !== next.layout[key]);
   currentConfig = next;
   applyTheme(next.theme);
-  bookmarksBarController?.setVisible(next.showBookmarksBar ?? true);
   void applyBackground(next).then(() => { if (currentConfig === next) syncSettingsUI(); });
   if (gridChanged) renderShortcuts();
   syncSettingsUI();
@@ -1081,15 +1069,6 @@ function initSettings() {
     });
   });
 
-  const bookmarksSegmentBtns = document.querySelectorAll<HTMLButtonElement>('#bookmarks-bar-options .segment-btn');
-  bookmarksSegmentBtns.forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const shouldShow = btn.dataset.bookmarksVal === 'show';
-      await updateConfig({ showBookmarksBar: shouldShow });
-      bookmarksBarController?.setVisible(shouldShow);
-    });
-  });
-
   bgTypeSegmentBtns.forEach((btn) => {
     btn.addEventListener('click', async () => {
       const type = btn.dataset.bgType as BackgroundType;
@@ -1321,12 +1300,6 @@ function syncSettingsUI() {
 
   themeSegmentBtns.forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.themeVal === currentConfig.theme);
-  });
-
-  const bookmarksSegmentBtns = document.querySelectorAll<HTMLButtonElement>('#bookmarks-bar-options .segment-btn');
-  const isBookmarksBarVisible = currentConfig.showBookmarksBar ?? true;
-  bookmarksSegmentBtns.forEach((btn) => {
-    btn.classList.toggle('active', (btn.dataset.bookmarksVal === 'show') === isBookmarksBarVisible);
   });
 
   bgTypeSegmentBtns.forEach((btn) => {
