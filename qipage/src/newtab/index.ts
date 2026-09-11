@@ -359,19 +359,6 @@ async function applyBackground(config: UserConfig) {
 // ==========================================
 const BRAND_BACKDROP_SVGS: Record<string, string> = {
   google: `
-    <span class="brand-backdrop-symbol" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none">
-        <defs>
-          <linearGradient id="google-backdrop-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#5a95f5"/>
-            <stop offset="35%" stop-color="#eb5b50"/>
-            <stop offset="65%" stop-color="#f5c431"/>
-            <stop offset="100%" stop-color="#4bb368"/>
-          </linearGradient>
-        </defs>
-        <path fill="url(#google-backdrop-grad)" d="M12.48 10.92v3.28h7.84c-.24 1.84-.853 3.187-1.787 4.133c-1.147 1.147-2.933 2.4-6.053 2.4c-4.827 0-8.6-3.893-8.6-8.72s3.773-8.72 8.6-8.72c2.6 0 4.507 1.027 5.907 2.347l2.307-2.307C18.747 1.44 16.133 0 12.48 0C5.867 0 .307 5.387.307 12s5.56 12 12.173 12c3.573 0 6.267-1.173 8.373-3.36c2.16-2.16 2.84-5.213 2.84-7.667c0-.76-.053-1.467-.173-2.053z"/>
-      </svg>
-    </span>
     <span class="brand-backdrop-text">Google</span>`,
   chatgpt: `
     <span class="brand-backdrop-symbol" aria-hidden="true">
@@ -404,15 +391,21 @@ const BRAND_BACKDROP_SVGS: Record<string, string> = {
     <span class="brand-backdrop-text">Gemini</span>`,
   grok: `
     <span class="brand-backdrop-symbol" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none">
+      <svg viewBox="0 0 512 512" fill="none">
         <defs>
-          <linearGradient id="grok-backdrop-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#475569"/>
-            <stop offset="50%" stop-color="#64748b"/>
+          <linearGradient id="grok-backdrop-grad-light" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#1e293b"/>
+            <stop offset="50%" stop-color="#334155"/>
+            <stop offset="100%" stop-color="#64748b"/>
+          </linearGradient>
+          <linearGradient id="grok-backdrop-grad-dark" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#f8fafc"/>
+            <stop offset="50%" stop-color="#cbd5e1"/>
             <stop offset="100%" stop-color="#94a3b8"/>
           </linearGradient>
         </defs>
-        <path fill="url(#grok-backdrop-grad)" d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1.8 2.2l8.6 15.6c-1.8 1.4-4.1 2.2-6.8 2.2-5.5 0-10-4.5-10-10 0-3.3 1.6-6.2 4.2-7.8zm3.6-.2c5.5 0 10 4.5 10 10 0 3.3-1.6 6.2-4.2 7.8L5.2 6.2c1.8-1.4 4.1-2.2 6.8-2.2z"/>
+        <path class="grok-path" d="M210.484 312.759L343.465 210.383C349.984 205.364 359.302 207.322 362.408 215.117C378.758 256.231 371.454 305.64 338.925 339.563C306.397 373.487 261.137 380.927 219.768 363.983L174.577 385.803C239.394 432.008 318.104 420.581 367.289 369.251C406.303 328.564 418.386 273.104 407.088 223.091L407.19 223.198C390.807 149.726 411.218 120.359 453.03 60.3072C454.02 58.8833 455.01 57.4595 456 56L400.978 113.382V113.204L210.45 312.794"/>
+        <path class="grok-path" d="M183.042 337.641C136.519 291.294 144.54 219.567 184.236 178.203C213.59 147.59 261.683 135.096 303.666 153.464L348.755 131.75C340.632 125.627 330.221 119.042 318.275 114.414C264.277 91.2407 199.63 102.774 155.735 148.516C113.513 192.549 100.236 260.254 123.036 318.027C140.069 361.206 112.148 391.748 84.0229 422.575C74.0561 433.503 64.0553 444.431 56 456L183.007 337.677"/>
       </svg>
     </span>
     <span class="brand-backdrop-text">Grok</span>`

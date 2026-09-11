@@ -537,10 +537,18 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
   background-clip: text;
 }
 
+.brand-item-grok .brand-backdrop-symbol path.grok-path {
+  fill: url(#grok-backdrop-grad-light);
+}
+
 [data-theme="dark"] .brand-item-grok .brand-backdrop-text {
   background: linear-gradient(135deg, #f8fafc 0%, #cbd5e1 50%, #94a3b8 100%);
   -webkit-background-clip: text;
   background-clip: text;
+}
+
+[data-theme="dark"] .brand-item-grok .brand-backdrop-symbol path.grok-path {
+  fill: url(#grok-backdrop-grad-dark);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -563,6 +571,9 @@ html[data-bg-type="image"][data-scrim-zero="true"] .bg-scrim {
     background: linear-gradient(135deg, #f8fafc 0%, #cbd5e1 50%, #94a3b8 100%);
     -webkit-background-clip: text;
     background-clip: text;
+  }
+  :root:not([data-theme="light"]) .brand-item-grok .brand-backdrop-symbol path.grok-path {
+    fill: url(#grok-backdrop-grad-dark);
   }
 }
 
