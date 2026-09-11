@@ -1786,12 +1786,14 @@ button:disabled { opacity: .45; cursor: default; }
 .weather-compact-content {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
 }
 
-.weather-compact-icon {
-  width: 42px;
-  height: 42px;
+/* WeatherVisual 独立气象锚点容器 */
+.weather-compact-icon,
+.weather-visual-icon {
+  width: 46px;
+  height: 46px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -1801,37 +1803,87 @@ button:disabled { opacity: .45; cursor: default; }
   transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-/* 气象矢量轮廓投影 */
-.weather-compact-icon::before {
-  display: none !important;
+/* WeatherVisual ~80px 柔和径向暖光外晕 */
+.weather-compact-icon::before,
+.weather-visual-icon::before {
+  content: "";
+  display: block !important;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 82px;
+  height: 82px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 0;
+  background: radial-gradient(circle, rgba(255, 190, 40, 0.18) 0%, rgba(255, 190, 40, 0.06) 45%, transparent 70%);
+  transition: opacity 0.4s ease, transform 0.4s ease, background 0.4s ease;
+}
+
+/* 不同天气的专属环境光晕 */
+.weather-visual-icon.weather-sunny::before {
+  background: radial-gradient(circle, rgba(255, 190, 40, 0.20) 0%, rgba(255, 190, 40, 0.07) 45%, transparent 70%);
+  animation: sunny-aura-pulse 5s ease-in-out infinite alternate;
+}
+.weather-visual-icon.weather-night::before {
+  background: radial-gradient(circle, rgba(147, 197, 253, 0.20) 0%, rgba(147, 197, 253, 0.06) 45%, transparent 70%);
+  animation: moon-aura-pulse 6s ease-in-out infinite alternate;
+}
+.weather-visual-icon.weather-cloudy::before {
+  background: radial-gradient(circle, rgba(148, 163, 184, 0.16) 0%, rgba(148, 163, 184, 0.05) 45%, transparent 70%);
+}
+.weather-visual-icon.weather-rain::before {
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.18) 0%, rgba(56, 189, 248, 0.05) 45%, transparent 70%);
+}
+
+@keyframes sunny-aura-pulse {
+  0% { transform: translate(-50%, -50%) scale(0.96); opacity: 0.85; }
+  100% { transform: translate(-50%, -50%) scale(1.04); opacity: 1; }
+}
+@keyframes moon-aura-pulse {
+  0% { transform: translate(-50%, -50%) scale(0.97); opacity: 0.75; }
+  100% { transform: translate(-50%, -50%) scale(1.03); opacity: 1; }
 }
 
 .weather-compact-card:hover .weather-compact-icon {
-  transform: scale(1.08);
+  transform: scale(1.06);
 }
 
-/* 天气图标：42px 纯净矢量展示，附带极轻微自然环境发光 */
+/* 天气图标实体：46px 纯净矢量展示 */
 .compact-icon-img {
   width: 100%;
   height: 100%;
-  max-width: 42px;
-  max-height: 42px;
+  max-width: 46px;
+  max-height: 46px;
   object-fit: contain;
   display: block;
   position: relative;
   z-index: 1;
-  filter: drop-shadow(0 0 8px rgba(245, 158, 11, 0.22));
+  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.06));
   transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.3s ease;
 }
 
-[data-theme="dark"] .compact-icon-img {
-  filter: drop-shadow(0 0 10px rgba(245, 158, 11, 0.32));
+/* 晴天微动效：太阳光线慢转与本体呼吸 */
+.weather-visual-icon.weather-sunny .compact-icon-img {
+  animation: weather-sun-spin 45s linear infinite;
+}
+@keyframes weather-sun-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .compact-icon-img {
-    filter: drop-shadow(0 0 10px rgba(245, 158, 11, 0.32));
-  }
+/* 多云微动效：云层横向漂移 2~3px */
+.weather-visual-icon.weather-cloudy .compact-icon-img {
+  animation: weather-cloud-drift 7s ease-in-out infinite alternate;
+}
+@keyframes weather-cloud-drift {
+  0% { transform: translateX(-2px); }
+  100% { transform: translateX(2px); }
+}
+
+[data-theme="dark"] .compact-icon-img {
+  filter: drop-shadow(0 2px 10px rgba(0, 0, 0, 0.3));
 }
 
 .weather-compact-meta {
@@ -1843,11 +1895,11 @@ button:disabled { opacity: .45; cursor: default; }
 .weather-compact-clock-row {
   display: flex;
   align-items: baseline;
-  gap: 7px;
+  gap: 8px;
 }
 
 .weather-compact-time {
-  font-size: 21px;
+  font-size: 22px;
   font-weight: 700;
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
@@ -1866,29 +1918,40 @@ button:disabled { opacity: .45; cursor: default; }
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--text-secondary);
   line-height: 1.2;
 }
 
 .weather-compact-temp {
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 16px;
+  font-weight: 650;
   color: var(--text-primary);
   letter-spacing: -0.01em;
 }
 
 .weather-compact-sep {
   color: var(--text-muted);
-  opacity: 0.6;
+  opacity: 0.5;
 }
 
 .weather-compact-desc {
   color: var(--text-secondary);
+  font-weight: 400;
 }
 
 .weather-compact-city {
   color: var(--text-secondary);
+  font-weight: 400;
+}
+
+.weather-compact-greeting {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-muted);
+  opacity: 0.88;
+  line-height: 1.25;
+  margin-top: 1px;
 }
 
 /* 上半部：气象场景与文字 Hero 区（横向左右自然排布） */

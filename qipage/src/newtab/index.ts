@@ -1355,6 +1355,20 @@ function renderWeatherWidget(data: WeatherData) {
       glowTheme = 'cloudy';
     }
     weatherCompactIcon.setAttribute('data-weather-glow', glowTheme);
+    weatherCompactIcon.className = `weather-compact-icon weather-visual-icon weather-${glowTheme}`;
+  }
+
+  const greetingEl = document.getElementById('weather-compact-greeting');
+  if (greetingEl) {
+    if (!data.isDay) {
+      greetingEl.textContent = '“探索更深邃的真相。”';
+    } else if (data.conditionType === 'clear') {
+      greetingEl.textContent = '阳光正好，开始新探索吧！';
+    } else if (data.conditionType === 'rain' || data.conditionType === 'thunderstorm') {
+      greetingEl.textContent = '细雨微风，保持专注思考。';
+    } else {
+      greetingEl.textContent = '好问题，值得好答案。';
+    }
   }
 
   if (weatherCompactTemp) weatherCompactTemp.textContent = `${data.temperature}°`;
