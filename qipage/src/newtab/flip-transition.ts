@@ -8,37 +8,33 @@ export interface FlipBox {
 }
 
 export interface FlipStage {
-  box: FlipBox;
+  box?: FlipBox;
   front: HTMLElement;
   back: HTMLElement;
 }
 
 export interface FlipOptions {
   reducedMotion?: boolean;
-  /** 全量翻转前测量舞台并构建正反两面；返回 null 时退化为即时切换（reduced-motion 路径不会调用） */
+  /** 翻转前构建正反两面品牌视觉；返回 null 时退化为即时切换 */
   prepare: () => FlipStage | null;
-  /** 动画结束时原子提交目标 Provider（唯一修改真实 DOM 状态的时机） */
+  /** 动画结束时提交目标视觉（仅用于展示目标品牌 Hero，不得覆盖搜索目标） */
   onCommit: () => void;
   onDone?: (res: { cancelled: boolean }) => void;
 }
 
 /** 完整翻转时长，与 style.css 中 flip-rotate 的时长保持一致 */
 export const FLIP_DURATION_MS = 620;
-const REDUCED_FADE_OUT_MS = 100;
-const REDUCED_FADE_IN_MS = 110;
 
 /**
- * 单轴 3D 连续翻转 (Single-axis 3D Flip)。
+ * 仅品牌单轴 3D 翻转 (Brand-only 3D Flip)。
  *
- * 废弃了旧的“左右两块向中轴对折”的双面板 V-Fold 模型：
- *  - 整块 SearchStage（Brand Hero + Search Input）被视为一张薄玻璃屏，
- *    由 FrontFace(currentProvider) 与 BackFace(targetProvider) 两个面构成；
- *  - 只旋转父容器 .flip-card，rotateY 从 0° 连续到 180°，两面均 backface-visibility: hidden；
- *  - 不在 90° 停留，运动曲线快速跨越侧向，避免中轴竖线与抗锯齿残影；
- *  - Engine Switcher 不参与翻转（其 z-index 高于 overlay），Weather / Shortcuts 完全静止。
- *
- * 副作用隔离：overlay 以绝对定位锚定在 SearchStage 内，contain: layout paint 防止任何
- * 临时节点溢出到 viewport 左上角；动画结束后 overlay 被移除，真实 DOM 中不残留任何副本。
+ * 遵循 SPEC-1.0 UI-07：
+ *  - 仅翻转 BrandHero 舞台内的图标与文字；
+ *  - 搜索框、切换器、背景、快捷入口、顶部完全不参与翻转；
+ *  - 绝对不克隆搜索框或输入框 DOM 节点；
+ *  - 翻转临时层全部标记 aria-hidden="true"、inert 并禁用 pointer-events；
+ *  - 提供 cancel() 接口，在快速连点、resize、页面隐藏时立即清理副本；
+ *  - prefers-reduced-motion 直接切换，不执行 3D 变换。
  */
 export class FlipTransitionController {
   private stage: HTMLElement;
@@ -53,6 +49,14 @@ export class FlipTransitionController {
     return this.animating;
   }
 
+  cancel(): void {
+    if (this.currentCancelFn) {
+      const cancelFn = this.currentCancelFn;
+      this.currentCancelFn = null;
+      cancelFn();
+    }
+  }
+
   executeTransition(fromEngine: SearchEngine, toEngine: SearchEngine, options: FlipOptions): void {
     // 同一 Provider：无需动画，直接提交
     if (fromEngine === toEngine) {
@@ -61,10 +65,11 @@ export class FlipTransitionController {
       return;
     }
 
-    // 高频连续点击的兜底：取消上一次未完成的动画
+    // 高频连续点击的兜底：立即取消上一次未完成的动画并清理旧副本
     if (this.currentCancelFn) {
-      this.currentCancelFn();
+      const cancelFn = this.currentCancelFn;
       this.currentCancelFn = null;
+      cancelFn();
     }
 
     const isReduced = options.reducedMotion ?? (
@@ -89,33 +94,10 @@ export class FlipTransitionController {
     this.runFlip(prepared, options);
   }
 
-  /** prefers-reduced-motion 降级：200ms 透明度 + 微位移，不执行任何 3D 变换 */
+  /** prefers-reduced-motion 降级：SPEC-1.0 规定直接切换，不做 3D */
   private runReducedMotion(options: FlipOptions): void {
-    this.animating = true;
-    this.stage.classList.add('stage-fade-exit');
-
-    let timer1: ReturnType<typeof setTimeout> | null = null;
-    let timer2: ReturnType<typeof setTimeout> | null = null;
-
-    timer1 = setTimeout(() => {
-      options.onCommit();
-      this.stage.classList.remove('stage-fade-exit');
-      this.stage.classList.add('stage-fade-enter');
-      timer2 = setTimeout(() => {
-        this.stage.classList.remove('stage-fade-enter');
-        this.animating = false;
-        this.currentCancelFn = null;
-        options.onDone?.({ cancelled: false });
-      }, REDUCED_FADE_IN_MS);
-    }, REDUCED_FADE_OUT_MS);
-
-    this.currentCancelFn = () => {
-      if (timer1) clearTimeout(timer1);
-      if (timer2) clearTimeout(timer2);
-      this.stage.classList.remove('stage-fade-exit', 'stage-fade-enter');
-      this.animating = false;
-      options.onDone?.({ cancelled: true });
-    };
+    options.onCommit();
+    options.onDone?.({ cancelled: false });
   }
 
   private runFlip(prepared: FlipStage, options: FlipOptions): void {
@@ -124,20 +106,27 @@ export class FlipTransitionController {
 
     const overlay = document.createElement('div');
     overlay.className = 'flip-overlay';
-    // 定位完全交给 CSS inset:0 —— overlay 的 offset parent 就是 SearchStage，
-    // 若写入 viewport 坐标会把整个翻转面推离舞台（右下角）。
-    // box 仅用于计算两面内部各 slot 相对舞台的偏移。
+    overlay.setAttribute('aria-hidden', 'true');
+    overlay.setAttribute('inert', '');
+    overlay.style.pointerEvents = 'none';
 
     const card = document.createElement('div');
     card.className = 'flip-card';
 
     const front = prepared.front;
     front.classList.add('flip-face');
+    front.setAttribute('aria-hidden', 'true');
+    front.setAttribute('inert', '');
+    front.style.pointerEvents = 'none';
+
     const back = prepared.back;
     back.classList.add('flip-face', 'flip-face-back');
+    back.setAttribute('aria-hidden', 'true');
+    back.setAttribute('inert', '');
+    back.style.pointerEvents = 'none';
+
     card.appendChild(front);
     card.appendChild(back);
-
     overlay.appendChild(card);
 
     // 隐藏真实元素但保留其布局占位（绝不能 display:none）
@@ -174,7 +163,6 @@ export class FlipTransitionController {
 
     endTimer = setTimeout(() => {
       if (cancelled) return;
-      // 顺序：先原子提交目标状态 → 再移除临时层 → 最后恢复真实元素
       options.onCommit();
       cleanup();
       options.onDone?.({ cancelled: false });

@@ -33,7 +33,7 @@ import {
 } from '../utils/weather';
 import { renderBasmiliusIconHtml } from '../utils/weather-icons';
 import { BRAND_HERO_CONFIG } from './brand-hero-config';
-import { FlipTransitionController, type FlipBox, type FlipStage } from './flip-transition';
+import { FlipTransitionController, type FlipStage } from './flip-transition';
 
 // ==========================================
 // 状态管理
@@ -364,7 +364,9 @@ async function applyBackground(config: UserConfig) {
 // 统一规范：始终为 [Logo 在左] + [Wordmark 在右] 的 Brand Lockup 形式
 // Logo 视觉高度控制在文字视觉高度的 55%～65%，间距 16～24px
 // ==========================================
-function createBrandBackdropItem(engine: SearchEngine): HTMLDivElement {
+let heroIdCounter = 0;
+
+function createBrandBackdropItem(engine: SearchEngine, suffix?: string): HTMLDivElement {
   const cfg = BRAND_HERO_CONFIG[engine];
   const item = document.createElement('div');
   item.className = `brand-backdrop-item brand-hero-item brand-item-${engine}`;
@@ -372,10 +374,23 @@ function createBrandBackdropItem(engine: SearchEngine): HTMLDivElement {
 
   let content = '';
   if (cfg && cfg.hasLogo && cfg.svgSymbol) {
-    content += `<span class="brand-backdrop-symbol brand-hero-symbol" aria-hidden="true">${cfg.svgSymbol}</span>`;
+    let symbol = cfg.svgSymbol;
+    if (suffix) {
+      symbol = symbol.replace(/id="([^"]+)"/g, `id="$1-${suffix}"`);
+      symbol = symbol.replace(/url\(#([^)]+)\)/g, `url(#$1-${suffix})`);
+    }
+    content += `<span class="brand-backdrop-symbol brand-hero-symbol" aria-hidden="true">${symbol}</span>`;
   }
   const wordmark = cfg ? cfg.wordmark : engine;
-  content += `<span class="brand-backdrop-text brand-hero-wordmark">${wordmark}</span>`;
+  if (engine === 'google') {
+    content += `<div class="brand-google-lockup">
+      <span class="brand-backdrop-text brand-hero-wordmark">${wordmark}</span>
+      <span class="brand-hero-wordmark-dispersion" aria-hidden="true">${wordmark}</span>
+      <span class="brand-hero-wordmark-glow" aria-hidden="true"></span>
+    </div>`;
+  } else {
+    content += `<span class="brand-backdrop-text brand-hero-wordmark">${wordmark}</span>`;
+  }
 
   item.innerHTML = content;
   return item;
@@ -450,9 +465,31 @@ function initSearch() {
     requestAnimationFrame(() => updateGlider(initialTab, true));
   }
 
+  const brandHeroStage = document.getElementById('brand-backdrop') || document.getElementById('brand-hero-stage');
+  const flipController = brandHeroStage ? new FlipTransitionController(brandHeroStage) : null;
+  let visibleHeroEngine: SearchEngine = currentEngine;
+  let flipping = false;
+
   window.addEventListener('resize', () => {
+    if (flipping && flipController) {
+      flipController.cancel();
+      updateBrandBackdrop(currentEngine, true);
+      visibleHeroEngine = currentEngine;
+      flipping = false;
+      document.documentElement.classList.remove('flip-in-progress');
+    }
     const currentActive = Array.from(engineTabs).find(t => t.classList.contains('active'));
     if (currentActive) updateGlider(currentActive, true);
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && flipping && flipController) {
+      flipController.cancel();
+      updateBrandBackdrop(currentEngine, true);
+      visibleHeroEngine = currentEngine;
+      flipping = false;
+      document.documentElement.classList.remove('flip-in-progress');
+    }
   });
 
   if (document.fonts) {
@@ -462,78 +499,21 @@ function initSearch() {
     });
   }
 
-  const searchStage = document.getElementById('search-stage');
-  const flipController = searchStage ? new FlipTransitionController(searchStage) : null;
-  // 翻转时长的一半：指示器在中点滑动，视觉上滞后于点击
-  const GLIDER_MIDPOINT_MS = 300;
-
-  // 把真实元素克隆到一个绝对定位的翻转面内：slot 严格等于源元素自身的矩形
-  // （left/top 为相对舞台的偏移，width/height 为源尺寸），保证克隆与真实元素逐像素对齐。
-  function cloneIntoFace(face: HTMLElement, box: FlipBox, selector: string, slotClass: string) {
-    const src = document.querySelector<HTMLElement>(selector);
-    const slot = document.createElement('div');
-    slot.className = `flip-slot ${slotClass}`;
-    if (src) {
-      const r = src.getBoundingClientRect();
-      slot.style.left = `${r.left - box.left}px`;
-      slot.style.top = `${r.top - box.top}px`;
-      slot.style.width = `${r.width}px`;
-      slot.style.height = `${r.height}px`;
-    }
-    const outer = src ? src.cloneNode(true) as HTMLElement : document.createElement('div');
-    // 克隆只是视觉副本：移除 id，并清空可能带有的输入内容/清除按钮状态
-    outer.removeAttribute('id');
-    const input = outer.tagName === 'INPUT' ? outer as HTMLInputElement : outer.querySelector<HTMLInputElement>('input');
-    if (input) { input.removeAttribute('id'); input.value = ''; }
-    outer.querySelectorAll('.search-action-btn.hidden, #search-clear-btn').forEach(el => el.classList.add('hidden'));
-    slot.appendChild(outer);
-    face.appendChild(slot);
-  }
-
-  // 渲染某个引擎的 Hero：复用主渲染逻辑，再移除 id（避免克隆出重复 id）
-  function buildHeroSlot(face: HTMLElement, box: FlipBox, engine: SearchEngine, slotClass: string) {
-    const item = createBrandBackdropItem(engine);
-    item.classList.add('active');
-    item.removeAttribute('id');
-    const slot = document.createElement('div');
-    slot.className = `flip-slot ${slotClass}`;
-    const src = document.querySelector<HTMLElement>('.brand-hero-stage');
-    if (src) {
-      const r = src.getBoundingClientRect();
-      slot.style.top = `${r.top - box.top}px`;
-      slot.style.left = `${r.left - box.left}px`;
-      slot.style.width = `${r.width}px`;
-      slot.style.height = `${r.height}px`;
-    }
-    slot.appendChild(item);
-    face.appendChild(slot);
-  }
-
   function prepareFlipStage(fromEngine: SearchEngine, toEngine: SearchEngine): FlipStage | null {
-    if (!searchStage) return null;
-    const stageRect = searchStage.getBoundingClientRect();
+    if (!brandHeroStage) return null;
+    const stageRect = brandHeroStage.getBoundingClientRect();
     if (!stageRect.width || !stageRect.height) return null;
-    const box: FlipBox = { left: stageRect.left, top: stageRect.top, width: stageRect.width, height: stageRect.height };
 
-    const front = document.createElement('div');
-    buildHeroSlot(front, box, fromEngine, 'flip-slot-hero');
-    cloneIntoFace(front, box, '.search-box-wrapper', 'flip-slot-search');
+    const id = ++heroIdCounter;
+    const front = createBrandBackdropItem(fromEngine, `f${id}`);
+    front.classList.add('active');
+    front.removeAttribute('id');
 
-    const back = document.createElement('div');
-    buildHeroSlot(back, box, toEngine, 'flip-slot-hero');
-    cloneIntoFace(back, box, '.search-box-wrapper', 'flip-slot-search');
-    // 背面取目标引擎的占位符
-    const backInput = back.querySelector<HTMLInputElement>('input');
-    if (backInput) backInput.placeholder = SEARCH_PLACEHOLDERS[toEngine] || '';
+    const back = createBrandBackdropItem(toEngine, `b${id}`);
+    back.classList.add('active');
+    back.removeAttribute('id');
 
-    return { box, front, back };
-  }
-
-  function commitEngine(engine: SearchEngine) {
-    currentEngine = engine;
-    applyEngine(engine);
-    updateBrandBackdrop(engine, true);
-    updateSearchPlaceholder();
+    return { front, back };
   }
 
   function activateTab(engine: SearchEngine) {
@@ -546,53 +526,55 @@ function initSearch() {
     if (tab) updateGlider(tab);
   }
 
-  let flipping = false;
-  let pendingTarget: SearchEngine | null = null;
+  function switchEngine(target: SearchEngine) {
+    if (!target || (target === currentEngine && !flipping)) return;
+    const fromEngine = visibleHeroEngine;
 
-  function beginFlip(target: SearchEngine) {
-    const fromEngine = currentEngine;
+    // 1. 立即更新实际搜索目标、选中项、占位符、搜索品牌色 (SPEC-1.0 UI-07 #1)
+    currentEngine = target;
+    applyEngine(target);
+    activateTab(target);
+    updateSearchPlaceholder();
+
+    // prefers-reduced-motion 直接切换，不做 3D (UI-07 #7)
+    const isReduced = typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (isReduced || !flipController) {
+      if (flipController) flipController.cancel();
+      updateBrandBackdrop(target, true);
+      visibleHeroEngine = target;
+      flipping = false;
+      document.documentElement.classList.remove('flip-in-progress');
+      return;
+    }
+
+    // 2. 动画只控制视觉；快速切换最后选择生效，取消旧任务并清理副本 (UI-07 #2, #4)
     flipping = true;
     document.documentElement.classList.add('flip-in-progress');
-    if (flipController) {
-      flipController.executeTransition(fromEngine, target, {
-        prepare: () => prepareFlipStage(fromEngine, target),
-        onCommit: () => commitEngine(target),
-        onDone: () => {
-          document.documentElement.classList.remove('flip-in-progress');
+
+    flipController.executeTransition(fromEngine, target, {
+      prepare: () => prepareFlipStage(fromEngine, target),
+      onCommit: () => {
+        // 完成回调只更新视觉，绝不回写/覆盖搜索目标 (UI-07 #2)
+        updateBrandBackdrop(target, true);
+        visibleHeroEngine = target;
+      },
+      onDone: (res) => {
+        if (!res.cancelled) {
           flipping = false;
-          // 保证指示器与真实状态一致（reduced-motion 路径没有中点滑动，必须在此收口）
-          activateTab(currentEngine);
-          const last = Array.from(engineTabs).find(t => t.classList.contains('active'));
-          if (last) updateGlider(last, true);
-          if (document.activeElement === searchInput || document.body === document.activeElement) {
-            searchInput.focus();
-          }
-          if (pendingTarget && pendingTarget !== currentEngine) {
-            const next = pendingTarget;
-            pendingTarget = null;
-            beginFlip(next);
-          } else {
-            pendingTarget = null;
-          }
+          document.documentElement.classList.remove('flip-in-progress');
         }
-      });
-    } else {
-      commitEngine(target);
-      activateTab(target);
-      document.documentElement.classList.remove('flip-in-progress');
-      flipping = false;
-    }
-    // 正常翻转路径：指示器在中点才滑动到目标，形成“视觉滞后于点击”的系统感
-    setTimeout(() => { if (flipping) activateTab(target); }, GLIDER_MIDPOINT_MS);
+      }
+    });
   }
 
   engineTabs.forEach((tab) => {
     tab.addEventListener('click', () => {
       const engine = tab.dataset.engine as SearchEngine;
-      if (!engine || engine === currentEngine) return;
-      // 动画进行中：只记住最新目标，绝不并行启动第二套翻转
-      if (flipping) { pendingTarget = engine; return; }
-      beginFlip(engine);
+      if (!engine) return;
+      switchEngine(engine);
     });
   });
 
@@ -605,7 +587,7 @@ function initSearch() {
 
   searchInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
-      if (isComposing || e.isComposing) return;
+      if (isComposing || e.isComposing || (e as any).keyCode === 229) return;
       e.preventDefault();
       executeSearch();
     }
@@ -685,6 +667,17 @@ async function executeSearch() {
   }
 }
 
+function getBrandScaleClass(url: string, name: string, hasCustomIcon: boolean): string {
+  if (hasCustomIcon) return '';
+  const u = (url || '').toLowerCase();
+  const n = (name || '').toLowerCase();
+  const isCompact = u.includes('github.com') || u.includes('x.com') || u.includes('twitter.com') || u.includes('grok.com') || n === 'github' || n === 'x' || n === 'grok';
+  if (isCompact) return 'shortcut-icon-scale-compact';
+  const isExpanded = u.includes('google.') || u.includes('bilibili.com') || u.includes('v2ex.com') || u.includes('zhihu.com') || u.includes('weibo.com') || n === 'google' || n.includes('哔哩') || n === 'v2ex';
+  if (isExpanded) return 'shortcut-icon-scale-expanded';
+  return '';
+}
+
 // ==========================================
 // 快捷方式渲染（统一高清渲染器）
 // ==========================================
@@ -696,6 +689,8 @@ function renderIconIntoContainer(container: HTMLElement, url: string, name: stri
   container.append(fallback);
   const candidates = [customIcon, getFaviconUrl(url, 128)].filter(Boolean) as string[];
   const img = document.createElement('img'); img.className = 'shortcut-icon-img'; img.alt = name; img.draggable = false;
+  const scaleCls = getBrandScaleClass(url, name, Boolean(customIcon));
+  if (scaleCls) img.classList.add(scaleCls);
   img.onload = () => { if (container.contains(fallback)) { fallback.remove(); container.append(img); } };
   img.onerror = () => { const next = candidates.shift(); if (next) img.src = next; };
   const first = candidates.shift(); if (first) img.src = first;
@@ -735,6 +730,8 @@ async function fetchDialogIcons(origins?: string[]) {
   iconRequest = controller;
   btnFetchIcon.disabled = true;
   iconStatus.textContent = '正在获取图标（聚合品牌库与多源服务）…';
+  iconCandidates.replaceChildren();
+  iconPermissions.replaceChildren();
 
   try {
     // 1. 国内外品牌大库矢量匹配（涵盖主流国内平台与国际大牌）
@@ -744,8 +741,9 @@ async function fetchDialogIcons(origins?: string[]) {
 
     // 3. 网站原站深度 HTML / Apple-Touch-Icon / Manifest 提取（若获得权限）
     let inPageResult: { candidates: IconCandidate[]; permissionOrigins: string[] } = { candidates: [], permissionOrigins: [] };
+    let granted = false;
     try {
-      const granted = await chrome.permissions.request({ origins: origins || [`${new URL(url).origin}/*`] });
+      granted = await chrome.permissions.request({ origins: origins || [`${new URL(url).origin}/*`] });
       if (granted && !controller.signal.aborted) {
         inPageResult = await discoverIcons(url, controller.signal);
       }
@@ -757,12 +755,10 @@ async function fetchDialogIcons(origins?: string[]) {
     const brandCandidates = await brandTask;
     if (controller.signal.aborted) return;
 
-    // 聚合去重：品牌官方矢量优先，原站深度声明次之，主流高清在线源补充
-    const allCandidates: IconCandidate[] = [
-      ...brandCandidates,
-      ...inPageResult.candidates,
-      ...onlineChannels
-    ];
+    // 聚合去重：品牌官方矢量与原站深度声明优先；未发现原站深度图标时使用主流高清在线源补充
+    const allCandidates: IconCandidate[] = (brandCandidates.length > 0 || inPageResult.candidates.length > 0)
+      ? [...brandCandidates, ...inPageResult.candidates]
+      : onlineChannels;
 
     const seen = new Set<string>();
     const candidates: IconCandidate[] = [];
@@ -774,9 +770,9 @@ async function fetchDialogIcons(origins?: string[]) {
       }
     }
 
-    iconStatus.textContent = candidates.length
+    iconStatus.textContent = `${granted ? '' : '未授权网站访问；'}${candidates.length
       ? `已通过多渠道找到 ${candidates.length} 个图标方案，点击即可选用`
-      : '未获取到匹配图标，可直接上传本地图片';
+      : '未获取到匹配图标，可直接上传本地图片'}`;
 
     for (const candidate of candidates) {
       const button = document.createElement('button');

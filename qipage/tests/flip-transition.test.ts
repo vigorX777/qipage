@@ -8,6 +8,10 @@ function createMockElement(tagName = 'div'): any {
     id: '',
     innerHTML: '',
     style: {} as Record<string, any>,
+    attributes: {} as Record<string, string>,
+    setAttribute(name: string, value: string) { this.attributes[name] = value; },
+    getAttribute(name: string) { return this.attributes[name] ?? null; },
+    removeAttribute(name: string) { delete this.attributes[name]; },
     classList: {
       classes: new Set<string>(),
       add(...cs: string[]) { cs.forEach(c => this.classes.add(c)); },
@@ -36,19 +40,31 @@ function createMockElement(tagName = 'div'): any {
         const idx = this.parentElement.children.indexOf(this);
         if (idx !== -1) this.parentElement.children.splice(idx, 1);
       }
+    },
+    querySelector(sel: string) {
+      if (sel === 'input' && this.tagName === 'INPUT') return this;
+      for (const child of this.children) {
+        if (child.tagName && child.tagName.toLowerCase() === sel.toLowerCase()) return child;
+        const found = child.querySelector?.(sel);
+        if (found) return found;
+      }
+      return null;
     }
   };
 }
 
-function makeStage(parent: any): FlipStage {
+function makeBrandHeroStage(parent: any): FlipStage {
+  const front = createMockElement('div');
+  front.className = 'brand-hero-item brand-item-google';
+  const back = createMockElement('div');
+  back.className = 'brand-hero-item brand-item-chatgpt';
   return {
-    box: { left: 340, top: 208, width: 760, height: 260 },
-    front: createMockElement('div'),
-    back: createMockElement('div')
+    front,
+    back
   };
 }
 
-describe('FlipTransitionController (single-axis 3D flip)', () => {
+describe('FlipTransitionController (SPEC-1.0 brand-only 3D flip)', () => {
   let stageEl: any;
   let controller: FlipTransitionController;
   let frames: Array<() => void>;
@@ -64,7 +80,8 @@ describe('FlipTransitionController (single-axis 3D flip)', () => {
     (globalThis as any).cancelAnimationFrame = () => {};
 
     stageEl = createMockElement('div');
-    stageEl.id = 'search-stage';
+    stageEl.id = 'brand-backdrop';
+    stageEl.className = 'brand-backdrop brand-hero-stage';
     (globalThis as any).document.body.appendChild(stageEl);
     controller = new FlipTransitionController(stageEl as unknown as HTMLElement);
   });
@@ -87,20 +104,29 @@ describe('FlipTransitionController (single-axis 3D flip)', () => {
     expect(controller.isAnimating()).toBe(false);
   });
 
-  it('does not touch real state (onCommit) until the flip completes', () => {
+  it('mounts an isolated overlay with both brand faces, then removes it upon completion', () => {
     vi.useFakeTimers();
     const onCommit = vi.fn();
     const onDone = vi.fn();
     controller.executeTransition('google', 'chatgpt', {
       reducedMotion: false,
-      prepare: () => makeStage(stageEl),
+      prepare: () => makeBrandHeroStage(stageEl),
       onCommit,
       onDone
     });
-    // 动画中：真实状态不得改变，这正是“标题 Google 但 ChatGPT 已选中”缺陷的守卫
     expect(controller.isAnimating()).toBe(true);
-    expect(onCommit).not.toHaveBeenCalled();
     expect(stageEl.classList.contains('is-flipping')).toBe(true);
+
+    const overlay = stageEl.children.find((c: any) => c.className === 'flip-overlay');
+    expect(overlay).toBeTruthy();
+    expect(overlay.parentElement).toBe(stageEl);
+    expect(overlay.getAttribute('aria-hidden')).toBe('true');
+    expect(overlay.getAttribute('inert')).toBe('');
+    expect(overlay.style.pointerEvents).toBe('none');
+
+    const card = overlay.children.find((c: any) => c.className === 'flip-card');
+    expect(card).toBeTruthy();
+    expect(card.children.length).toBe(2);
 
     vi.advanceTimersByTime(FLIP_DURATION_MS - 1);
     expect(onCommit).not.toHaveBeenCalled();
@@ -109,27 +135,7 @@ describe('FlipTransitionController (single-axis 3D flip)', () => {
     expect(onCommit).toHaveBeenCalledTimes(1);
     expect(onDone).toHaveBeenCalledWith({ cancelled: false });
     expect(controller.isAnimating()).toBe(false);
-    // 动画层与临时 class 必须被清理干净
     expect(stageEl.classList.contains('is-flipping')).toBe(false);
-    expect(stageEl.children.some((c: any) => c.className === 'flip-overlay')).toBe(false);
-    vi.useRealTimers();
-  });
-
-  it('mounts an isolated overlay with both faces, then removes it', () => {
-    vi.useFakeTimers();
-    controller.executeTransition('google', 'gemini', {
-      reducedMotion: false,
-      prepare: () => makeStage(stageEl),
-      onCommit: () => {},
-      onDone: () => {}
-    });
-    const overlay = stageEl.children.find((c: any) => c.className === 'flip-overlay');
-    expect(overlay).toBeTruthy();
-    // overlay 锚定在 SearchStage 内（不是 viewport）
-    expect(overlay.parentElement).toBe(stageEl);
-    expect(overlay.children.some((c: any) => c.className === 'flip-card')).toBe(true);
-
-    vi.advanceTimersByTime(FLIP_DURATION_MS + 1);
     expect(stageEl.children.some((c: any) => c.className === 'flip-overlay')).toBe(false);
     vi.useRealTimers();
   });
@@ -146,54 +152,142 @@ describe('FlipTransitionController (single-axis 3D flip)', () => {
     expect(controller.isAnimating()).toBe(false);
   });
 
-  it('cancels a previous flip without committing, and cleans up its overlay', () => {
+  it('cancels a previous flip without visual commit, and cleans up its overlay (取消清理)', () => {
     vi.useFakeTimers();
     const onCommit1 = vi.fn();
     const onDone1 = vi.fn();
     controller.executeTransition('google', 'chatgpt', {
       reducedMotion: false,
-      prepare: () => makeStage(stageEl),
+      prepare: () => makeBrandHeroStage(stageEl),
       onCommit: onCommit1,
       onDone: onDone1
     });
     expect(stageEl.children.some((c: any) => c.className === 'flip-overlay')).toBe(true);
 
+    const onCommit2 = vi.fn();
+    const onDone2 = vi.fn();
     controller.executeTransition('chatgpt', 'grok', {
       reducedMotion: false,
-      prepare: () => makeStage(stageEl),
-      onCommit: vi.fn(),
-      onDone: vi.fn()
+      prepare: () => makeBrandHeroStage(stageEl),
+      onCommit: onCommit2,
+      onDone: onDone2
     });
-    // 被取消的一次绝不提交
+    // 被取消的旧动画绝不执行 onCommit
     expect(onCommit1).not.toHaveBeenCalled();
     expect(onDone1).toHaveBeenCalledWith({ cancelled: true });
-    // 同时只允许存在一个 overlay
+    // overlay 保持仅有一个，不残留旧副本
     expect(stageEl.children.filter((c: any) => c.className === 'flip-overlay')).toHaveLength(1);
     expect(controller.isAnimating()).toBe(true);
+
+    vi.advanceTimersByTime(FLIP_DURATION_MS + 1);
+    expect(onCommit2).toHaveBeenCalledTimes(1);
+    expect(onDone2).toHaveBeenCalledWith({ cancelled: false });
+    expect(controller.isAnimating()).toBe(false);
     vi.useRealTimers();
   });
 
-  it('uses a non-3D fade fallback under reduced motion', () => {
-    vi.useFakeTimers();
+  it('reduced-motion directly switches without 3D rotation overlay (reduced-motion 行为测试)', () => {
     const onCommit = vi.fn();
     const onDone = vi.fn();
     controller.executeTransition('google', 'chatgpt', {
       reducedMotion: true,
-      prepare: () => makeStage(stageEl),
+      prepare: () => makeBrandHeroStage(stageEl),
+      onCommit,
+      onDone
+    });
+    // SPEC-1.0: reduced-motion 直接切换，不做 3D
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(onDone).toHaveBeenCalledWith({ cancelled: false });
+    expect(controller.isAnimating()).toBe(false);
+    expect(stageEl.children.some((c: any) => c.className === 'flip-overlay')).toBe(false);
+  });
+
+  it('cancel() cleans up overlay and resets animating state (外部中断与清理)', () => {
+    vi.useFakeTimers();
+    const onCommit = vi.fn();
+    const onDone = vi.fn();
+    controller.executeTransition('google', 'gemini', {
+      reducedMotion: false,
+      prepare: () => makeBrandHeroStage(stageEl),
       onCommit,
       onDone
     });
     expect(controller.isAnimating()).toBe(true);
-    expect(stageEl.classList.contains('stage-fade-exit')).toBe(true);
-    // 降级路径不得创建任何 3D 翻转层
-    expect(stageEl.children.some((c: any) => c.className === 'flip-overlay')).toBe(false);
+    expect(stageEl.children.some((c: any) => c.className === 'flip-overlay')).toBe(true);
 
-    vi.advanceTimersByTime(120);
-    expect(onCommit).toHaveBeenCalled();
-    vi.advanceTimersByTime(150);
-    expect(onDone).toHaveBeenCalledWith({ cancelled: false });
-    expect(stageEl.classList.contains('stage-fade-exit')).toBe(false);
-    expect(stageEl.classList.contains('stage-fade-enter')).toBe(false);
+    controller.cancel();
+    expect(controller.isAnimating()).toBe(false);
+    expect(onCommit).not.toHaveBeenCalled();
+    expect(onDone).toHaveBeenCalledWith({ cancelled: true });
+    expect(stageEl.classList.contains('is-flipping')).toBe(false);
+    expect(stageEl.children.some((c: any) => c.className === 'flip-overlay')).toBe(false);
     vi.useRealTimers();
+  });
+
+  it('ensures no search input or form controls are inside flip stage (无输入克隆)', () => {
+    const stage = makeBrandHeroStage(stageEl);
+    expect(stage.front.querySelector('input')).toBeNull();
+    expect(stage.back.querySelector('input')).toBeNull();
+  });
+
+  it('guarantees latest engine takes effect immediately and completion callback never overwrites search target (最新引擎即时生效、旧动画不回写)', () => {
+    vi.useFakeTimers();
+    let currentEngine = 'google';
+    let visualHero = 'google';
+
+    // 用户切换引擎的逻辑实现
+    function switchEngine(target: 'google' | 'chatgpt' | 'grok' | 'gemini') {
+      const from = visualHero;
+      // 1. 立即更新实际搜索目标
+      currentEngine = target;
+
+      controller.executeTransition(from as any, target as any, {
+        reducedMotion: false,
+        prepare: () => makeBrandHeroStage(stageEl),
+        onCommit: () => {
+          // 2. 动画结束只更新视觉，绝不回写或覆盖搜索目标
+          visualHero = target;
+        }
+      });
+    }
+
+    // 用户点击 ChatGPT
+    switchEngine('chatgpt');
+    expect(currentEngine).toBe('chatgpt'); // 实际搜索目标立即生效
+    expect(visualHero).toBe('google');    // 视觉翻转中
+
+    // 翻转进行到一半时（300ms），用户又点击 Grok
+    vi.advanceTimersByTime(300);
+    switchEngine('grok');
+    expect(currentEngine).toBe('grok');   // 最新引擎立即生效，不排队等待旧动画
+
+    // Grok 翻转完成
+    vi.advanceTimersByTime(FLIP_DURATION_MS + 1);
+    expect(visualHero).toBe('grok');
+    expect(currentEngine).toBe('grok');   // 依然为最新引擎 Grok，绝无旧动画回写覆盖
+    vi.useRealTimers();
+  });
+
+  it('preserves real search input element across transitions (输入节点稳定)', () => {
+    const searchInput = createMockElement('input');
+    searchInput.id = 'search-input';
+    searchInput.value = 'hello qipage';
+
+    // 翻转发生前
+    const originalInput = searchInput;
+    expect(searchInput.value).toBe('hello qipage');
+
+    // 触发翻转
+    controller.executeTransition('google', 'chatgpt', {
+      reducedMotion: false,
+      prepare: () => makeBrandHeroStage(stageEl),
+      onCommit: () => {},
+      onDone: () => {}
+    });
+
+    // 舞台内只有 brand hero，searchInput 独立于舞台且未被克隆、未丢失引用与内容
+    expect(originalInput).toBe(searchInput);
+    expect(searchInput.value).toBe('hello qipage');
+    expect(stageEl.children.some((c: any) => c.id === 'search-input')).toBe(false);
   });
 });

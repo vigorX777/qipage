@@ -14,7 +14,6 @@ export function createShortcutGrid(options: {
   const widthSource = options.widthSource ?? grid.parentElement!;
   let items: ShortcutItem[] = [], layout: ShortcutLayout, page = 0;
   let metric = { columns: 6, capacity: 18, pages: 1, cell: 90 };
-  let visualColumns = 6;
   let gesture: { id: string; x: number; y: number; pointer: number; active: boolean; insertion: number } | null = null;
   let ghost: HTMLElement | null = null;
   let keyboard: { id: string; original: ShortcutItem[] } | null = null;
@@ -37,9 +36,7 @@ export function createShortcutGrid(options: {
     measure();
     const onPage = items.slice(page * metric.capacity, (page + 1) * metric.capacity);
     const usedRows = Math.ceil(onPage.length / metric.columns);
-    // 单行时只保留实际使用的列，使 Dock 紧贴内容（fit-content）；多行时保持规则网格
-    visualColumns = usedRows === 1 ? Math.max(1, Math.min(metric.columns, onPage.length)) : metric.columns;
-    grid.style.gridTemplateColumns = `repeat(${visualColumns}, ${metric.cell}px)`;
+    grid.style.gridTemplateColumns = `repeat(${metric.columns}, ${metric.cell}px)`;
     grid.style.minHeight = `${gridMinHeight(layout, usedRows)}px`;
     grid.style.setProperty('--icon-size', `${layout.iconSize}px`);
     grid.style.setProperty('--icon-radius', `${layout.iconRadius}%`);
@@ -106,7 +103,7 @@ export function createShortcutGrid(options: {
     } else if (keyboard?.id === id && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
       event.preventDefault();
       const from = items.findIndex(item => item.id === id);
-      const delta = ({ ArrowLeft: -1, ArrowRight: 1, ArrowUp: -visualColumns, ArrowDown: visualColumns })[event.key]!;
+      const delta = ({ ArrowLeft: -1, ArrowRight: 1, ArrowUp: -metric.columns, ArrowDown: metric.columns })[event.key]!;
       const to = Math.max(0, Math.min(items.length - 1, from + delta));
       items = insertShortcut(items, id, to + (to > from ? 1 : 0));
       page = Math.floor(to / metric.capacity); render(id); status.textContent = `第 ${to + 1} 位`;
