@@ -10,21 +10,23 @@ export const DEFAULT_SHORTCUTS: ShortcutItem[] = [
 ];
 
 export const DEFAULT_GRADIENTS_LIGHT = [
-  'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-  'linear-gradient(135deg, #2af598 0%, #009efd 100%)',
-  'linear-gradient(135deg, #ff9a9e 0%, #fecfef 99%, #fecfef 100%)',
-  'linear-gradient(135deg, #a1c4fd 0%, #c2e9fb 100%)',
-  'linear-gradient(135deg, #e0c3fc 0%, #8ec5fc 100%)',
-  'linear-gradient(135deg, #fbc2eb 0%, #a6c1ee 100%)'
+  'linear-gradient(135deg, #f8fafc 0%, #e8edf3 50%, #d5dde6 100%)',
+  'linear-gradient(135deg, #fdf8f2 0%, #f7ece0 50%, #eddcc8 100%)',
+  'linear-gradient(135deg, #f2faf6 0%, #def2e8 50%, #c4e5d6 100%)',
+  'linear-gradient(135deg, #f3f8fd 0%, #e2effa 50%, #cbdff2 100%)',
+  'linear-gradient(135deg, #fdf4f5 0%, #f9e2e6 50%, #edd3df 100%)',
+  'linear-gradient(135deg, #f2faf8 0%, #dcf3ee 50%, #c1e7e0 100%)',
+  'linear-gradient(135deg, #f6f5fc 0%, #ece9f8 50%, #dad6f0 100%)'
 ];
 
 export const DEFAULT_GRADIENTS_DARK = [
-  'linear-gradient(135deg, #0f2027 0%, #203a43 50%, #2c5364 100%)',
-  'linear-gradient(135deg, #1f4037 0%, #99f2c8 100%)',
-  'linear-gradient(135deg, #141e30 0%, #243b55 100%)',
-  'linear-gradient(135deg, #232526 0%, #414345 100%)',
-  'linear-gradient(135deg, #16222a 0%, #3a6073 100%)',
-  'linear-gradient(135deg, #1e130c 0%, #9a8478 100%)'
+  'linear-gradient(135deg, #22272d 0%, #1c2025 50%, #15191e 100%)',
+  'linear-gradient(135deg, #30261d 0%, #261d15 50%, #1c150e 100%)',
+  'linear-gradient(135deg, #172d23 0%, #12221b 50%, #0e1914 100%)',
+  'linear-gradient(135deg, #18273b 0%, #131e2d 50%, #0e1622 100%)',
+  'linear-gradient(135deg, #321d26 0%, #26151c 50%, #1b0e14 100%)',
+  'linear-gradient(135deg, #142f2f 0%, #0f2323 50%, #0b1a1a 100%)',
+  'linear-gradient(135deg, #231b37 0%, #1a1429 50%, #130e1e 100%)'
 ];
 
 export const DEFAULT_CONFIG: UserConfig = {
@@ -36,20 +38,34 @@ export const DEFAULT_CONFIG: UserConfig = {
   bgGradientLight: DEFAULT_GRADIENTS_LIGHT[0],
   bgGradientDark: DEFAULT_GRADIENTS_DARK[0],
   bgMaskOpacity: 0,
-  weatherProvider: 'qweather',
-  qweatherApiKey: 'f94cdd0bff9d42f59472199049e2fa50',
-  qweatherApiHost: 'nf3wt4t4hr.re.qweatherapi.com',
-  amapApiKey: '',
+  multiEngineShortcut: 'Tab + Tab',
+  searchHistoryEnabled: true,
+  weatherEnabled: true,
+  weatherProvider: 'open-meteo',
+  qweatherApiKey: '',
+  qweatherApiHost: '',
   shortcuts: DEFAULT_SHORTCUTS
 };
 
 const STORAGE_KEY = 'qipage_user_config';
+
+function normalizeShortcut(val: unknown): string {
+  if (val === undefined || val === null) return 'Tab + Tab';
+  if (val === 'double-tab') return 'Tab + Tab';
+  if (val === 'alt-enter') return 'Alt + Enter';
+  if (val === 'alt-m') return 'Alt + M';
+  if (val === 'none') return '';
+  if (typeof val === 'string') return val.trim();
+  return 'Tab + Tab';
+}
 
 /**
  * 获取当前用户配置，保证深浅背景具备完整默认值
  */
 export function normalizeConfig(stored: Partial<UserConfig> | null = {}): UserConfig {
   stored ??= {};
+  const { amapApiKey: _retiredKey, ...supported } = stored as Partial<UserConfig> & { amapApiKey?: string };
+  stored = supported;
   return {
     ...DEFAULT_CONFIG, ...stored,
     theme: stored.bgType === 'browser' ? 'system' : stored.theme || DEFAULT_CONFIG.theme,
@@ -59,7 +75,9 @@ export function normalizeConfig(stored: Partial<UserConfig> | null = {}): UserCo
     bgGradientLight: stored.bgGradientLight || stored.bgGradient || DEFAULT_CONFIG.bgGradientLight,
     bgGradientDark: stored.bgGradientDark || DEFAULT_CONFIG.bgGradientDark,
     bgMaskOpacity: typeof stored.bgMaskOpacity === 'number' ? Math.max(0, Math.min(100, stored.bgMaskOpacity)) : DEFAULT_CONFIG.bgMaskOpacity,
-    weatherProvider: (stored.weatherProvider === 'qweather' || stored.weatherProvider === 'amap' || stored.weatherProvider === 'open-meteo')
+    multiEngineShortcut: normalizeShortcut(stored.multiEngineShortcut),
+    searchHistoryEnabled: stored.searchHistoryEnabled !== false,
+    weatherProvider: (stored.weatherProvider === 'qweather' || stored.weatherProvider === 'open-meteo')
       ? stored.weatherProvider
       : DEFAULT_CONFIG.weatherProvider,
     qweatherApiKey: typeof stored.qweatherApiKey === 'string' && stored.qweatherApiKey.trim() !== ''
@@ -68,7 +86,7 @@ export function normalizeConfig(stored: Partial<UserConfig> | null = {}): UserCo
     qweatherApiHost: typeof stored.qweatherApiHost === 'string' && stored.qweatherApiHost.trim() !== ''
       ? stored.qweatherApiHost.trim()
       : DEFAULT_CONFIG.qweatherApiHost,
-    amapApiKey: typeof stored.amapApiKey === 'string' ? stored.amapApiKey.trim() : '',
+    weatherEnabled: stored.weatherEnabled !== false,
     shortcuts: stored.shortcuts || structuredClone(DEFAULT_SHORTCUTS)
   };
 }

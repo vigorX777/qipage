@@ -43,7 +43,7 @@ with TemporaryDirectory(prefix='qipage-styles-') as profile,FixtureServer() as s
   page.locator('#btn-fetch-icon').click();expect(page.locator('#icon-status')).to_contain_text('找到',timeout=10000)
   assert '品牌图库 · github' in page.locator('#icon-candidates').inner_text()
   page.locator('#dialog-cancel-btn').click()
-  page.locator('#settings-open-btn').click();page.locator('[data-bg-type=browser]').click();page.locator('#settings-close-btn').click();page.wait_for_timeout(200)
+  page.locator('#settings-open-btn').click();page.locator('[data-background=default]').click();page.locator('[data-theme-val=system]').click();page.locator('#settings-close-btn').click();page.wait_for_timeout(200)
   facts=[]
   for scheme,expected in [('light',[255,255,255]),('dark',[18,18,18])]:
    c.set_default_timeout(10000);page.emulate_media(color_scheme=scheme);page.wait_for_timeout(200)

@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   createSessionTask,
+  claimInputRecovery,
   getSessionTaskByTab,
   removeSessionTask,
   cleanupExpiredTasks
@@ -53,6 +54,15 @@ describe('Session Tasks Storage', () => {
 
     const retrieved = await getSessionTaskByTab(202);
     expect(retrieved).toBeNull();
+  });
+
+  it('allows one persisted input recovery and prevents a reload loop', async () => {
+    await createSessionTask('grok', 'grok query', 204);
+
+    const first = await claimInputRecovery(204);
+    expect(first).toMatchObject({ status: 'pending', inputRetryCount: 1 });
+    expect((await getSessionTaskByTab(204))?.inputRetryCount).toBe(1);
+    expect(await claimInputRecovery(204)).toBeNull();
   });
 
   it('should treat task older than 10 minutes as expired', async () => {

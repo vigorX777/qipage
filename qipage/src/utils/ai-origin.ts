@@ -7,6 +7,7 @@ export function isAIServiceUrl(value: string, service: Exclude<SearchEngine, 'go
     if (service === 'chatgpt') return host === 'chatgpt.com' || host.endsWith('.chatgpt.com');
     if (service === 'grok') return host === 'grok.com' || host.endsWith('.grok.com') || host === 'x.com';
     if (service === 'gemini') return host === 'gemini.google.com';
+    if (service === 'deepseek') return host === 'chat.deepseek.com';
     return false;
   } catch { return false; }
 }

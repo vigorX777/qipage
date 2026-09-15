@@ -24,8 +24,16 @@ describe('BrandHero Lockup Specifications', () => {
     expect(grok.svgSymbol).toContain('var(--grok-grad-0');
   });
 
-  it('All 4 engines should define valid accent colors and placeholders', () => {
-    const engines = ['google', 'chatgpt', 'grok', 'gemini'] as const;
+  it('DeepSeek should have whale logo and DeepSeek wordmark', () => {
+    const deepseek = BRAND_HERO_CONFIG.deepseek;
+    expect(deepseek).toBeDefined();
+    expect(deepseek.hasLogo).toBe(true);
+    expect(deepseek.wordmark).toBe('DeepSeek');
+    expect(deepseek.svgSymbol).toContain('<svg');
+  });
+
+  it('All 5 engines should define valid accent colors and placeholders', () => {
+    const engines = ['google', 'chatgpt', 'grok', 'gemini', 'deepseek'] as const;
     for (const engine of engines) {
       const cfg = BRAND_HERO_CONFIG[engine];
       expect(cfg.accentColor).toBeTruthy();

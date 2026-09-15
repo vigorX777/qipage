@@ -8,8 +8,11 @@ describe('icon site permission does not widen AI execution scope', () => {
     expect(isAIServiceUrl('https://grok.com/', 'grok')).toBe(true);
     expect(isAIServiceUrl('https://x.com/', 'grok')).toBe(true);
     expect(isAIServiceUrl('https://gemini.google.com/', 'gemini')).toBe(true);
-    for (const url of ['https://chatgpt.com.evil.test/', 'https://evil.test/?chatgpt.com', 'http://chatgpt.com/', 'https://notchatgpt.com/']) {
+    expect(isAIServiceUrl('https://chat.deepseek.com/', 'deepseek')).toBe(true);
+    expect(isAIServiceUrl('https://deepseek.com/', 'deepseek')).toBe(false);
+    for (const url of ['https://chatgpt.com.evil.test/', 'https://evil.test/?chatgpt.com', 'http://chatgpt.com/', 'https://notchatgpt.com/', 'https://chat.deepseek.com.evil.test/']) {
       expect(isAIServiceUrl(url, 'chatgpt')).toBe(false);
+      expect(isAIServiceUrl(url, 'deepseek')).toBe(false);
     }
   });
   it('rejects a navigation that changes origin between checking and injection', async () => {

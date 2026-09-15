@@ -1,9 +1,10 @@
-import type { LibrarySelection, SearchEngine, ShortcutItem, UserConfig, ThemeMode, BackgroundType, WeatherProviderType } from '../types';
+import type { LibrarySelection, SearchEngine, AIService, MultiSearchBatch, ShortcutItem, UserConfig, ThemeMode, WeatherProviderType } from '../types';
 import {
   getConfig,
   normalizeConfig,
   saveConfig,
   onConfigChange,
+  DEFAULT_CONFIG,
   DEFAULT_GRADIENTS_LIGHT,
   DEFAULT_GRADIENTS_DARK
 } from '../storage/config';
@@ -14,7 +15,8 @@ import { processIconFile } from '../utils/icons';
 import { getBrandCandidates, getOnlineFaviconChannels } from '../utils/brand-icons';
 import { discoverIcons, type IconCandidate } from '../utils/icon-discovery';
 import { appearance } from '../utils/appearance';
-import { normalizeLayout, sameShortcuts, type ShortcutLayout } from '../utils/layout';
+import { normalizeLayout, sameShortcuts } from '../utils/layout';
+import { DENSITIES, backgroundPatch, selectedBackground, themePatch } from './settings-options';
 import { createShortcutGrid } from './shortcut-grid';
 import {
   detectLocation,
@@ -26,6 +28,7 @@ import {
   calculateCurrentTempIndicator,
   createGradientString,
   saveCustomLocation,
+  getSavedLocation,
   clearCustomLocation,
   searchCityLocation,
   POPULAR_CITIES,
@@ -34,6 +37,18 @@ import {
 import { renderBasmiliusIconHtml } from '../utils/weather-icons';
 import { BRAND_HERO_CONFIG } from './brand-hero-config';
 import { FlipTransitionController, EngineSwitchCoordinator, type FlipStage } from './flip-transition';
+import {
+  createShortcutMatcher,
+  formatBinding,
+  parseShortcut,
+  stepFromEvent,
+  TWO_STEP_MAX_MS,
+  type ShortcutStep
+} from './shortcut-binding';
+import { createResultWorkspace, buildDiagnosticsReport } from './result-workspace';
+import { RESULT_PULSE_MAX_MS, resultBatchNeedsPulse } from './result-pulse';
+import { ALL_RESULT_ORIGINS, hasResultPermission, RESULT_ORIGINS } from '../utils/result-permissions';
+import { addSearchHistory, clearSearchHistory, getSearchHistory, type SearchHistoryEntry } from '../storage/search-history';
 
 // ==========================================
 // 状态管理
@@ -53,30 +68,21 @@ let currentDialogCustomIcon: string | null = null;
 let currentDialogLibraryIcon: LibrarySelection | undefined;
 let currentDialogBgColor: string | undefined = undefined;
 let currentWeatherData: WeatherData | null = null;
-
-const AI_ORIGINS: Record<'chatgpt' | 'grok' | 'gemini', string[]> = {
-  chatgpt: ['https://chatgpt.com/*', 'https://*.chatgpt.com/*'],
-  grok: ['https://grok.com/*', 'https://*.grok.com/*', 'https://x.com/*'],
-  gemini: ['https://gemini.google.com/*']
-};
-
-const COLOR_PRESETS_LIGHT = [
-  { color: '#f8fafc', name: '极简灰白' },
-  { color: '#f1f5f9', name: '石板浅灰' },
-  { color: '#e2e8f0', name: '冷银灰' },
-  { color: '#fef3c7', name: '暖阳米杏' },
-  { color: '#ecfdf5', name: '薄荷淡青' },
-  { color: '#eff6ff', name: '冰川淡蓝' }
-];
-
-const COLOR_PRESETS_DARK = [
-  { color: '#0f172a', name: '曜石暗黑' },
-  { color: '#181825', name: '深邃夜空' },
-  { color: '#111827', name: '极夜玄黑' },
-  { color: '#020617', name: '纯黑之境' },
-  { color: '#1e293b', name: '深岩灰蓝' },
-  { color: '#1e1e2e', name: '暗幕魅影' }
-];
+let multiEngineEnabled = false;
+let isSubmittingSearch = false;
+let lastSubmittedQuery = '';
+let lastSubmittedAt = 0;
+let currentNewtabId: number | undefined;
+let latestResultCreatedAt = 0;
+let activeResultBatch: MultiSearchBatch | null = null;
+let resultPulseTimer: number | undefined;
+let resultPulseRunning = false;
+let resultPulseRenewal: { batchId: string; expiresAt: number } | undefined;
+let acceptedResultBatchId: string | undefined;
+let clearedResultBatchId: string | undefined;
+const RESULT_PULSE_TIMEOUT_MS = 3500;
+/** 同一问题在该时间窗内重复提交只派发一次，避免快速回车重复开页。 */
+const SUBMIT_DEDUPE_MS = 1200;
 
 // ==========================================
 // DOM 元素引用
@@ -90,8 +96,96 @@ const iconMoon = document.getElementById('icon-theme-moon') as unknown as SVGEle
 
 const searchInput = document.getElementById('search-input') as HTMLInputElement;
 const searchClearBtn = document.getElementById('search-clear-btn') as HTMLButtonElement;
+const searchMultiToggle = document.getElementById('search-multi-toggle') as HTMLButtonElement | null;
 const searchSubmitBtn = document.getElementById('search-submit-btn') as HTMLButtonElement;
+const searchHistoryToggle = document.getElementById('search-history-toggle') as HTMLButtonElement | null;
+const searchHistoryPanel = document.getElementById('search-history-panel') as HTMLElement | null;
+const searchHistoryList = document.getElementById('search-history-list') as HTMLElement | null;
+const searchHistoryClear = document.getElementById('search-history-clear') as HTMLButtonElement | null;
 const engineTabs = document.querySelectorAll<HTMLButtonElement>('.engine-tab');
+const resultWorkspaceRoot = document.getElementById('result-workspace') as HTMLElement;
+const resultWorkspaceRestore = document.getElementById('result-workspace-restore') as HTMLButtonElement | null;
+const resultWorkspaceClear = document.getElementById('result-workspace-clear') as HTMLButtonElement | null;
+const resultWorkspaceCollapsed = document.getElementById('result-workspace-collapsed') as HTMLElement | null;
+
+function cloneEngineIcon(engine: SearchEngine): Node | null {
+  const source = document.querySelector<HTMLElement>(`.engine-tab[data-engine="${engine}"] .engine-tab-icon`);
+  if (!source) return null;
+  const clone = source.cloneNode(true) as HTMLElement;
+  for (const element of clone.querySelectorAll<HTMLElement>('[id]')) {
+    const previous = element.id;
+    const next = `${previous}-result-${engine}`;
+    element.id = next;
+    for (const target of clone.querySelectorAll<HTMLElement>('[fill], [stroke]')) {
+      if (target.getAttribute('fill') === `url(#${previous})`) target.setAttribute('fill', `url(#${next})`);
+      if (target.getAttribute('stroke') === `url(#${previous})`) target.setAttribute('stroke', `url(#${next})`);
+    }
+  }
+  return clone;
+}
+
+const resultWorkspace = createResultWorkspace({
+  root: resultWorkspaceRoot,
+  restoreButton: resultWorkspaceRestore,
+  clearButton: resultWorkspaceClear,
+  collapsedRoot: resultWorkspaceCollapsed,
+  iconFor: cloneEngineIcon,
+  onOpen: (batchId, engine) => {
+    void chrome.runtime.sendMessage({ type: 'ACTIVATE_RESULT_TAB', batchId, engine });
+  },
+  onRefreshAll: async batchId => {
+    resultPulseRenewal = { batchId, expiresAt: Date.now() + RESULT_PULSE_MAX_MS };
+    try {
+      const response = await chrome.runtime.sendMessage({ type: 'RE_COLLECT_BATCH', batchId }) as {
+        success?: boolean;
+        refreshed?: number;
+        failed?: number;
+      } | undefined;
+      if (!response?.success) {
+        showToast('刷新失败：没有可读取的结果页面', 5000);
+        return;
+      }
+      const failed = response.failed ?? 0;
+      showToast(failed > 0
+        ? `已刷新 ${response.refreshed ?? 0} 个页面，${failed} 个页面暂时无法读取`
+        : '已重新读取全部结果页面');
+    } catch {
+      showToast('刷新失败，请稍后再试');
+    }
+  },
+  onClear: async batchId => {
+    try {
+      const response = await chrome.runtime.sendMessage({ type: 'CLEAR_RESULT_BATCH', batchId });
+      if (!response?.success) {
+        showToast('关闭失败，请稍后再试');
+        return false;
+      }
+      clearedResultBatchId = batchId;
+      activeResultBatch = null;
+      acceptedResultBatchId = undefined;
+      resultPulseRenewal = undefined;
+      stopResultPulse();
+      showToast('已清空当前多引擎结果');
+      return true;
+    } catch {
+      showToast('关闭失败，请稍后再试');
+      return false;
+    }
+  },
+  // 一键诊断：把当前批次的阶段与取样整理成 JSON，让用户不必打开 Service Worker
+  // 控制台（Chrome 还会拦截那里的粘贴）。只含计数与状态，不含问题或回答正文。
+  diagnosticsReport: batch => buildDiagnosticsReport(batch, chrome.runtime.getManifest().version),
+  onCopy: text => {
+    navigator.clipboard.writeText(text).then(
+      () => showToast('内容已复制到剪贴板'),
+      () => showToast('复制失败，请手动选择内容复制')
+    );
+  },
+  /** 结果区出现时进入阅读布局：顶部收紧、快捷方式上移，为回答腾出高度。 */
+  onLayoutChange: active => {
+    document.body.classList.toggle('reading-layout', active);
+  }
+});
 
 const shortcutsGrid = document.getElementById('shortcuts-grid') as HTMLDivElement;
 const shortcutDialog = document.getElementById('shortcut-dialog') as HTMLDialogElement;
@@ -131,13 +225,17 @@ const settingsDrawer = document.getElementById('settings-drawer') as HTMLElement
 const settingsOverlay = document.getElementById('settings-overlay') as HTMLDivElement;
 
 const themeSegmentBtns = document.querySelectorAll<HTMLButtonElement>('#theme-options .segment-btn');
-const bgTypeSegmentBtns = document.querySelectorAll<HTMLButtonElement>('#bg-type-options .segment-btn');
-const bgSolidPanel = document.getElementById('bg-solid-panel') as HTMLDivElement;
-const bgGradientPanel = document.getElementById('bg-gradient-panel') as HTMLDivElement;
-const bgImagePanel = document.getElementById('bg-image-panel') as HTMLDivElement;
-const colorPalette = document.querySelector('.color-palette') as HTMLDivElement;
+const backgroundCards = document.querySelectorAll<HTMLButtonElement>('[data-background]');
+const backgroundCustom = document.getElementById('background-custom')!;
+const bgImagePanel = document.getElementById('bg-image-panel')!;
 const customColorInput = document.getElementById('custom-color-input') as HTMLInputElement;
-const gradientPalette = document.getElementById('gradient-palette') as HTMLDivElement;
+const weatherEnabledInput = document.getElementById('weather-enabled') as HTMLInputElement;
+const searchHistoryEnabledInput = document.getElementById('search-history-enabled') as HTMLInputElement | null;
+let customBackgroundOpen = false;
+let hasSavedWallpaper = false;
+let weatherDraftDirty = false;
+let weatherInitialized = false;
+let weatherGeneration = 0;
 
 const uploadDropzone = document.getElementById('upload-dropzone') as HTMLDivElement;
 const imageFileInput = document.getElementById('image-file-input') as HTMLInputElement;
@@ -147,6 +245,13 @@ const removeImageBtn = document.getElementById('remove-image-btn') as HTMLButton
 const bgMaskOpacitySlider = document.getElementById('bg-mask-opacity-slider') as HTMLInputElement | null;
 const bgMaskOpacityValue = document.getElementById('bg-mask-opacity-value') as HTMLOutputElement | null;
 const toastContainer = document.getElementById('toast-container') as HTMLDivElement;
+
+const multiEngineShortcutInput = document.getElementById('multi-engine-shortcut-input') as HTMLInputElement | null;
+const multiEngineShortcutClearBtn = document.getElementById('multi-engine-shortcut-clear') as HTMLButtonElement | null;
+let isRecordingShortcut = false;
+let recordingFirstStep: ShortcutStep | null = null;
+let recordingTimer: number | null = null;
+let shortcutMatcher = createShortcutMatcher(null);
 
 // 天气卡片与详情弹窗 DOM
 const weatherWidget = document.getElementById('weather-widget') as HTMLDivElement | null;
@@ -196,12 +301,9 @@ const currentWeatherProviderTag = document.getElementById('current-weather-provi
 const weatherProviderBtns = document.querySelectorAll<HTMLButtonElement>('#weather-provider-options .segment-btn');
 const providerPanelOpenMeteo = document.getElementById('provider-panel-open-meteo') as HTMLDivElement | null;
 const providerPanelQWeather = document.getElementById('provider-panel-qweather') as HTMLDivElement | null;
-const providerPanelAMap = document.getElementById('provider-panel-amap') as HTMLDivElement | null;
 const qweatherKeyInput = document.getElementById('qweather-key-input') as HTMLInputElement | null;
 const qweatherHostInput = document.getElementById('qweather-host-input') as HTMLInputElement | null;
 const toggleQweatherKeyBtn = document.getElementById('toggle-qweather-key-btn') as HTMLButtonElement | null;
-const amapKeyInput = document.getElementById('amap-key-input') as HTMLInputElement | null;
-const toggleAmapKeyBtn = document.getElementById('toggle-amap-key-btn') as HTMLButtonElement | null;
 const providerVerifyFeedback = document.getElementById('provider-verify-feedback') as HTMLDivElement | null;
 const testWeatherProviderBtn = document.getElementById('test-weather-provider-btn') as HTMLButtonElement | null;
 const saveWeatherProviderBtn = document.getElementById('save-weather-provider-btn') as HTMLButtonElement | null;
@@ -211,6 +313,11 @@ const saveWeatherProviderBtn = document.getElementById('save-weather-provider-bt
 // ==========================================
 async function init() {
   currentConfig = await getConfig();
+  try {
+    currentNewtabId = (await chrome.tabs.getCurrent())?.id;
+  } catch {
+    currentNewtabId = undefined;
+  }
 
   // 1. 初始化主题与背景
   applyTheme(currentConfig.theme);
@@ -242,6 +349,9 @@ async function init() {
 
   // 8. 初始化天气服务
   initWeather();
+
+  // 9. 恢复当前启页最近一次仍有效的多引擎结果。
+  void restoreLatestResultBatch();
 }
 
 // ==========================================
@@ -261,9 +371,27 @@ function applyTheme(theme: ThemeMode) {
 }
 
 function receiveConfig(next: UserConfig) {
+  const shortcutChanged = currentConfig.multiEngineShortcut !== next.multiEngineShortcut;
+  const weatherChanged = currentConfig.weatherEnabled !== next.weatherEnabled || currentConfig.weatherProvider !== next.weatherProvider ||
+    currentConfig.qweatherApiKey !== next.qweatherApiKey || currentConfig.qweatherApiHost !== next.qweatherApiHost;
   const gridChanged = !sameShortcuts(currentConfig.shortcuts, next.shortcuts) ||
     (['iconSize', 'iconRadius', 'rows', 'columns'] as const).some(key => currentConfig.layout[key] !== next.layout[key]);
   currentConfig = next;
+  const historyEnabled = next.searchHistoryEnabled !== false;
+  searchHistoryToggle?.classList.toggle('hidden', !historyEnabled);
+  if (!historyEnabled) {
+    searchHistoryPanel?.classList.add('hidden');
+    searchHistoryToggle?.setAttribute('aria-expanded', 'false');
+  }
+  if (shortcutChanged) shortcutMatcher = createShortcutMatcher(parseShortcut(next.multiEngineShortcut));
+  weatherWidget?.classList.toggle('hidden', next.weatherEnabled === false);
+  if (weatherChanged) {
+    weatherGeneration++;
+    currentWeatherData = null;
+    weatherContent?.classList.add('hidden');
+    weatherLoading?.classList.remove('hidden');
+    if (weatherInitialized && next.weatherEnabled !== false) void loadWeather();
+  }
   applyTheme(next.theme);
   void applyBackground(next).then(() => { if (currentConfig === next) syncSettingsUI(); });
   if (gridChanged) renderShortcuts();
@@ -387,8 +515,6 @@ function createBrandBackdropItem(engine: SearchEngine, suffix?: string): HTMLDiv
     : `brand-hero-lockup brand-${engine}-lockup`;
   content += `<div class="${lockupClasses}">
     <span class="brand-backdrop-text brand-hero-wordmark">${wordmark}</span>
-    <span class="brand-hero-wordmark-dispersion" aria-hidden="true">${wordmark}</span>
-    <span class="brand-hero-wordmark-glow" aria-hidden="true"></span>
   </div>`;
 
   item.innerHTML = content;
@@ -514,6 +640,93 @@ function initSearch() {
     engineCoordinator.switchEngine(target);
   }
 
+  const closeSearchHistory = (restoreFocus = false) => {
+    searchHistoryPanel?.classList.add('hidden');
+    searchHistoryToggle?.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) searchHistoryToggle?.focus();
+  };
+
+  const historyTime = new Intl.DateTimeFormat('zh-CN', {
+    month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit'
+  });
+
+  const renderSearchHistory = (entries: SearchHistoryEntry[]) => {
+    if (!searchHistoryList) return;
+    searchHistoryList.replaceChildren();
+    if (!entries.length) {
+      const empty = document.createElement('div');
+      empty.className = 'search-history-empty';
+      empty.textContent = '暂无搜索历史';
+      searchHistoryList.append(empty);
+      return;
+    }
+    for (const entry of entries) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'search-history-item';
+      button.title = entry.query;
+      const query = document.createElement('span');
+      query.className = 'search-history-query';
+      query.textContent = entry.query;
+      const meta = document.createElement('span');
+      meta.className = 'search-history-meta';
+      const engineName = BRAND_HERO_CONFIG[entry.engine]?.wordmark || entry.engine;
+      meta.textContent = `${entry.multiEngine ? '多引擎' : engineName} · ${historyTime.format(entry.searchedAt)}`;
+      button.append(query, meta);
+      button.addEventListener('click', () => {
+        searchInput.value = entry.query;
+        searchClearBtn.classList.remove('hidden');
+        switchEngine(entry.engine);
+        toggleMultiEngine(entry.multiEngine, true);
+        closeSearchHistory();
+        searchInput.focus();
+        searchInput.setSelectionRange(searchInput.value.length, searchInput.value.length);
+      });
+      searchHistoryList.append(button);
+    }
+  };
+
+  searchHistoryToggle?.classList.toggle('hidden', currentConfig.searchHistoryEnabled === false);
+  searchHistoryToggle?.addEventListener('click', async () => {
+    if (currentConfig.searchHistoryEnabled === false) return;
+    const opening = searchHistoryPanel?.classList.contains('hidden') ?? false;
+    if (!opening) {
+      closeSearchHistory();
+      return;
+    }
+    try {
+      renderSearchHistory(await getSearchHistory());
+    } catch {
+      renderSearchHistory([]);
+    }
+    searchHistoryPanel?.classList.remove('hidden');
+    searchHistoryToggle.setAttribute('aria-expanded', 'true');
+    searchHistoryList?.querySelector<HTMLButtonElement>('.search-history-item')?.focus();
+  });
+
+  searchHistoryClear?.addEventListener('click', async () => {
+    try {
+      await clearSearchHistory();
+      renderSearchHistory([]);
+      showToast('搜索历史已清空');
+    } catch {
+      showToast('清空失败，请稍后再试');
+    }
+  });
+
+  document.addEventListener('pointerdown', event => {
+    const target = event.target as Node;
+    if (searchHistoryPanel?.contains(target) || searchHistoryToggle?.contains(target)) return;
+    closeSearchHistory();
+  });
+
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && searchHistoryPanel && !searchHistoryPanel.classList.contains('hidden')) {
+      event.preventDefault();
+      closeSearchHistory(true);
+    }
+  });
+
   window.addEventListener('resize', () => {
     engineCoordinator.cancel();
     const currentActive = Array.from(engineTabs).find(t => t.classList.contains('active'));
@@ -523,6 +736,9 @@ function initSearch() {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       engineCoordinator.cancel();
+      stopResultPulse();
+    } else {
+      scheduleResultPulse(0);
     }
   });
 
@@ -567,54 +783,344 @@ function initSearch() {
     searchInput.focus();
   });
 
+  if (searchMultiToggle) {
+    searchMultiToggle.addEventListener('click', () => {
+      toggleMultiEngine();
+    });
+  }
+
+  window.addEventListener('keydown', (e) => {
+    const isDrawerOpen = settingsDrawer?.classList.contains('open');
+    const isShortcutDialogOpen = shortcutDialog && !shortcutDialog.classList.contains('hidden') && shortcutDialog.hasAttribute('open');
+    const isWeatherDialogOpen = weatherDialog && !weatherDialog.classList.contains('hidden') && weatherDialog.hasAttribute('open');
+    // 设置、弹窗与输入法组合期间不参与快捷键，避免抢占按键。
+    if (isDrawerOpen || isShortcutDialogOpen || isWeatherDialogOpen || e.isComposing || isRecordingShortcut) {
+      shortcutMatcher.reset();
+      return;
+    }
+
+    const result = shortcutMatcher.handle(e, Date.now());
+    if (result.consume) e.preventDefault();
+    if (result.state !== 'trigger') return;
+
+    toggleMultiEngine();
+    if (document.activeElement !== searchInput) {
+      searchInput.focus();
+    }
+  });
+
   searchSubmitBtn.addEventListener('click', () => {
     executeSearch();
   });
+}
+
+function toggleMultiEngine(forcedState?: boolean, silent = false) {
+  multiEngineEnabled = forcedState !== undefined ? forcedState : !multiEngineEnabled;
+  if (searchMultiToggle) {
+    searchMultiToggle.classList.toggle('active', multiEngineEnabled);
+    searchMultiToggle.setAttribute('aria-checked', String(multiEngineEnabled));
+  }
+  if (!silent) {
+    if (multiEngineEnabled) {
+      showToast('已开启多引擎并发搜索（一次发送到 5 个引擎）');
+    } else {
+      showToast('已关闭多引擎并发搜索（单引擎搜索）');
+    }
+  }
+}
+
+chrome.runtime.onMessage?.addListener((message) => {
+  if (message?.type === 'RESULT_BATCH_UPDATED' && message.batch) {
+    renderResultBatchIfCurrent(message.batch as MultiSearchBatch);
+    return;
+  }
+  if (message?.type !== 'AI_TASK_STATUS_UPDATE') return;
+  const serviceName = BRAND_HERO_CONFIG[message.service as SearchEngine]?.wordmark || message.service;
+  const copyQuestion = () => {
+    if (!lastSubmittedQuery) return;
+    navigator.clipboard.writeText(lastSubmittedQuery).then(
+      () => showToast('问题已复制到剪贴板'),
+      () => showToast('复制失败，请手动选择文本复制')
+    );
+  };
+
+  if (message.status === 'need_login') {
+    showToast(`${serviceName}：检测到未登录，请登录后重试`, 6000, { label: '复制问题', onClick: copyQuestion });
+  } else if (message.status === 'send_failed') {
+    showToast(`${serviceName}：${message.message || '已填入问题但未自动发送，请手动提交'}`, 6000, { label: '复制问题', onClick: copyQuestion });
+  } else if (message.status === 'error' || message.status === 'input_not_found') {
+    showToast(`${serviceName}：${message.message || '自动发送失败'}`, 6000, { label: '复制问题', onClick: copyQuestion });
+  }
+});
+
+function renderResultBatchIfCurrent(batch: MultiSearchBatch) {
+  if (batch.batchId === clearedResultBatchId) return;
+  const isAcceptedBatch = batch.batchId === acceptedResultBatchId || batch.batchId === activeResultBatch?.batchId;
+  if (!isAcceptedBatch && (currentNewtabId === undefined || batch.sourceTabId !== currentNewtabId)) return;
+  if (batch.createdAt < latestResultCreatedAt) return;
+  latestResultCreatedAt = batch.createdAt;
+  activeResultBatch = batch;
+  resultWorkspace.render(batch);
+  scheduleResultPulse(0);
+}
+
+function activeBatchNeedsPulse(batch: MultiSearchBatch | null): batch is MultiSearchBatch {
+  const renewalExpiresAt = batch && resultPulseRenewal?.batchId === batch.batchId
+    ? resultPulseRenewal.expiresAt
+    : 0;
+  return resultBatchNeedsPulse(batch, renewalExpiresAt);
+}
+
+function stopResultPulse() {
+  if (resultPulseTimer === undefined) return;
+  window.clearTimeout(resultPulseTimer);
+  resultPulseTimer = undefined;
+}
+
+/**
+ * Keep the cadence in the visible new-tab page. MV3 service workers can be suspended between
+ * events, while this page is the surface the user is actively watching. One pulse wakes the
+ * worker and asks it to read all unfinished result tabs concurrently.
+ */
+function scheduleResultPulse(delay?: number) {
+  if (document.hidden || resultPulseRunning || resultPulseTimer !== undefined || !activeBatchNeedsPulse(activeResultBatch)) {
+    if (!activeBatchNeedsPulse(activeResultBatch)) stopResultPulse();
+    return;
+  }
+  const age = Date.now() - activeResultBatch.createdAt;
+  const nextDelay = delay ?? (age < 30000 ? 350 : 800);
+  resultPulseTimer = window.setTimeout(() => {
+    resultPulseTimer = undefined;
+    void runResultPulse();
+  }, nextDelay);
+}
+
+async function runResultPulse() {
+  const batch = activeResultBatch;
+  if (document.hidden || resultPulseRunning || !activeBatchNeedsPulse(batch)) return;
+  resultPulseRunning = true;
+  try {
+    await Promise.race([
+      chrome.runtime.sendMessage({ type: 'PULSE_RESULT_BATCH', batchId: batch.batchId }),
+      new Promise(resolve => window.setTimeout(resolve, RESULT_PULSE_TIMEOUT_MS))
+    ]);
+  } catch {
+    // Extension reloads and short service-worker restarts are recovered by the next pulse.
+  } finally {
+    resultPulseRunning = false;
+    scheduleResultPulse();
+  }
+}
+
+async function restoreLatestResultBatch() {
+  try {
+    // 只恢复本启页标签创建的批次；新窗口或新开启页不会继承其他标签的结果。
+    const response = await chrome.runtime.sendMessage({
+      type: 'GET_LATEST_RESULT_BATCH',
+      sourceTabId: currentNewtabId
+    });
+    if (response?.success && response.batch) {
+      acceptedResultBatchId = (response.batch as MultiSearchBatch).batchId;
+      renderResultBatchIfCurrent(response.batch as MultiSearchBatch);
+    }
+  } catch {
+    // Background can briefly be unavailable during extension reload.
+  }
 }
 
 const SEARCH_PLACEHOLDERS: Record<SearchEngine, string> = {
   google: '搜索 Google 或输入网址...',
   chatgpt: '向 ChatGPT 提问并自动发送...',
   grok: '向 Grok 提问并自动发送...',
-  gemini: '向 Gemini 提问并自动发送...'
+  gemini: '向 Gemini 提问并自动发送...',
+  deepseek: '向 DeepSeek 提问并自动发送...'
 };
 
 function updateSearchPlaceholder() {
   searchInput.placeholder = SEARCH_PLACEHOLDERS[currentEngine] || '请输入搜索内容...';
 }
 
+const FALLBACK_URLS: Record<AIService, string> = {
+  chatgpt: 'https://chatgpt.com/',
+  grok: 'https://grok.com/',
+  gemini: 'https://gemini.google.com/app',
+  deepseek: 'https://chat.deepseek.com/'
+};
+
+/** 打开新标签页；优先使用扩展 API，非扩展环境降级 window.open。 */
+function openNewTab(url: string, active = true) {
+  if (chrome.tabs?.create) {
+    return chrome.tabs.create({ url, active });
+  }
+  window.open(url, '_blank');
+  return undefined;
+}
+
+/**
+ * 非阻塞地申请可选权限。授权弹窗不保证返回，超时或异常都不影响页面打开。
+ */
+function requestOriginsInBackground(origins: string[]) {
+  if (!origins.length || !chrome.permissions?.request) return;
+  try {
+    const pending = chrome.permissions.request({ origins });
+    if (pending?.catch) pending.catch(() => {});
+  } catch {
+    // 忽略：权限未获准不影响已打开的目标页
+  }
+}
+
+/** 复制问题失败时的兜底提示（不自动覆盖剪贴板）。 */
+function toastCopyFailure(query: string, serviceName: string) {
+  showToast(`${serviceName}：未能自动发送，已打开首页。可手动复制问题后粘贴重试`, 6000, {
+    label: '复制问题',
+    onClick: () => {
+      navigator.clipboard.writeText(query).then(
+        () => showToast('问题已复制到剪贴板'),
+        () => showToast('复制失败，请手动选择文本复制')
+      );
+    }
+  });
+}
+
 async function executeSearch() {
   const query = searchInput.value.trim();
-  if (!query) return;
+  if (!query || isSubmittingSearch) return;
 
-  if (currentEngine === 'google') {
-    if (/^(https?:\/\/|[a-zA-Z0-9-]+\.[a-zA-Z]{2,})/i.test(query) && !query.includes(' ')) {
-      window.location.href = normalizeUrl(query);
-      return;
+  // 快速重复提交防抖：同一问题在短时间内只派发一次。
+  const now = Date.now();
+  if (query === lastSubmittedQuery && now - lastSubmittedAt < SUBMIT_DEDUPE_MS) return;
+  lastSubmittedQuery = query;
+  lastSubmittedAt = now;
+  if (currentConfig.searchHistoryEnabled !== false) {
+    void addSearchHistory(query, currentEngine, multiEngineEnabled, now).catch(() => {});
+  }
+  searchHistoryPanel?.classList.add('hidden');
+  searchHistoryToggle?.setAttribute('aria-expanded', 'false');
+
+  if (multiEngineEnabled) {
+    isSubmittingSearch = true;
+    try {
+      const engines: SearchEngine[] = ['google', 'chatgpt', 'grok', 'gemini', 'deepseek'];
+      // Invoke the permission request directly from the submit gesture. Chrome
+      // resolves immediately when these origins were already granted.
+      try {
+        await chrome.permissions.request({ origins: ALL_RESULT_ORIGINS });
+      } catch {
+        // Re-check below and leave denied engines available as manual result pages.
+      }
+
+      const authorizedEngines: SearchEngine[] = [];
+      for (const engine of engines) {
+        try {
+          if (await hasResultPermission(engine)) authorizedEngines.push(engine);
+        } catch {
+          // Denied or unavailable permissions are represented in the result card.
+        }
+      }
+
+      const resp = await chrome.runtime.sendMessage({
+        type: 'START_MULTI_AI_QUERY',
+        query,
+        selectedEngine: currentEngine,
+        authorizedEngines
+      });
+
+      if (!resp?.success) {
+        showToast(`多引擎分发失败：${resp?.error || '未知错误'}`, 5000);
+        return;
+      }
+      acceptedResultBatchId = resp.batchId;
+      clearedResultBatchId = undefined;
+
+      // 分别反馈：打开页面 / 自动发送两条独立结果。
+      // Google 只打开搜索结果页、没有自动发送，因此自动发送只统计四个 AI 引擎。
+      const results = (resp.results || {}) as Record<string, { opened: boolean; taskCreated: boolean; error?: string }>;
+      const openedCount = Object.values(results).filter(r => r.opened).length;
+      const failedEngines = Object.entries(results).filter(([, r]) => !r.opened).map(([k]) => k);
+      const aiOpened = ['chatgpt', 'grok', 'gemini', 'deepseek'].filter(k => results[k]?.opened);
+      const aiSubmitted = aiOpened.filter(k => results[k]?.taskCreated);
+      const manualEngines = aiOpened.filter(k => !results[k]?.taskCreated);
+
+      if (failedEngines.length > 0) {
+        const names = failedEngines.map(k => BRAND_HERO_CONFIG[k as SearchEngine]?.wordmark || k).join('、');
+        showToast(`已打开 ${openedCount}/5 个引擎，${names} 打开失败`, 6000, {
+          label: '复制问题',
+          onClick: () => {
+            navigator.clipboard.writeText(query).then(
+              () => showToast('问题已复制到剪贴板'),
+              () => showToast('复制失败，请手动选择文本复制')
+            );
+          }
+        });
+      } else if (manualEngines.length > 0) {
+        const names = manualEngines.map(k => BRAND_HERO_CONFIG[k as SearchEngine]?.wordmark || k).join('、');
+        showToast(`已打开 5 个页面，${aiSubmitted.length}/4 个 AI 已开始自动发送；${names} 需手动提交`, 6000, {
+          label: '复制问题',
+          onClick: () => {
+            navigator.clipboard.writeText(query).then(
+              () => showToast('问题已复制到剪贴板'),
+              () => showToast('复制失败，请手动选择文本复制')
+            );
+          }
+        });
+      } else {
+        showToast('已打开 5 个页面，4 个 AI 开始自动发送');
+      }
+
+      const unauthorizedEngines = engines.filter(engine => !authorizedEngines.includes(engine));
+      if (unauthorizedEngines.length > 0) {
+        const names = unauthorizedEngines.map(engine => BRAND_HERO_CONFIG[engine]?.wordmark || engine).join('、');
+        showToast(`${names} 未授权，已打开原页但无法带回答案`, 5000);
+      }
+
+      searchInput.value = '';
+      searchClearBtn.classList.add('hidden');
+      await restoreLatestResultBatch();
+    } catch (err) {
+      console.error('[qipage] 多引擎分发异常:', err);
+      showToast(`分发异常：${String(err)}`);
+    } finally {
+      setTimeout(() => { isSubmittingSearch = false; }, 800);
     }
-    const googleUrl = `https://www.google.com/search?q=${encodeURIComponent(query)}`;
-    window.location.href = googleUrl;
     return;
   }
 
-  const origins = AI_ORIGINS[currentEngine];
+  // 单引擎模式：始终在新标签页打开，保留当前启页
+  if (currentEngine === 'google') {
+    const targetUrl = (/^(https?:\/\/|[a-zA-Z0-9-]+\.[a-zA-Z]{2,})/i.test(query) && !query.includes(' '))
+      ? normalizeUrl(query)
+      : `https://www.google.com/search?q=${encodeURIComponent(query)}`;
+
+    openNewTab(targetUrl);
+    searchInput.value = '';
+    searchClearBtn.classList.add('hidden');
+    return;
+  }
+
+  const origins = RESULT_ORIGINS[currentEngine];
+  const serviceName = BRAND_HERO_CONFIG[currentEngine]?.wordmark || currentEngine.toUpperCase();
+  const targetUrl = FALLBACK_URLS[currentEngine] || FALLBACK_URLS.deepseek;
+
+  isSubmittingSearch = true;
   try {
-    const hasPerm = await chrome.permissions.contains({ origins });
-    if (!hasPerm) {
-      const granted = await chrome.permissions.request({ origins });
-      if (!granted) {
-        showToast('需要授权目标网站访问权限才能实现自动发送', 4000, {
-          label: '复制问题',
-          onClick: () => {
-            navigator.clipboard.writeText(query);
-            showToast('问题已复制到剪贴板');
-          }
-        });
-        return;
-      }
+    let hasPerm = false;
+    try {
+      hasPerm = await chrome.permissions.contains({ origins });
+    } catch {
+      hasPerm = false;
     }
 
-    showToast(`正在前往 ${currentEngine.toUpperCase()} 并自动提交...`);
+    if (!hasPerm) {
+      // 未授权：仍打开目标首页，并给出可复制的失败提示。
+      requestOriginsInBackground(origins);
+      openNewTab(targetUrl);
+      toastCopyFailure(query, serviceName);
+      searchInput.value = '';
+      searchClearBtn.classList.add('hidden');
+      return;
+    }
+
+    // 已授权：后台按“创建新标签页 → 绑定任务 → 导航”派发，避免页面早于任务加载。
     const resp = await chrome.runtime.sendMessage({
       type: 'START_AI_QUERY',
       service: currentEngine,
@@ -622,11 +1128,20 @@ async function executeSearch() {
     });
 
     if (!resp?.success) {
-      showToast(`启动任务失败: ${resp?.error || '未知错误'}`);
+      openNewTab(targetUrl);
+      toastCopyFailure(query, serviceName);
     }
+    searchInput.value = '';
+    searchClearBtn.classList.add('hidden');
   } catch (err) {
     console.error('[qipage] AI 查询派发异常:', err);
-    showToast(`操作异常: ${String(err)}`);
+    // 任何异常都保证新标签页打开，不影响原启页。
+    openNewTab(targetUrl);
+    toastCopyFailure(query, serviceName);
+    searchInput.value = '';
+    searchClearBtn.classList.add('hidden');
+  } finally {
+    setTimeout(() => { isSubmittingSearch = false; }, 800);
   }
 }
 
@@ -645,18 +1160,37 @@ function getBrandScaleClass(url: string, name: string, hasCustomIcon: boolean): 
 // 快捷方式渲染（统一高清渲染器）
 // ==========================================
 function renderIconIntoContainer(container: HTMLElement, url: string, name: string, customIcon?: string | null) {
-  container.replaceChildren();
+  const candidates = [customIcon, getFaviconUrl(url, 128)].filter(Boolean) as string[];
+  const first = candidates[0];
+  const existingImg = container.querySelector<HTMLImageElement>('.shortcut-icon-img');
+  if (existingImg && first && (existingImg.src === first || existingImg.getAttribute('src') === first)) {
+    existingImg.alt = name;
+    return;
+  }
   const fallback = document.createElement('div');
   fallback.className = 'shortcut-fallback-letter'; fallback.style.backgroundColor = getLetterColor(name || url);
   fallback.textContent = getFallbackLetter(name, url);
-  container.append(fallback);
-  const candidates = [customIcon, getFaviconUrl(url, 128)].filter(Boolean) as string[];
   const img = document.createElement('img'); img.className = 'shortcut-icon-img'; img.alt = name; img.draggable = false;
   const scaleCls = getBrandScaleClass(url, name, Boolean(customIcon));
   if (scaleCls) img.classList.add(scaleCls);
-  img.onload = () => { if (container.contains(fallback)) { fallback.remove(); container.append(img); } };
-  img.onerror = () => { const next = candidates.shift(); if (next) img.src = next; };
-  const first = candidates.shift(); if (first) img.src = first;
+  let candidateIndex = 0;
+  img.onload = () => { container.replaceChildren(img); };
+  img.onerror = () => {
+    candidateIndex++;
+    if (candidateIndex < candidates.length) {
+      img.src = candidates[candidateIndex];
+    } else {
+      container.replaceChildren(fallback);
+    }
+  };
+  if (!existingImg) {
+    container.replaceChildren(fallback);
+  }
+  if (first) {
+    img.src = first;
+  } else {
+    container.replaceChildren(fallback);
+  }
 }
 const gridController = createShortcutGrid({
   grid: shortcutsGrid, pages: document.getElementById('shortcut-pages')!, status: document.getElementById('sort-status')!,
@@ -989,16 +1523,139 @@ confirmOkBtn.addEventListener('click', async () => {
 // 设置抽屉交互
 // ==========================================
 function initSettings() {
+  void getBackgroundImage().then(blob => { hasSavedWallpaper = Boolean(blob); syncSettingsUI(); });
+  document.getElementById('use-saved-image-btn')!.addEventListener('click', () => updateConfig({ bgType: 'image' }));
   themeToggleBtn.addEventListener('click', toggleThemeQuickly);
-  for (const key of ['iconSize', 'iconRadius', 'rows', 'columns'] as const) {
-    const input = document.getElementById(`layout-${key}`) as HTMLInputElement;
-    input.addEventListener('input', async () => {
-      if (!input.value || !input.validity.valid) return;
-      const layout: ShortcutLayout = normalizeLayout({ ...currentConfig.layout, [key]: Number(input.value) });
-      await updateConfig({ layout });
+  document.querySelectorAll<HTMLButtonElement>('[data-layout-key]').forEach(button => {
+    button.addEventListener('click', async () => {
+      const key = button.dataset.layoutKey as 'iconSize' | 'iconRadius';
+      await updateConfig({ layout: normalizeLayout({ ...currentConfig.layout, [key]: Number(button.dataset.value) }) });
     });
-    input.addEventListener('change', () => { input.value = String(currentConfig.layout[key]); });
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-density]').forEach(button => {
+    button.addEventListener('click', async () => {
+      const density = DENSITIES[button.dataset.density as keyof typeof DENSITIES];
+      await updateConfig({ layout: { ...currentConfig.layout, ...density } });
+    });
+  });
+  if (multiEngineShortcutInput) {
+    const cancelRecording = () => {
+      if (!isRecordingShortcut) return;
+      isRecordingShortcut = false;
+      if (recordingTimer) {
+        window.clearTimeout(recordingTimer);
+        recordingTimer = null;
+      }
+      recordingFirstStep = null;
+      multiEngineShortcutInput.classList.remove('recording');
+      multiEngineShortcutInput.value = formatBinding(parseShortcut(currentConfig.multiEngineShortcut) || []) || '已禁用';
+    };
+
+    const commitBinding = async (steps: ShortcutStep[]) => {
+      const recorded = formatBinding(steps);
+      isRecordingShortcut = false;
+      recordingFirstStep = null;
+      if (recordingTimer) {
+        window.clearTimeout(recordingTimer);
+        recordingTimer = null;
+      }
+      multiEngineShortcutInput.classList.remove('recording');
+      multiEngineShortcutInput.value = recorded;
+      await updateConfig({ multiEngineShortcut: recorded });
+      showToast(`已设置快捷键为 ${recorded}`);
+      multiEngineShortcutInput.blur();
+    };
+
+    multiEngineShortcutInput.addEventListener('click', () => {
+      if (isRecordingShortcut) return;
+      isRecordingShortcut = true;
+      recordingFirstStep = null;
+      if (recordingTimer) {
+        window.clearTimeout(recordingTimer);
+        recordingTimer = null;
+      }
+      multiEngineShortcutInput.classList.add('recording');
+      multiEngineShortcutInput.value = '请按下按键...';
+    });
+
+    multiEngineShortcutInput.addEventListener('blur', () => {
+      cancelRecording();
+    });
+
+    multiEngineShortcutInput.addEventListener('keydown', async (e) => {
+      if (!isRecordingShortcut) return;
+      e.preventDefault();
+      e.stopPropagation();
+
+      if (e.key === 'Escape') {
+        cancelRecording();
+        multiEngineShortcutInput.blur();
+        return;
+      }
+      if (e.repeat) return;
+
+      // 仅按下修饰键本身时给出提示，等待伴随按键。
+      if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) {
+        const mods: string[] = [];
+        if (e.ctrlKey || e.key === 'Control') mods.push('Ctrl');
+        if (e.altKey || e.key === 'Alt') mods.push('Alt');
+        if (e.shiftKey || e.key === 'Shift') mods.push('Shift');
+        if (e.metaKey || e.key === 'Meta') mods.push('Meta');
+        multiEngineShortcutInput.value = mods.length ? `${mods.join(' + ')} + ...` : '请按下按键...';
+        return;
+      }
+
+      const step = stepFromEvent(e);
+      if (!step) return;
+
+      // 单步组合键或功能键：立即完成录入。
+      if (step.ctrl || step.alt || step.shift || step.meta || /^f\d{1,2}$/.test(step.key)) {
+        await commitBinding([step]);
+        return;
+      }
+
+      // 裸键：等待第二步，超过 450ms 即视为两步序列。
+      if (recordingFirstStep) {
+        await commitBinding([recordingFirstStep, step]);
+        return;
+      }
+      recordingFirstStep = step;
+      multiEngineShortcutInput.value = `${formatBinding([step])} + (再按一次)`;
+      if (recordingTimer) window.clearTimeout(recordingTimer);
+      recordingTimer = window.setTimeout(() => {
+        if (!recordingFirstStep) return;
+        // 超时后把单个裸键保存为两步序列的重复键（如 Tab + Tab）。
+        void commitBinding([recordingFirstStep, recordingFirstStep]);
+      }, TWO_STEP_MAX_MS);
+    });
   }
+
+  if (multiEngineShortcutClearBtn) {
+    multiEngineShortcutClearBtn.addEventListener('click', async () => {
+      if (recordingTimer) {
+        window.clearTimeout(recordingTimer);
+        recordingTimer = null;
+      }
+      isRecordingShortcut = false;
+      recordingFirstStep = null;
+      if (multiEngineShortcutInput) {
+        multiEngineShortcutInput.classList.remove('recording');
+        multiEngineShortcutInput.value = '已禁用';
+      }
+      await updateConfig({ multiEngineShortcut: '' });
+      showToast('已禁用多引擎快捷键');
+    });
+  }
+  searchHistoryEnabledInput?.addEventListener('change', () => {
+    void updateConfig({ searchHistoryEnabled: searchHistoryEnabledInput.checked });
+  });
+  weatherEnabledInput.addEventListener('change', () => updateConfig({ weatherEnabled: weatherEnabledInput.checked }));
+  document.getElementById('settings-weather-location')!.addEventListener('click', () => {
+    if (currentWeatherData) renderWeatherDialog(currentWeatherData);
+    renderCityChips(currentWeatherData?.city || '');
+    weatherDialog?.showModal();
+    weatherCitySearchInput?.focus();
+  });
 
   settingsOpenBtn.addEventListener('click', () => {
     settingsDrawer.classList.add('open');
@@ -1006,6 +1663,7 @@ function initSettings() {
     settingsDrawer.inert = false;
     settingsOverlay.classList.remove('hidden');
     syncSettingsUI();
+    settingsCloseBtn.focus();
   });
 
   const closeDrawer = () => {
@@ -1018,20 +1676,30 @@ function initSettings() {
 
   settingsDrawer.inert = true;
   settingsCloseBtn.addEventListener('click', closeDrawer);
-  settingsDrawer.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });
+  settingsDrawer.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeDrawer();
+    if (e.key === 'Tab') {
+      const controls = [...settingsDrawer.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), a[href], summary, [tabindex="0"]')].filter(el => el.getClientRects().length > 0 && (!el.closest('details:not([open])') || el.matches('summary')));
+      const first = controls[0], last = controls[controls.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
+    }
+  });
   settingsOverlay.addEventListener('click', closeDrawer);
 
   themeSegmentBtns.forEach((btn) => {
     btn.addEventListener('click', async () => {
       const mode = btn.dataset.themeVal as ThemeMode;
-      await updateConfig({ theme: mode, ...(mode !== 'system' && currentConfig.bgType === 'browser' ? { bgType: 'solid' as const } : {}) });
+      await updateConfig(themePatch(currentConfig, mode));
     });
   });
 
-  bgTypeSegmentBtns.forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const type = btn.dataset.bgType as BackgroundType;
-      await updateConfig({ bgType: type, ...(type === 'browser' ? { theme: 'system' as const } : {}) });
+  backgroundCards.forEach(button => {
+    button.addEventListener('click', async () => {
+      const choice = button.dataset.background!;
+      customBackgroundOpen = choice === 'custom';
+      if (customBackgroundOpen) syncSettingsUI();
+      else await updateConfig(backgroundPatch(currentConfig, choice));
     });
   });
 
@@ -1069,6 +1737,7 @@ function initSettings() {
 
   removeImageBtn.addEventListener('click', async () => {
     await removeBackgroundImage();
+    hasSavedWallpaper = false;
     await updateConfig({ bgType: 'solid' });
 
     showToast('自定义图片已移除');
@@ -1089,163 +1758,70 @@ function initSettings() {
     });
   }
 
-  // 天气数据源切换与 Key 保存
-  weatherProviderBtns.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      weatherProviderBtns.forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      const p = btn.dataset.provider as WeatherProviderType;
-      providerPanelOpenMeteo?.classList.toggle('hidden', p !== 'open-meteo');
-      providerPanelQWeather?.classList.toggle('hidden', p !== 'qweather');
-      providerPanelAMap?.classList.toggle('hidden', p !== 'amap');
-      if (currentWeatherProviderTag) {
-        currentWeatherProviderTag.textContent = p === 'qweather' ? '和风天气' : p === 'amap' ? '高德地图' : 'Open-Meteo';
-      }
+  // 高级设置为独立草稿，外观预览不覆盖未保存的凭据。
+  weatherProviderBtns.forEach(button => {
+    button.addEventListener('click', () => {
+      weatherDraftDirty = true;
+      weatherProviderBtns.forEach(item => {
+        item.classList.toggle('active', item === button);
+        item.setAttribute('aria-pressed', String(item === button));
+      });
+      providerPanelOpenMeteo?.classList.toggle('hidden', button.dataset.provider !== 'open-meteo');
+      providerPanelQWeather?.classList.toggle('hidden', button.dataset.provider !== 'qweather');
     });
   });
-
+  [qweatherKeyInput, qweatherHostInput].forEach(input => input?.addEventListener('input', () => { weatherDraftDirty = true; }));
   toggleQweatherKeyBtn?.addEventListener('click', () => {
     if (!qweatherKeyInput) return;
-    const isPass = qweatherKeyInput.type === 'password';
-    qweatherKeyInput.type = isPass ? 'text' : 'password';
-    toggleQweatherKeyBtn.textContent = isPass ? '隐藏' : '显示';
+    const reveal = qweatherKeyInput.type === 'password';
+    qweatherKeyInput.type = reveal ? 'text' : 'password';
+    toggleQweatherKeyBtn.textContent = reveal ? '隐藏' : '显示';
   });
-
-  toggleAmapKeyBtn?.addEventListener('click', () => {
-    if (!amapKeyInput) return;
-    const isPass = amapKeyInput.type === 'password';
-    amapKeyInput.type = isPass ? 'text' : 'password';
-    toggleAmapKeyBtn.textContent = isPass ? '隐藏' : '显示';
-  });
-
-  testWeatherProviderBtn?.addEventListener('click', async () => {
-    const activeBtn = document.querySelector<HTMLButtonElement>('#weather-provider-options .segment-btn.active');
-    const provider = (activeBtn?.dataset.provider as WeatherProviderType) || 'open-meteo';
-    const qkey = qweatherKeyInput?.value.trim() || '';
-    const qhost = qweatherHostInput?.value.trim() || '';
-    const akey = amapKeyInput?.value.trim() || '';
-
-    if (!testWeatherProviderBtn) return;
-    const origText = testWeatherProviderBtn.textContent;
-    testWeatherProviderBtn.disabled = true;
-    testWeatherProviderBtn.textContent = '测试中...';
-
-    if (providerVerifyFeedback) {
-      providerVerifyFeedback.className = 'provider-feedback';
-      providerVerifyFeedback.textContent = '正在发起测试连接...';
-      providerVerifyFeedback.classList.remove('hidden');
-    }
-
+  const applyProvider = async (save: boolean) => {
+    const provider = (document.querySelector<HTMLButtonElement>('#weather-provider-options .active')?.dataset.provider || 'open-meteo') as WeatherProviderType;
+    const fields = document.getElementById('weather-provider-fields') as HTMLFieldSetElement;
+    const credentials = { qweatherApiKey: qweatherKeyInput?.value.trim() || '', qweatherApiHost: qweatherHostInput?.value.trim() || '' };
+    fields.disabled = true;
+    providerVerifyFeedback!.className = 'provider-feedback';
+    providerVerifyFeedback!.textContent = save ? '正在保存…' : '正在连接…';
     try {
-      const loc = await detectLocation();
-      const res = await testWeatherProvider(provider, {
-        qweatherApiKey: qkey,
-        qweatherApiHost: qhost,
-        amapApiKey: akey,
-        lat: loc.lat,
-        lon: loc.lon,
-        cityName: loc.city
-      });
-
-      if (providerVerifyFeedback) {
-        providerVerifyFeedback.className = `provider-feedback ${res.success ? 'success' : 'error'}`;
-        providerVerifyFeedback.textContent = res.success ? `✅ ${res.message}` : `❌ ${res.message}`;
-        providerVerifyFeedback.classList.remove('hidden');
-      }
-
-      if (res.success) {
-        showToast(`✅ ${res.message}`);
-      } else {
-        showToast(`❌ ${res.message}`, 6000);
-      }
-    } catch (e) {
-      const msg = (e as Error).message || String(e);
-      if (providerVerifyFeedback) {
-        providerVerifyFeedback.className = 'provider-feedback error';
-        providerVerifyFeedback.textContent = `❌ 测试异常: ${msg}`;
-        providerVerifyFeedback.classList.remove('hidden');
-      }
-      showToast(`❌ 测试失败: ${msg}`, 6000);
-    } finally {
-      testWeatherProviderBtn.disabled = false;
-      testWeatherProviderBtn.textContent = origText;
-    }
-  });
-
-  saveWeatherProviderBtn?.addEventListener('click', async () => {
-    const activeBtn = document.querySelector<HTMLButtonElement>('#weather-provider-options .segment-btn.active');
-    const provider = (activeBtn?.dataset.provider as WeatherProviderType) || 'open-meteo';
-    const qkey = qweatherKeyInput?.value.trim() || '';
-    const qhost = qweatherHostInput?.value.trim() || '';
-    const akey = amapKeyInput?.value.trim() || '';
-
-    if (!saveWeatherProviderBtn) return;
-    const origText = saveWeatherProviderBtn.textContent;
-    saveWeatherProviderBtn.disabled = true;
-    saveWeatherProviderBtn.textContent = '验证并保存中...';
-
-    if (providerVerifyFeedback) {
-      providerVerifyFeedback.className = 'provider-feedback';
-      providerVerifyFeedback.textContent = '正在验证配置有效性...';
-      providerVerifyFeedback.classList.remove('hidden');
-    }
-
-    try {
-      const loc = await detectLocation();
-      const res = await testWeatherProvider(provider, {
-        qweatherApiKey: qkey,
-        qweatherApiHost: qhost,
-        amapApiKey: akey,
-        lat: loc.lat,
-        lon: loc.lon,
-        cityName: loc.city
-      });
-
-      if (!res.success) {
-        if (providerVerifyFeedback) {
-          providerVerifyFeedback.className = 'provider-feedback error';
-          providerVerifyFeedback.textContent = `❌ 保存中止: ${res.message}`;
-          providerVerifyFeedback.classList.remove('hidden');
-        }
-        showToast(`❌ 验证未通过: ${res.message}`, 6000);
+      const loc = currentWeatherData || await detectLocation();
+      const result = save && provider === 'open-meteo'
+        ? { success: true, message: '已保存', data: undefined }
+        : await testWeatherProvider(provider, { ...credentials, lat: loc.lat, lon: loc.lon, cityName: loc.city });
+      if (!result.success) {
+        providerVerifyFeedback!.className = 'provider-feedback error';
+        providerVerifyFeedback!.textContent = result.message;
         return;
       }
-
-      await updateConfig({
-        weatherProvider: provider,
-        qweatherApiKey: qkey,
-        qweatherApiHost: qhost,
-        amapApiKey: akey
-      });
-
-      clearWeatherCache();
-      if (res.data) {
-        currentWeatherData = res.data;
-        renderWeatherWidget(res.data);
-      } else {
-        await loadWeather(true);
+      if (save) {
+        clearWeatherCache();
+        await updateConfig({ weatherProvider: provider, ...credentials });
+        weatherDraftDirty = false;
+        syncSettingsUI();
+        if (result.data && currentConfig.weatherEnabled !== false) {
+          currentWeatherData = result.data;
+          renderWeatherWidget(result.data);
+        }
       }
-
-      if (providerVerifyFeedback) {
-        providerVerifyFeedback.className = 'provider-feedback success';
-        providerVerifyFeedback.textContent = `✅ 配置已保存并生效！已切换至 ${provider === 'qweather' ? '和风天气' : provider === 'amap' ? '高德地图' : 'Open-Meteo'}`;
-        providerVerifyFeedback.classList.remove('hidden');
-      }
-      showToast('✅ 天气数据源设置已生效并刷新！');
-    } catch (e) {
-      const msg = (e as Error).message || String(e);
-      showToast(`❌ 操作失败: ${msg}`, 6000);
+      providerVerifyFeedback!.className = 'provider-feedback success';
+      providerVerifyFeedback!.textContent = save ? '已保存并应用' : result.message;
+    } catch {
+      providerVerifyFeedback!.className = 'provider-feedback error';
+      providerVerifyFeedback!.textContent = '操作失败，请检查连接后重试';
     } finally {
-      saveWeatherProviderBtn.disabled = false;
-      saveWeatherProviderBtn.textContent = origText;
+      fields.disabled = false;
     }
-  });
+  };
+  testWeatherProviderBtn?.addEventListener('click', () => applyProvider(false));
+  saveWeatherProviderBtn?.addEventListener('click', () => applyProvider(true));
 }
 
 async function handleImageUpload(file: File) {
   try {
     showToast('正在解析并保存图片...');
     await saveBackgroundImage(file);
+    hasSavedWallpaper = true;
     await updateConfig({ bgType: 'image', wallpaperRevision: crypto.randomUUID() });
 
     showToast('背景图片上传成功');
@@ -1256,101 +1832,73 @@ async function handleImageUpload(file: File) {
 
 function syncSettingsUI() {
   const isDark = htmlEl.getAttribute('data-theme') === 'dark';
-
-  themeSegmentBtns.forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.themeVal === currentConfig.theme);
+  themeSegmentBtns.forEach(button => {
+    const active = button.dataset.themeVal === currentConfig.theme;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
   });
-
-  bgTypeSegmentBtns.forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.bgType === currentConfig.bgType);
+  const selected = selectedBackground(currentConfig);
+  backgroundCards.forEach(button => {
+    const choice = button.dataset.background!;
+    button.classList.toggle('active', choice === selected);
+    button.setAttribute('aria-pressed', String(choice === selected));
+    if (choice === 'default') (button.firstElementChild as HTMLElement).style.background = currentConfig.theme === 'system' ? 'Canvas' : isDark ? DEFAULT_CONFIG.bgColorDark : DEFAULT_CONFIG.bgColorLight;
+    if (/^\d+$/.test(choice)) (button.firstElementChild as HTMLElement).style.background = (isDark ? DEFAULT_GRADIENTS_DARK : DEFAULT_GRADIENTS_LIGHT)[Number(choice)];
   });
-
-  document.getElementById('bg-browser-panel')!.classList.toggle('hidden', currentConfig.bgType !== 'browser');
-  bgSolidPanel.classList.toggle('hidden', currentConfig.bgType !== 'solid');
-  bgGradientPanel.classList.toggle('hidden', currentConfig.bgType !== 'gradient');
+  if (multiEngineShortcutInput && !isRecordingShortcut) {
+    multiEngineShortcutInput.value = formatBinding(parseShortcut(currentConfig.multiEngineShortcut) || []) || '已禁用';
+  }
+  const customVisible = customBackgroundOpen || selected === 'custom';
+  backgroundCustom.classList.toggle('hidden', !customVisible);
+  document.querySelector('[data-background="custom"]')!.setAttribute('aria-expanded', String(customVisible));
+  customColorInput.value = isDark ? currentConfig.bgColorDark : currentConfig.bgColorLight;
   bgImagePanel.classList.toggle('hidden', currentConfig.bgType !== 'image');
-
-  // 同步壁纸遮罩调节滑块
-  if (bgMaskOpacitySlider) {
-    const opVal = currentConfig.bgMaskOpacity ?? 0;
-    bgMaskOpacitySlider.value = String(opVal);
-    if (bgMaskOpacityValue) {
-      bgMaskOpacityValue.textContent = opVal === 0 ? '全透明 (0%)' : `${opVal}%`;
-    }
-  }
-
-  // 同步天气数据源 UI
-  const currentProvider = currentConfig.weatherProvider || 'open-meteo';
-  weatherProviderBtns.forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.provider === currentProvider);
-  });
-  providerPanelOpenMeteo?.classList.toggle('hidden', currentProvider !== 'open-meteo');
-  providerPanelQWeather?.classList.toggle('hidden', currentProvider !== 'qweather');
-  providerPanelAMap?.classList.toggle('hidden', currentProvider !== 'amap');
-
-  if (qweatherKeyInput) qweatherKeyInput.value = currentConfig.qweatherApiKey || '';
-  if (qweatherHostInput) qweatherHostInput.value = currentConfig.qweatherApiHost || '';
-  if (amapKeyInput) amapKeyInput.value = currentConfig.amapApiKey || '';
-  providerVerifyFeedback?.classList.add('hidden');
-
-  if (currentWeatherProviderTag) {
-    const pNames: Record<WeatherProviderType, string> = {
-      'open-meteo': 'Open-Meteo',
-      'qweather': '和风天气',
-      'amap': '高德地图'
-    };
-    currentWeatherProviderTag.textContent = pNames[currentProvider];
-  }
-
-  const presets = isDark ? COLOR_PRESETS_DARK : COLOR_PRESETS_LIGHT;
-  colorPalette.innerHTML = '';
-  const activeColor = isDark ? (currentConfig.bgColorDark || '#0f172a') : (currentConfig.bgColorLight || '#f8fafc');
-
-  presets.forEach((p) => {
-    const circle = document.createElement('button');
-    circle.type = 'button';
-    circle.className = `color-circle ${p.color.toLowerCase() === activeColor.toLowerCase() ? 'active' : ''}`;
-    circle.style.backgroundColor = p.color;
-    circle.title = p.name;
-    circle.addEventListener('click', async () => {
-      if (isDark) {
-        await updateConfig({ bgType: 'solid', bgColorDark: p.color });
-      } else {
-        await updateConfig({ bgType: 'solid', bgColorLight: p.color });
-      }
-    });
-    colorPalette.appendChild(circle);
-  });
-
-  customColorInput.value = activeColor;
-
-  const gradients = isDark ? DEFAULT_GRADIENTS_DARK : DEFAULT_GRADIENTS_LIGHT;
-  gradientPalette.innerHTML = '';
-  const activeGrad = isDark ? (currentConfig.bgGradientDark || DEFAULT_GRADIENTS_DARK[0]) : (currentConfig.bgGradientLight || DEFAULT_GRADIENTS_LIGHT[0]);
-
-  gradients.forEach((grad) => {
-    const box = document.createElement('button');
-    box.type = 'button'; box.setAttribute('aria-label', `渐变 ${gradients.indexOf(grad) + 1}`);
-    box.className = `gradient-box ${grad === activeGrad ? 'active' : ''}`;
-    box.style.background = grad;
-    box.addEventListener('click', async () => {
-      if (isDark) {
-        await updateConfig({ bgType: 'gradient', bgGradientDark: grad });
-      } else {
-        await updateConfig({ bgType: 'gradient', bgGradientLight: grad });
-      }
-    });
-    gradientPalette.appendChild(box);
-  });
-
+  document.getElementById('use-saved-image-btn')!.classList.toggle('hidden', !hasSavedWallpaper || currentConfig.bgType === 'image');
+  if (bgMaskOpacitySlider) bgMaskOpacitySlider.value = String(currentConfig.bgMaskOpacity ?? 0);
+  if (bgMaskOpacityValue) bgMaskOpacityValue.textContent = `${currentConfig.bgMaskOpacity ?? 0}%`;
   imagePreviewWrapper.classList.toggle('hidden', currentConfig.bgType !== 'image' || !currentWallpaperObjectUrl);
   if (currentWallpaperObjectUrl) imagePreview.src = currentWallpaperObjectUrl;
-  for (const key of ['iconSize', 'iconRadius', 'rows', 'columns'] as const) {
-    const input = document.getElementById(`layout-${key}`) as HTMLInputElement;
-    if (document.activeElement !== input) input.value = String(currentConfig.layout[key]);
-    const output = document.getElementById(`value-${key}`);
-    if (output) output.textContent = `${currentConfig.layout[key]}${key === 'iconSize' ? 'px' : '%'}`;
+
+  document.querySelectorAll<HTMLButtonElement>('[data-layout-key]').forEach(button => {
+    const active = currentConfig.layout[button.dataset.layoutKey as 'iconSize' | 'iconRadius'] === Number(button.dataset.value);
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+  let densityName = '当前布局';
+  document.querySelectorAll<HTMLButtonElement>('[data-density]').forEach(button => {
+    const density = DENSITIES[button.dataset.density as keyof typeof DENSITIES];
+    const active = density.rows === currentConfig.layout.rows && density.columns === currentConfig.layout.columns;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+    if (active) densityName = button.textContent!;
+  });
+  document.getElementById('value-iconSize')!.textContent = `${currentConfig.layout.iconSize}px`;
+  document.getElementById('value-iconRadius')!.textContent = `${currentConfig.layout.iconRadius}%`;
+  document.getElementById('value-density')!.textContent = densityName;
+  if (searchHistoryEnabledInput) searchHistoryEnabledInput.checked = currentConfig.searchHistoryEnabled !== false;
+  weatherEnabledInput.checked = currentConfig.weatherEnabled !== false;
+  syncWeatherStatus();
+  if (!weatherDraftDirty) {
+    const provider = currentConfig.weatherProvider || 'open-meteo';
+    weatherProviderBtns.forEach(button => {
+      const active = button.dataset.provider === provider;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+    providerPanelOpenMeteo?.classList.toggle('hidden', provider !== 'open-meteo');
+    providerPanelQWeather?.classList.toggle('hidden', provider !== 'qweather');
+    if (qweatherKeyInput) qweatherKeyInput.value = currentConfig.qweatherApiKey || '';
+    if (qweatherHostInput) qweatherHostInput.value = currentConfig.qweatherApiHost || '';
   }
+}
+
+function syncWeatherStatus() {
+  document.getElementById('settings-weather-city')!.textContent = getSavedLocation()?.city || currentWeatherData?.city || '尚未获取位置';
+  const configured = currentConfig.weatherProvider === 'qweather' ? '和风天气' : 'Open-Meteo';
+  const status = currentConfig.weatherEnabled === false ? '已关闭' : currentWeatherData?.fallbackNotice
+    ? '暂用 Open-Meteo' : currentConfig.weatherProvider === 'qweather' && (!currentConfig.qweatherApiKey || !currentConfig.qweatherApiHost)
+      ? '待配置' : '已配置';
+  if (currentWeatherProviderTag) currentWeatherProviderTag.textContent = `${configured} · ${status}`;
 }
 
 // ==========================================
@@ -1444,6 +1992,7 @@ function renderWeatherWidget(data: WeatherData) {
 
   weatherLoading.classList.add('hidden');
   weatherContent.classList.remove('hidden');
+  syncWeatherStatus();
 }
 
 function renderCityChips(activeCity: string) {
@@ -1520,15 +2069,14 @@ function renderWeatherDialog(data: WeatherData) {
   if (weatherProviderBadgeText) {
     const pNames: Record<WeatherProviderType, string> = {
       'open-meteo': 'Open-Meteo',
-      'qweather': '和风天气',
-      'amap': '高德地图'
+      'qweather': '和风天气'
     };
     weatherProviderBadgeText.textContent = data.providerName || pNames[currentConfig.weatherProvider || 'open-meteo'];
   }
 
   if (weatherNoticeBanner) {
     if (data.fallbackNotice) {
-      weatherNoticeBanner.textContent = `⚠️ ${data.fallbackNotice}`;
+      weatherNoticeBanner.textContent = data.fallbackNotice;
       weatherNoticeBanner.classList.remove('hidden');
     } else {
       weatherNoticeBanner.classList.add('hidden');
@@ -1593,6 +2141,8 @@ function renderWeatherDialog(data: WeatherData) {
 }
 
 async function loadWeather(forceRefresh = false) {
+  if (currentConfig.weatherEnabled === false) { syncWeatherStatus(); return; }
+  const generation = ++weatherGeneration;
   const currentProvider = currentConfig.weatherProvider || 'open-meteo';
   // 优先加载本地 30 分钟有效缓存（匹配当前设置的数据源）
   if (!forceRefresh) {
@@ -1606,22 +2156,24 @@ async function loadWeather(forceRefresh = false) {
 
   try {
     const loc = await detectLocation();
+    if (generation !== weatherGeneration) return;
     const data = await fetchWeather(loc.lat, loc.lon, loc.city, {
       provider: currentConfig.weatherProvider,
       qweatherApiKey: currentConfig.qweatherApiKey,
-      qweatherApiHost: currentConfig.qweatherApiHost,
-      amapApiKey: currentConfig.amapApiKey
+      qweatherApiHost: currentConfig.qweatherApiHost
     });
+    if (generation !== weatherGeneration) return;
     currentWeatherData = data;
     renderWeatherWidget(data);
     if (weatherDialog?.open) {
       renderWeatherDialog(data);
     }
     if (data.fallbackNotice) {
-      showToast(`⚠️ ${data.fallbackNotice}`, 6000);
+      showToast(data.fallbackNotice, 6000);
     }
   } catch (err) {
-    console.warn('[qipage] 获取天气数据异常:', err);
+    if (generation !== weatherGeneration) return;
+    console.warn('[qipage] 获取天气数据失败');
     if (weatherLoading && (!weatherContent || weatherContent.classList.contains('hidden'))) {
       weatherLoading.innerHTML = '<span style="color:var(--text-muted);font-size:12px;cursor:pointer;">天气获取重试</span>';
       weatherLoading.onclick = () => loadWeather(true);
@@ -1631,6 +2183,8 @@ async function loadWeather(forceRefresh = false) {
 
 function initWeather() {
   if (!weatherWidget) return;
+  weatherInitialized = true;
+  weatherWidget.classList.toggle('hidden', currentConfig.weatherEnabled === false);
 
   // 0. 启动每秒秒级时钟
   updateLiveClock();

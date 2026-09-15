@@ -31,6 +31,15 @@ export function createShortcutGrid(options: {
     metric = pageMetrics(layout, widthSource.clientWidth, items.length);
     page = Math.min(page, metric.pages - 1);
   }
+  type CardRecord = {
+    card: HTMLElement;
+    link: HTMLAnchorElement;
+    box: HTMLElement;
+    title: HTMLElement;
+    prev: { url: string; name: string; customIcon?: string | null; bgColor?: string };
+  };
+  const cardCache = new Map<string, CardRecord>();
+
   function render(focusId?: string) {
     if (!layout) return;
     measure();
@@ -40,31 +49,80 @@ export function createShortcutGrid(options: {
     grid.style.minHeight = `${gridMinHeight(layout, usedRows)}px`;
     grid.style.setProperty('--icon-size', `${layout.iconSize}px`);
     grid.style.setProperty('--icon-radius', `${layout.iconRadius}%`);
-    grid.replaceChildren();
-    let row: HTMLElement;
+
+    const currentIds = new Set(items.map(i => i.id));
+    for (const [id, rec] of cardCache) {
+      if (!currentIds.has(id)) {
+        rec.card.remove();
+        cardCache.delete(id);
+      }
+    }
+
+    const rows: HTMLElement[] = [];
+    let row: HTMLElement | undefined;
     onPage.forEach((item, index) => {
       if (index % metric.columns === 0) {
-        row = document.createElement('div'); row.className = 'shortcut-row'; grid.append(row);
+        row = document.createElement('div');
+        row.className = 'shortcut-row';
+        rows.push(row);
       }
-      const card = document.createElement('div');
-      card.className = 'shortcut-card'; card.dataset.id = item.id;
-      card.style.width = `${metric.cell}px`;
-      card.classList.toggle('dragging', gesture?.active === true && gesture.id === item.id);
-      card.classList.toggle('keyboard-moving', keyboard?.id === item.id);
-      const link = document.createElement('a'); link.href = item.url; link.className = 'shortcut-link';
-      link.draggable = false; link.setAttribute('aria-label', item.name);
-      const box = document.createElement('div'); box.className = 'shortcut-icon-box'; options.renderIcon(box, item);
-      const title = document.createElement('span'); title.className = 'shortcut-title'; title.textContent = item.name;
-      link.append(box, title);
-      link.addEventListener('keydown', event => keyMove(event, item.id));
-      const edit = document.createElement('button'); edit.type = 'button'; edit.className = 'shortcut-edit-trigger';
-      edit.textContent = '⋮'; edit.setAttribute('aria-label', `编辑 ${item.name}`);
-      edit.addEventListener('click', () => options.edit(item));
-      card.append(link, edit); row.append(card);
+      let record = cardCache.get(item.id);
+      if (!record) {
+        const card = document.createElement('div');
+        card.className = 'shortcut-card';
+        card.dataset.id = item.id;
+        const link = document.createElement('a');
+        link.href = item.url;
+        link.className = 'shortcut-link';
+        link.draggable = false;
+        link.setAttribute('aria-label', item.name);
+        const box = document.createElement('div');
+        box.className = 'shortcut-icon-box';
+        options.renderIcon(box, item);
+        const title = document.createElement('span');
+        title.className = 'shortcut-title';
+        title.textContent = item.name;
+        link.append(box, title);
+        link.addEventListener('keydown', event => keyMove(event, item.id));
+        const edit = document.createElement('button');
+        edit.type = 'button';
+        edit.className = 'shortcut-edit-trigger';
+        edit.textContent = '⋮';
+        edit.setAttribute('aria-label', `编辑 ${item.name}`);
+        edit.addEventListener('click', () => {
+          const cur = items.find(i => i.id === item.id) ?? item;
+          options.edit(cur);
+        });
+        card.append(link, edit);
+        record = {
+          card,
+          link,
+          box,
+          title,
+          prev: { url: item.url, name: item.name, customIcon: item.customIcon, bgColor: item.bgColor }
+        };
+        cardCache.set(item.id, record);
+      } else {
+        const { prev, link, title, box } = record;
+        const changed = prev.url !== item.url || prev.name !== item.name || prev.customIcon !== item.customIcon || prev.bgColor !== item.bgColor;
+        if (changed) {
+          link.href = item.url;
+          link.setAttribute('aria-label', item.name);
+          title.textContent = item.name;
+          options.renderIcon(box, item);
+          record.prev = { url: item.url, name: item.name, customIcon: item.customIcon, bgColor: item.bgColor };
+        }
+      }
+      record.card.style.width = `${metric.cell}px`;
+      record.card.classList.toggle('dragging', gesture?.active === true && gesture.id === item.id);
+      record.card.classList.toggle('keyboard-moving', keyboard?.id === item.id);
+      row!.append(record.card);
     });
-    const end = document.createElement('div'); end.className = 'shortcut-end';
+    const end = document.createElement('div');
+    end.className = 'shortcut-end';
     end.dataset.insertion = String(Math.min(items.length, (page + 1) * metric.capacity));
-    end.setAttribute('aria-hidden', 'true'); grid.append(end);
+    end.setAttribute('aria-hidden', 'true');
+    grid.replaceChildren(...rows, end);
     pages.replaceChildren();
     if (metric.pages > 1) {
       const makePage = (label: string, target: number, disabled: boolean) => {

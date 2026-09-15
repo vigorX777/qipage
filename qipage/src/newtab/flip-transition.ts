@@ -28,7 +28,7 @@ export const FLIP_DURATION_MS = 620;
 /**
  * 仅品牌单轴 3D 翻转 (Brand-only 3D Flip)。
  *
- * 遵循 SPEC-1.0 UI-07：
+ * 品牌翻转规则：
  *  - 仅翻转 BrandHero 舞台内的图标与文字；
  *  - 搜索框、切换器、背景、快捷入口、顶部完全不参与翻转；
  *  - 绝对不克隆搜索框或输入框 DOM 节点；
@@ -58,7 +58,7 @@ export class FlipTransitionController {
   }
 
   executeTransition(fromEngine: SearchEngine, toEngine: SearchEngine, options: FlipOptions): void {
-    // 高频连续点击/快速回点的兜底：必须优先取消在途动画并清理旧副本 (SPEC-1.0 UI-07, R01-01)
+    // 高频连续点击/快速回点时，必须优先取消在途动画并清理旧副本。
     if (this.currentCancelFn) {
       const cancelFn = this.currentCancelFn;
       this.currentCancelFn = null;
@@ -94,7 +94,7 @@ export class FlipTransitionController {
     this.runFlip(prepared, options);
   }
 
-  /** prefers-reduced-motion 降级：SPEC-1.0 规定直接切换，不做 3D */
+  /** prefers-reduced-motion 下直接切换，不做 3D。 */
   private runReducedMotion(options: FlipOptions): void {
     options.onCommit();
     options.onDone?.({ cancelled: false });
@@ -131,18 +131,26 @@ export class FlipTransitionController {
 
     // 隐藏真实元素但保留其布局占位（绝不能 display:none）
     this.stage.classList.add('is-flipping');
+    // 先带上动画类再插入：动画与下方的提交计时从同一时刻起算。
+    // 此前依赖 rAF 再挂 is-active，rAF 被阻塞时计时已开始、动画却未开始，末尾会被截断跳变。
+    overlay.classList.add('is-active');
     this.stage.appendChild(overlay);
 
     let endTimer: ReturnType<typeof setTimeout> | null = null;
-    let rafId: number | null = null;
 
     const cleanup = () => {
       if (endTimer) clearTimeout(endTimer);
-      if (rafId !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
       overlay.remove();
       this.stage.classList.remove('is-flipping');
       this.animating = false;
       this.currentCancelFn = null;
+    };
+
+    const commit = () => {
+      if (cancelled) return;
+      options.onCommit();
+      cleanup();
+      options.onDone?.({ cancelled: false });
     };
 
     this.currentCancelFn = () => {
@@ -151,22 +159,7 @@ export class FlipTransitionController {
       options.onDone?.({ cancelled: true });
     };
 
-    const start = () => {
-      if (cancelled) return;
-      overlay.classList.add('is-active');
-    };
-    if (typeof requestAnimationFrame === 'function') {
-      rafId = requestAnimationFrame(start);
-    } else {
-      start();
-    }
-
-    endTimer = setTimeout(() => {
-      if (cancelled) return;
-      options.onCommit();
-      cleanup();
-      options.onDone?.({ cancelled: false });
-    }, FLIP_DURATION_MS);
+    endTimer = setTimeout(commit, FLIP_DURATION_MS);
   }
 }
 
@@ -184,7 +177,7 @@ export interface EngineSwitchCoordinatorOptions {
 
 /**
  * 协调搜索引擎切换、Tab状态、搜索目标与品牌翻转动画的生产控制器。
- * 严格遵循 SPEC-1.0 UI-07 及 R01-01 规范：
+ * 搜索引擎切换协调规则：
  * 1. 选择时立即更新实际搜索目标与Tab高亮；
  * 2. 动画只控制视觉，完成回调绝不回写/覆盖搜索目标；
  * 3. 快速切换/回点原品牌立即取消在途动画并清理旧副本，最后选择永远生效；
@@ -229,7 +222,7 @@ export class EngineSwitchCoordinator {
 
     const fromEngine = this.visibleHeroEngine;
 
-    // 1. 立即更新实际搜索目标、选中项、占位符、搜索品牌色 (SPEC-1.0 UI-07 #1)
+    // 立即更新实际搜索目标、选中项、占位符和搜索品牌色。
     this.currentEngine = target;
     this.options.onApplyEngine(target);
     this.options.onActivateTab(target);
@@ -252,7 +245,7 @@ export class EngineSwitchCoordinator {
       return;
     }
 
-    // 2. 动画只控制视觉；快速切换最后选择生效，取消旧任务并清理副本 (UI-07 #2, #4, R01-01)
+    // 动画只控制视觉；快速切换以最后选择为准，并清理旧任务。
     this.flipping = true;
     this.options.onFlipStateChange?.(true);
 
@@ -272,4 +265,3 @@ export class EngineSwitchCoordinator {
     });
   }
 }
-

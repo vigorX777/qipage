@@ -19,6 +19,15 @@ describe('config persistence', () => {
     expect(config.bgColorDark).toBe('#010101'); expect(config.bgColorLight).toBe('#f8fafc');
     expect(config.layout.columns).toBe(6);
   });
+  it('defaults to credential-free weather and retires AMap without resetting custom data', () => {
+    expect(normalizeConfig()).toMatchObject({ weatherProvider: 'open-meteo', qweatherApiKey: '', qweatherApiHost: '', weatherEnabled: true });
+    const legacy = normalizeConfig({ weatherProvider: 'amap', amapApiKey: 'old-key', bgColorLight: '#abcdef', layout: { rows: 5, columns: 9, iconSize: 61, iconRadius: 17 } } as never);
+    expect(legacy.weatherProvider).toBe('open-meteo');
+    expect(legacy).not.toHaveProperty('amapApiKey');
+    expect(legacy.bgColorLight).toBe('#abcdef');
+    expect(legacy.layout).toEqual({ rows: 5, columns: 9, iconSize: 61, iconRadius: 17 });
+    expect(normalizeConfig({ weatherProvider: 'qweather', qweatherApiKey: 'user-key', qweatherApiHost: 'user.xy.qweatherapi.com', weatherEnabled: false })).toMatchObject({ qweatherApiKey: 'user-key', weatherEnabled: false });
+  });
   it('serializes overlapping saves without dropping independent fields', async () => {
     await Promise.all([saveConfig({ theme: 'dark' }), saveConfig({ bgColorDark: '#123456' }), saveConfig({ bgType: 'gradient' })]);
     expect(await getConfig()).toMatchObject({ theme: 'dark', bgColorDark: '#123456', bgType: 'gradient' });
@@ -27,6 +36,19 @@ describe('config persistence', () => {
     fail = true;
     await expect(saveConfig({ theme: 'dark' })).rejects.toThrow('quota');
     expect((await saveConfig({ theme: 'light' })).theme).toBe('light');
+  });
+  it('defaults the multi-engine shortcut and converts legacy preset values', () => {
+    expect(normalizeConfig().multiEngineShortcut).toBe('Tab + Tab');
+    expect(normalizeConfig({ multiEngineShortcut: 'double-tab' }).multiEngineShortcut).toBe('Tab + Tab');
+    expect(normalizeConfig({ multiEngineShortcut: 'alt-enter' }).multiEngineShortcut).toBe('Alt + Enter');
+    expect(normalizeConfig({ multiEngineShortcut: 'alt-m' }).multiEngineShortcut).toBe('Alt + M');
+    // 清空保存为空串即为禁用；只有缺失字段才回落到默认值。
+    expect(normalizeConfig({ multiEngineShortcut: '' }).multiEngineShortcut).toBe('');
+    expect(normalizeConfig({ multiEngineShortcut: '  Alt + K, Tab  ' }).multiEngineShortcut).toBe('Alt + K, Tab');
+  });
+  it('enables search history by default and preserves an explicit opt-out', () => {
+    expect(normalizeConfig().searchHistoryEnabled).toBe(true);
+    expect(normalizeConfig({ searchHistoryEnabled: false }).searchHistoryEnabled).toBe(false);
   });
   it('preserves custom shortcut background color across normalization and storage', async () => {
     const customShortcuts = [

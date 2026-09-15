@@ -1,174 +1,222 @@
-# 启页 (qipage) 阶段交接与技术交接文档 (HANDOFF)
+# 启页多引擎结果聚合交接
 
-> **致新会话的 AI Agent / 工程师**：  
-> 本文档旨在让你在 **零上下文** 状态下，快速、准确、无遗漏地接手「启页 (qipage)」项目。请在开始任何新任务之前完整阅读本文档，尤其是末尾的 **「踩坑血泪史与绝不可再犯指南」**。
+- 更新时间：2026-09-14
+- 工作目录：`/Users/vigor/Vibecoding/chrome startpage`
+- 源码目录：`qipage/`
+- 分支：`codex/atmosphere-v1.1`
+- 当前稳定候选：`1.1.20`
 
----
+## 当前目标
 
-## 1. 我们在做什么任务 (Project Overview & Mission)
+用户从启页发起五引擎查询时，保持启页可见，Gemini 在原生 `hidden` 标签中完成一次提交并持续回显。不能抢焦点、自动切页、弹窗或重复发送；不新增权限、依赖、配置或私有接口。
 
-### 1.1 项目定位
-- **项目名称**：启页 (qipage)
-- **定位**：一款兼具 **极简极速** 与 **Apple 级高级拟物微交互** 的现代 Chrome 浏览器新标签页扩展（Manifest V3）。
-- **设计哲学**：
-  - **极简骨架**：左上角时钟/天气 → 顶部书签栏（可收拢） → 居中品牌舞台与拟物切换器 → 核心搜索框 → 底部快捷入口 Dock。
-  - **四大品牌独立人格**：Google（空灵纯文字四色流光）、ChatGPT（薄荷青绿+官方矢量微摆动）、Grok（工业冷灰金属+xAI官方矢量Logo+冷光掠过）、Gemini（天体蓝紫星芒微脉冲）。
-  - **原生纯净高性能**：坚持 **Vanilla TypeScript + 纯原生 CSS**，拒绝 React/Vue 等框架运行时开销，追求 0ms 瞬间冷启动与 60fps 丝滑动画。
+本轮只建立可判定的诊断闭环，不能因为自动测试通过就宣称后台自动提交已修复。真实账号批次由用户发起。
 
-### 1.2 目录与工程架构
-- **仓库根目录**：`/Users/vigor/Vibecoding/chrome startpage/`（Git 仓库根节点）
-- **核心代码目录**：`/Users/vigor/Vibecoding/chrome startpage/qipage/`（所有的 TS 代码、配置与构建脚本）
-```text
-qipage/
-├── public/
-│   ├── manifest.json         # Chrome MV3 清单 (权限: storage, favicon)
-│   ├── icons/                # 扩展图标 (16, 48, 128)
-│   └── weather-icons/        # 官方矢量气象图标库
-├── src/
-│   ├── newtab/
-│   │   ├── index.html        # 新标签页主体骨架
-│   │   ├── index.ts          # 状态总线、生命周期调度与抽屉联动
-│   │   ├── style.css         # 现代化视觉体系全套样式表
-│   │   ├── brand-hero.ts     # 居中固定品牌舞台与动效
-│   │   ├── flip-transition.ts# 3D 双面卡片翻转平滑过渡引擎
-│   │   ├── switcher.ts       # Apple 动效引擎切换胶囊
-│   │   ├── shortcuts.ts      # 快捷方式 Dock (Squircle 卡片 + 双层视差)
-│   │   ├── weather.ts        # 气象定位与数据获取
-│   │   └── weather-visual.ts # 气象锚点视觉与微动效
-│   ├── storage/              # chrome.storage 本地持久化封装
-│   ├── types/                # 全局 TypeScript 类型定义 (UserConfig 等)
-│   └── utils/                # 通用工具函数 (Favicon 解析、URL 处理等)
-├── tests/                    # 13 套 Vitest 单元测试套件 (80 个用例，全部绿灯)
-├── package.json              # 依赖与脚本定义 (Vite 6, TypeScript 5.7, Vitest 3)
-└── vite.config.ts            # Chrome Extension 打包配置
-```
+## 已证实
 
-### 1.3 核心开发与验证命令
-> **注意**：所有命令均在 `qipage/` 目录下执行！
-- **安装依赖**：`npm install`
-- **运行单元测试**：`npm test`（运行全部 13 套 Vitest 测试套件）
-- **类型检查与构建**：`npm run build`（`tsc --noEmit && vite build`）
-- **打包分发 ZIP**：`npm run package`（自动构建并生成 `qipage/qipage.zip`）
+1. ChatGPT、DeepSeek 等渠道可以在真实 Chrome 的原生 `hidden` 标签中提交和采集；后台状态本身不是所有渠道的统一阻断条件。
+2. Gemini 编辑器已经填入文本、获得焦点和选区，发送控件存在且可用；30 秒内没有出现可靠的本轮用户消息或回答证据。
+3. 1.1.20 真实 Chrome 报告已经证明 MAIN 桥接收到请求、找到可用的 `inner_button` 并派发点击；阻塞点不在请求传递、目标定位或点击执行。
+4. 旧报告中的 `networkRequests` 来自资源计时条目，不能证明生成请求开始；普通 `BardChatUi/data` 请求也不能等同于 `StreamGenerate`。
+5. Ego 的非活动标签不具备真实 Chrome 的原生 hidden/节流语义，只用于代码和机制回归，不用于最终验收。
+6. 同一任务必须只发送一次。30 秒是展示“提交未确认”的阈值，不是重试条件；刷新、打开原页和恢复采集都不重发。
+7. Gemini 在原生 `hidden` 状态下没有创建生成请求；真实切页触发 `visibilitychange` 与 `focus` 后约 0.24 秒启动 StreamGenerate。结果采集、持久化和启页回显链路正常。
 
----
+## 已推翻或不能作为结论
 
-## 2. 已经完成了什么 (Completed Deliverables)
+- `/prompt?q=` 不是已证实的 Gemini Web 自动提交契约，已撤出默认路径。
+- 合成 Enter、单个 `isTrusted` 监听器、rAF 停摆和有限动画停滞均不是已确认根因；1.1.20 成功启动生成时 `navigator.userActivation.isActive` 仍为 false，因此瞬时用户激活已被排除。
+- ISOLATED world 的零错误不能表示站点 MAIN world 没有错误。
+- 打开 DevTools、CDP 接管或人工切到 Gemini 后得到的成功结果属于受干预诊断，不是后台验收。
+- 旧版“提交入口已经定位并修复”的表述缺少桥接执行回执和生成请求证据，现已撤回。
 
-截至最新提交，项目已完成全部规划功能与多轮高精度打磨，Git 状态干净（分支：`main`）：
+## 本轮诊断实现
 
-### 2.1 品牌人格与视觉系统（25 项设计规范完整落地）
-- **四大品牌独立人格（BrandHero）**：
-  - **Google**：移除了 G Logo，展示纯净 `Google` 品牌文字，支持四色透明度纵向渐变与 Bloom 光晕；
-  - **ChatGPT**：集成官方矢量 Logo，薄荷浅青流体，叠加大字内高光与 24s 呼吸摆动；
-  - **Grok**：修正为官方 xAI 锐利矢量 Logo，工业冷灰金属质感与 8s 周期对角线冷光扫掠；
-  - **Gemini**：官方 4 角星徽标，天体蓝紫渐变，600px 极淡光晕与 5s 脉冲。
-- **BrandHero 舞台几何固定**：固定高度 `148px`，子元素采用绝对居中 `translate(-50%, -50%)`，切换引擎时下方搜索框与快捷入口 **0 像素抖动**。
+### 桥接协议
 
-### 2.2 搜索与切换交互
-- **Apple Liquid Glass 切换器**：胶囊滑动高光、毛玻璃材质、自适应品牌主色。
-- **Liquid Glass 搜索框**：解耦式边框（平时极简透明，Focus 时品牌色外发光）、触感交互按钮。
-- **3D 轴向透视翻转过渡（Flip Transition）**：切换引擎时搜索舞台做真实 3D 轴向空间旋转，侧向压暗 `brightness(0.86)`。
+- 当前 MAIN 桥接协议为 v9，构建标识 `gemini-activation-diagnostics-v1`；后台、runner、MAIN 三方同时校验固定构建标识、`gemini-submit-receipt`、`gemini-network-observer` 和 `gemini-lifecycle-observer`，仅有旧 DOM 标记不能冒充新桥接。
+- 后台在调用 runner 前会先通过 MAIN bridge 的实际 `pulse` 回执确认 v9 和三项能力；同版本但能力缺失的旧桥接会先恢复再安装，确认失败不会持久化提交或派发动作。
+- 每次请求携带任务 ID 和唯一尝试 ID。MAIN 记录已消费尝试，同一请求被重复观察或 pulse 不会再次点击。
+- 点击回执状态：`received`、`target_missing`、`target_disabled`、`click_dispatched`、`dispatch_error`；只记录目标类别、MAIN 执行世界和相对时间。
+- 保留 1.1.15 的点击目标和 pointer/mouse/click 序列。本轮不同时改变点击策略、动画补偿或增加 Enter fallback。
+- 恢复会断开提交观察器、清除请求属性，并只在包装仍由本桥接持有时恢复 fetch/XHR。
 
-### 2.3 气象与快捷方式
-- **WeatherVisual 气象锚点**：图标实体放大至 `46px`，叠加 `82px` 柔和径向暖光外晕；时间/日期/气温排印层级分明。
-- **Shortcut Squircle Dock**：54px × 54px 苹果平滑圆角卡片，双层视差悬浮交互（容器上浮 + 图标微缩放）。
+### 网络观察
 
-### 2.4 细节修复（此前反馈问题已彻底根治）
-- **谷歌标题边缘截断修复 (Google Title Clipping Fix)**：
-  - 彻底解决了 `line-height: 0.95` 和 `background-clip: text` 导致的 G 顶部与 g 底部切平问题；字盒高度增加内边距，文字饱满完整。
-- **3D 翻转白线去除 (Flip Transition Midpoint Edge Removal)**：
-  - 彻底移除了 2D 绝对定位的 `.flip-edge` 假反光细线，3D 旋转过渡纯净通透。
+- 仅对带启页任务标识的 Gemini 页面启用；观察页面已有 fetch/XHR，不主动请求，不读取请求或响应正文、凭证、Cookie、完整 URL。
+- 分开统计 fetch 调用、响应头、拒绝、中止，以及 XHR 成功、错误、中止和超时；StreamGenerate 再按 fetch/XHR 分流记录状态类别、错误类别与 AbortSignal 状态。fetch 返回仍保持站点原 Promise。
+- `BardFrontendService/StreamGenerate` 单独计数，其他 `BardChatUi/data` 只作为普通 RPC 计数；同 URL 多次调用按序号分别记录。
+- 报告明确列出覆盖限制：站点预缓存的函数、Worker 和其他传输不在观察范围。零计数只能表示“本观察范围内未看到”。
+- 网络事件最多 128 条，溢出标记 `truncated`。
+- 资源计时只记录 `completedResourceEntries` / `completedRpcEntries`，它们是新增完成条目，不作为生成请求证据。
+- MAIN world 只记录有界的错误数量和 `script_error` / `resource_error` / `unhandledrejection` 类别；ISOLATED 注入错误仍单独记录在 `pageErrors`，两者不能相互推断。
 
----
+### 时间与版本
 
-## 3. 当前卡在哪 / 当前状态 (Current Status & Blockers)
+- 新事件以任务 `createdAt` 为统一原点输出 `atMs`；局部操作耗时使用 `durationMs`。
+- `postTask` 延迟按每次调度到执行的差值计算；采集器阶段同时保留任务相对时间和采集器局部耗时。
+- 网络覆盖开始、结束为任务相对时间，实际观察时长单列 `actualWindowMs`，不混用 Unix 时间戳。
+- 报告分别输出批次创建版本、runner 构建、实际桥接协议/构建和报告生成版本；旧数据缺失时显示 unknown。
+- 诊断只包含状态、相对时间、计数、原生可见性和长度，不包含问题、回答、账号、完整 URL 或调用栈。
 
-- **当前状态**：**零阻塞 (Zero Blockers)，处于里程碑交付就绪状态**。
-- **代码库健康度**：
-  - `git status` 干净，所有特性均已提交到 `main` 分支。
-  - `npm test`：13 个测试文件，80 个测试用例全部通过（0 失败）。
-  - `npm run build`：`tsc --noEmit` 0 错误，Vite 构建 0 警告。
-  - `npm run package`：已重新构建并更新 `qipage/qipage.zip`。
-- **目前没有卡点**。若继续推进，属于**下一阶段的功能扩展与体验调优**。
+### 结果链路
 
----
+报告可以区分本轮用户消息、回答 DOM、采集快照、后台 ACK 和启页渲染。启页渲染 ACK 只记录展示证据，不改变提交状态。
 
-## 4. 下一步计划建议 (Next Steps & Recommended Backlog)
+## 下一份真实 Chrome 报告的判定规则
 
-接手新会话时，可建议用户从以下方向选择推进：
+| 证据 | 下一步 |
+| --- | --- |
+| 桥接版本不符或没有 `received` | 修复安装、升级或跨世界请求传递 |
+| `received` 后为 `target_missing` / `target_disabled` | 修复目标定位或就绪判断 |
+| `click_dispatched`，覆盖范围内无 `StreamGenerate` | 调查页面点击处理和提交前业务状态；不能直接归因于激活 |
+| `StreamGenerate` 开始后拒绝或中止 | 调查请求阶段和 MAIN 页面错误 |
+| 请求继续但无回答 DOM | 调查响应消费与渲染 |
+| 回答 DOM 已存在但启页无正文 | 修复采集、后台 ACK 或展示 |
+| 网络覆盖不足 | 补齐证据，不叠加猜测性补丁 |
 
-1. **真实环境加载与用户反馈收集**：
-   - 指导用户在 Chrome 扩展管理界面 (`chrome://extensions`) 开启「开发者模式」，选择「加载已解压的扩展程序」指向 `qipage/dist`，或者解压 `qipage/qipage.zip` 进行实机体验。
-2. **书签栏进阶能力（按需）**：
-   - 支持书签快速模糊搜索（如快捷键唤起快速书签过滤弹窗）；
-   - 书签项右键菜单（在新标签页打开、在新窗口打开、复制链接）；
-   - 书签排序自定义或隐藏特定文件夹。
-3. **搜索引擎自定义与扩展**：
-   - 当前内置 Google / ChatGPT / Grok / Gemini；
-   - 支持用户在设置抽屉中添加自定义搜索引擎（如 Bing, DuckDuckGo, 百度, Perplexity 等）及品牌色。
-4. **天气定位增强**：
-   - 增强逆地理编码容错与城市手动搜索切换功能（目前依赖 IP/GPS 自动定位）。
-5. **打包上架 Chrome Web Store 准备**：
-   - 截取 1280x800 高清宣传图、编写多语言描述与隐私权规范（已遵循纯本地存储、无第三方数据上报）。
+候选修复只有完成“原实现失败—候选成功—撤除候选后复现”的对照，才能标记为因果确认。
 
----
+## 验收标准
 
-## 5. 踩过的坑与绝不可再犯指南 (Critical Pitfalls & Lessons Learned)
+后台自动提交只有同时满足以下条件才能宣告完成：
 
-> **⚠️ 警告：以下问题已在开发中深入排查并根治，请务必严格遵守以下原则，切勿在重构或新增功能时再次踩坑！**
+1. 同一构建连续三个全新批次成功。
+2. Gemini 全程没有人工切换、DevTools 或 CDP 接管。
+3. 报告确认原生 `visibilityState=hidden`。
+4. 每个任务只有一条对应用户消息。
+5. 状态经过提交确认、增量回显和完成，最终正文完整。
+6. 其他四个渠道提交与采集行为不变。
 
-### 坑 1：`background-clip: text` 导致的文字上下截断
-- **现象**：超大字号渐变文字（如 Google）顶部或底部的圆弧、字母字脚被水平切平。
-- **原因**：CSS 的 `background-clip: text` 和 `-webkit-mask-image` 是以元素的 **Border-Box** 为边界裁切的。如果为了布局紧凑设置了很小的 `line-height`（如 0.95）且内边距为 0，字体的 Ascender 和 Descender 会超出容器外直接被切掉。
-- **铁律**：大字号渐变艺术字必须：
-  1. `line-height` 保持在 `1.15 ~ 1.2` 之间；
-  2. 元素显式添加内边距（如 `padding: 0.12em 0.05em`）为字形留足溢出安全区；
-  3. 如果使用了渐变蒙版（mask-image），蒙版的透明渐变截止点不要过早开始。
+如果最终只有“提交未确认，打开 Gemini 继续”的路径通过，交付结论必须写：**重复提交风险和故障提示已修复，纯后台提交尚未解决。**
 
-### 坑 2：3D 翻转过渡中叠加 2D 静态假高光线
-- **现象**：卡片在做 3D 轴向旋转时，中间出现一条静止不动、很细很假的白色线条。
-- **原因**：试图在 3D 翻转容器的 `overlay` 上放置一条绝对定位的 2D `.flip-edge` 竖线。卡片在按 Y 轴空间旋转，而该线条贴在平面的父层，导致视觉脱节。
-- **铁律**：3D 拟物翻转过渡中，**绝对不要在外部贴静态 2D 假线**！拟物光影必须依托于真正的 3D 面明暗调控（例如翻转到侧面时赋予 `brightness(0.86)` 压暗、容器阴影变化），由几何透视自然产生立体感。
+## 执行命令
 
-### 坑 3：BrandHero 舞台高度不固定导致页面布局抖动
-- **现象**：切换 Google / ChatGPT / Grok / Gemini 时，下方的 Switcher、搜索框和快捷卡片发生微小的上下跳动。
-- **原因**：每个品牌的 Logo 尺寸、文字字形、文字高度不同，如果使用普通流式高度，会导致外层高度发生几像素的变动。
-- **铁律**：BrandHero 舞台必须设定绝对固定高度（当前锁定为 `height: 148px; margin-bottom: 14px`），各个品牌的展示项必须通过绝对定位 `position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%)` 水平垂直居中，确保外部边界尺寸恒定为 0 位移。
+在 `qipage/` 运行：
 
-### 坑 4：Chrome 扩展中获取 Favicon 的跨域与权限问题
-- **现象**：直接使用第三方接口抓取 favicon 速度极慢且会被 CSP 或网络环境阻断；直接访问 `chrome.bookmarks` 返回的节点并不包含 favicon URL。
-- **原因**：Chrome 对本地书签的 Favicon 有严格的安全隔离机制。
-- **铁律**：在 Chrome 扩展中获取 Favicon：
-  1. `manifest.json` 必须声明 `"favicon"` 权限；
-  2. 图标 URL 必须使用 Chrome 专用格式：  
-     `chrome.runtime.getURL('/_favicon/?pageUrl=' + encodeURIComponent(url) + '&size=32')`；
-  3. 任何时候都必须在 `<img>` 上监听 `onerror`，并准备好单字母彩色徽章（Chip Fallback）作为平滑兜底，绝对不能出现裂图。
-
-### 坑 5：Vitest 运行环境中的 DOM 依赖
-- **现象**：Vitest 默认运行在 Node 环境下，测试 UI 控制器（如 `BookmarksBarController`）时遇到 `document is not defined` 或 Element 类方法缺失。
-- **铁律**：无需引入笨重的 jsdom 全局注入，只需在测试文件中编写轻量针对性的 Mock DOM 工厂函数，务必模拟好：
-  - `classList`（add, remove, contains, toggle）；
-  - `className` 的 setter（设置时自动同步分割为 `classList`）；
-  - 能够根据选择器查找子节点的 `querySelector`；
-  - `addEventListener` 与事件派发。  
-  这样可以确保测试在毫秒级内跑完，且 CI 与本地零额外配置。
-
-### 坑 6：严禁擅自引入重型前端框架
-- **铁律**：本项目是极简新标签页，核心指标是 **打开即刻呈现，毫无白屏与卡顿**。严禁擅自引入 React, Vue, Tailwind CLI, Redux 等。所有逻辑以清晰的高内聚 TypeScript Controller 组织，样式统一收敛在 `src/newtab/style.css`。
-
----
-
-## 6. 交接总结与快速上手指引
-
-当你接手这个会话时，建议你的第一步动作是：
 ```bash
-# 1. 切换到工程目录
-cd "qipage"
-
-# 2. 验证所有测试
 npm test
-
-# 3. 验证构建完整性
 npm run build
+python3 tests/browser/background_activity_regression.py
 ```
-验证全部绿灯后，向用户简要汇报交接文档已就绪，并询问下一步的具体开发期望即可。
+
+验证通过后再同步 `package.json`、`package-lock.json` 与 `public/manifest.json` 的版本。不要提交、推送、打标签或发布商店。
+
+## 1.1.16 验证结果
+
+- `npm test`：25 个测试文件、198 项通过。
+- `npm run build`：通过，`dist/` 已重新生成。
+- `background_activity_regression.py`：通过，覆盖跨世界请求、点击、采集器丢失恢复与无重复提交。
+- `distribution_regression.py`：通过，覆盖刷新不重发、未确认状态保留、迟到回答恢复和任务到期清理。
+- `result_workspace_regression.py`：通过，诊断复制与结果展示链正常。
+- 本轮补丁后已再次运行上述三项回归；结果仍全部通过，单测保持 25 个文件、198 项通过，构建通过。
+- 版本已同步为 `1.1.16`：`package.json`、`package-lock.json`、`public/manifest.json`。
+- 尚未执行真实 Chrome 后台批次，因此当前交付结论是：**可靠取证能力、重复提交防护和可控降级已完成；Gemini 纯后台提交是否修复尚未确定。**
+
+## 1.1.16 真实 Chrome 失败报告复核
+
+- 报告版本、批次版本、runner 和桥接均为 1.1.16 对应构建，目标页原生状态为 `hidden`。
+- MAIN 在任务相对时间 15.271 秒收到提交请求，15.376 秒对 `inner_button` 派发点击；编辑器仍聚焦、有选区、发送控件可用。
+- 52.716 秒观察期内出现 1 次 StreamGenerate 分类调用、4 次其他 Bard RPC；共有 2 次 fetch、11 次 XHR、5 次拒绝、0 次标准中止，且没有 fetch 响应头、用户消息或回答 DOM。
+- 这份聚合数据无法判定 StreamGenerate 走 fetch 还是 XHR，也无法判定 5 次拒绝中是否包含该生成调用；`mainErrors: 1` 也无法区分脚本错误与资源加载错误。
+- 当前最窄结论：**点击已经执行，Gemini 的提交业务链开始过，但在形成可靠用户消息和回答 DOM 之前停止。具体失败仍位于生成请求或其紧邻的客户端处理阶段。**
+
+## 1.1.17 请求级诊断
+
+- 协议升级为 v6，构建标识为 `gemini-request-diagnostics-v2`，防止 1.1.16 桥接冒充新取证能力。
+- StreamGenerate 单独报告 fetch/XHR 传输、fetch 响应头、拒绝/中止类别、AbortSignal 起止状态、响应状态分组，以及 XHR 成功/错误/中止/超时和状态分组。
+- 记录观察开始时 `navigator.onLine`；MAIN `error` 拆分为脚本错误和资源错误。仍不记录 URL、正文、凭证、错误消息或调用栈。
+- `npm test`：25 个测试文件、199 项通过；新增 fetch 拒绝/AbortSignal 与 XHR 成功/超时回归。
+- `npm run build` 与 `background_activity_regression.py`：通过；`dist/` 已重新生成。
+- Chrome 扩展详情页已重新加载并确认显示版本 1.1.17。尚未发起新的真实账号批次，因此此版本只完成进一步取证，**不能宣称纯后台提交已经修复**。
+
+## 1.1.17 真实 Chrome 结论
+
+- v6 桥接在原生 `hidden` 状态收到请求并对可用的 `inner_button` 派发点击；输入随后仍保留，发送按钮仍可用，没有用户消息或回答 DOM。
+- 30.084 秒 MAIN 观察期内 StreamGenerate 为 0，其他 Bard RPC 也为 0；2 次 fetch 没有响应头，3 次 XHR 均结束，5 次拒绝都不属于已识别的 StreamGenerate。页面在线，MAIN 和 ISOLATED 均无错误。
+- 调度取样中 MAIN 补偿 rAF 执行 71 次，postTask 和 MessageChannel 均持续执行，因此不能用普遍的后台线程停摆解释这次失败。
+- Chrome 首次只读读取时，Gemini 仍停在 `/app`，测试文本完整保留在编辑器，发送按钮可用；Chrome 随后实际激活该标签时，同一份文本立即创建会话并返回答案。该轮从激活起属于受干预诊断，不能计入后台验收。
+- 因果范围已经收敛为：**合成点击已经进入页面，但 Gemini 将提交意图挂起；真实页面可见性生命周期切换会释放该意图并启动生成。** 结果采集、网络响应和回答渲染不属于本轮首要阻塞点。
+
+## 1.1.18 定向生命周期候选
+
+- MAIN 桥接协议升级为 v7，构建标识 `gemini-lifecycle-wake-v1`，并增加 `gemini-lifecycle-wake` 能力校验。
+- 仅在带启页任务标记的 Gemini 页面、仅对 `document/window` 的 `visibilitychange` 监听进行代理；只有桥接自己在点击后派发的单个生命周期事件会向监听器呈现可信状态。click、keydown、focus 和其他合成事件均不改写。
+- 代理保留函数及 `handleEvent` 监听器、capture、once、signal、重复注册、removeEventListener 和恢复语义；恢复时只撤除本桥接仍持有的原型包装并还原仍有效的原监听器。
+- 每个任务仍只点击一次。生命周期唤醒紧随这一次点击执行，不增加 Enter、按钮二次点击、标签激活或重试。
+- 点击回执新增 `lifecycleWakeStatus` 与有界监听器数量，便于真实 Chrome 报告确认候选是否实际覆盖到 Gemini 监听链。
+- `npm test`：25 个测试文件、200 项通过；`npm run build`、后台活动、分发恢复和结果工作区回归全部通过。
+- 该候选尚未完成真实 Chrome 后台批次验收，**当前仍不能宣称 Gemini 纯后台提交已经修复**。
+
+## 1.1.18 真实 Chrome 淘汰结论
+
+- v7 桥接、runner 与报告版本一致，目标页保持原生 `hidden`。
+- 点击在任务相对时间 17.284 秒完成；生命周期事件成功派发，并实际覆盖 7 个 `visibilitychange` 监听器。
+- 随后的 23.869 秒网络观察中 StreamGenerate 仍为 0，Bard RPC 为 0；输入继续保留，发送按钮仍可用，没有用户消息和回答 DOM。
+- 因此定向 `visibilitychange/isTrusted` 代理没有释放 Gemini 的挂起提交，候选已被真实 Chrome 淘汰。不能继续将“某个 JS 生命周期监听器拒绝合成事件”写作根因。
+- 当前能确认的是：真实标签激活会释放提交，但页面级可见性伪装、调度补偿和定向生命周期监听器代理都无法等价替代该激活。剩余门槛位于 Chrome/Gemini 更底层的原生页面生命周期或未暴露状态。
+
+## 1.1.19 可控降级稳定候选
+
+- 完整撤除 1.1.18 的 EventTarget/visibilitychange 代理及生命周期事件派发，避免保留已证实无效的全局原型修改。
+- 桥接协议升级为 v8，构建标识 `gemini-controlled-fallback-v1`，确保存量 v7 页面恢复后不会继续运行失败候选。
+- 保留单次预填和点击、防重复提交、请求级诊断、迟到结果采集，以及“提交未确认，打开 Gemini 继续”的用户操作。
+- 用户点击“打开 Gemini 继续”后只激活原页，不再次按 Enter 或点击发送；真实 Chrome 已确认激活能够让此前挂起的同一提交继续，且不会生成第二条问题。
+- 在不新增 debugger 权限、不自动切页、不弹独立窗口、不调用私有接口的约束下，纯后台自动提交目前没有可验证的实现路径。交付结论固定为：**重复提交风险、故障状态和人工恢复已修复；Gemini 纯后台提交尚未解决。**
+- `npm test`：25 个测试文件、199 项通过；`npm run build`、后台活动、分发恢复和结果工作区回归全部通过。
+
+## 1.1.19 真实 Chrome 复核
+
+- 报告版本、批次版本、runner、桥接协议与构建标识均为 1.1.19 对应实现；Gemini 目标页保持原生 `hidden`。
+- MAIN 在任务相对时间 15.744 秒收到提交请求，15.809 秒对可用的 `inner_button` 完成点击；任务与尝试标识均匹配。编辑器仍有焦点和选区，发送控件存在且可用，输入在观察结束时仍保留。
+- 网络观察覆盖 30.763 秒：2 次 fetch、4 次 XHR，但已核实的 StreamGenerate 和其他 Bard RPC 均为 0；4 次 XHR 均结束，6 次拒绝不属于已识别的生成调用。页面在线，MAIN 与 ISOLATED 均无错误。
+- 调度仍在运行：MAIN 补偿 rAF 72 次、postTask 和 MessageChannel 各 200 次。因此本批次不能归因于普遍的后台线程、帧或任务队列停摆。
+- 本轮没有用户消息、回答 DOM 或非空采集快照。故障发生在 Gemini 接受合成点击之后、创建用户消息或生成请求之前；采集、后台 ACK 和启页渲染不是当前阻塞点。
+- 该报告再次验证 1.1.19 的降级状态符合设计：30 秒后进入 `submitted_unconfirmed`，不二次提交并继续保留原页入口。它没有改变纯后台提交结论，当前仍应交付为：**重复提交风险、故障状态和人工恢复已修复；Gemini 纯后台提交尚未解决。**
+
+### 激活后恢复对照
+
+- 另一份 1.1.19 报告记录了同一任务的完整恢复过程：14.580 秒在原生 `hidden` 状态完成 MAIN 点击，随后 30 秒内没有 StreamGenerate、Bard RPC、用户消息或回答；输入仍保留。
+- 任务约 60.823 秒在 `visible` 状态进入生成，61.666 秒检测到回答；返回启页后，64.176 秒在 `hidden` 状态采集到完整结果并完成。这说明结果采集和返回启页后的持久化链路正常，也再次证明恢复与真实标签变为可见在时间上紧密相关。
+- 本轮网络观察在 44.472 秒结束，早于约 60.8 秒的激活和生成，因此没有记录激活后的首个生成请求。现有证据仍不能区分 Gemini 依赖的是 visibility、focus、user activation、resume，还是多个原生状态共同变化；只能确认普通页面脚本点击无法在原生 `hidden` 状态等价完成该流程。
+
+## 1.1.20 激活后取证候选
+
+- Chrome 扩展已重新加载并显示 1.1.20；真实 Chrome 1.1.20 对照批次已完成。
+
+- 不改变 Gemini 提交动作、点击目标、页面状态伪装或降级行为；协议升级为 v9，构建标识 `gemini-activation-diagnostics-v1`。
+- MAIN 观察器继续沿用原有 fetch/XHR 统计，并增加有界的原生生命周期事件摘要：`visibilitychange`、`focus`、`blur`、`freeze`、`resume`、`pageshow`、`pagehide`。每项只保存任务相对时间、原生可见性、原生文档焦点和用户激活布尔值。
+- `submitted_unconfirmed` 后的采集更新会再次读取桥接摘要，使人工打开 Gemini 后发生的激活事件和生成请求不会被 30 秒诊断窗口截断。网络覆盖仍明确标注 cached function、Worker 和其他传输的限制。
+- 该候选只提升因果取证能力，不能因为自动测试通过就宣称纯后台提交已修复。
+- 自动验证：`npm test` 25 个文件、199 项；`npm run build` 通过。当前交付结论仍是：**重复提交风险、故障状态和人工恢复已修复；Gemini 纯后台提交尚未解决。**
+
+## 1.1.20 真实 Chrome 最终诊断
+
+- Gemini 在任务相对时间 15.862 秒收到提交请求，16.130 秒在 MAIN world 对可用的 `inner_button` 派发一次点击；任务、尝试、桥接版本和执行世界全部匹配。编辑器保持文本、焦点和选区，发送控件存在且可用。
+- 从点击完成到真实切页前约 338 秒，页面始终处于原生 `hidden`，没有本轮用户消息、回答 DOM、StreamGenerate 或其他 Bard RPC。MAIN 补偿 rAF、postTask、MessageChannel 和普通 XHR 仍在执行，因此不是整个渲染器或事件循环停止。
+- 用户切到 Gemini 后，354.415 秒记录到 `visibilitychange`，原生状态变为 `visible`、文档尚未聚焦；354.421 秒记录到 `focus`，文档获得焦点。两次采样的 `navigator.userActivation.isActive` 都是 false，且全过程没有 `freeze`、`resume`、`pageshow` 或 `pagehide`。
+- Chrome 已完成资源时间线显示：第一条激活后 Bard RPC 在约 354.522 秒开始，`StreamGenerate` XHR 在约 354.653 秒开始，即分别晚于 `visibilitychange` 约 107 毫秒和 238 毫秒。生成请求返回 2xx 并正常结束，随后出现一条用户消息、一条回答，采集和后台 ACK 成功。
+- 因此故障不是“回答已生成但启页不回显”，而是 **Gemini Web 在原生 hidden 页面中把已经触发的提交意图停在生成请求之前；页面从 hidden 进入浏览器真实的 passive/active 生命周期后才继续创建会话和 StreamGenerate 请求**。
+- 当前证据仍不能把内部条件缩成单一的 `visibilitychange` 或 `focus` 监听器。两者只相隔 6 毫秒；1.1.18 已证明伪造可信 `visibilitychange` 仍无效，而页面激活还会同时改变浏览器内部调度、布局和焦点状态。应把根因记录为“Gemini 客户端依赖原生页面激活生命周期”，不能写成某个已识别的 JS `isTrusted` 判断。
+- 用户从标签栏切页不会给网页授予瞬时用户激活，本轮在生成前后的采样也始终为 false；“必须真实页面点击或 `navigator.userActivation`”已被排除。没有 freeze/resume，也排除本轮由 Chrome 冻结或恢复页面导致。
+- ChatGPT、Grok 和已登录状态下的 DeepSeek 在相同原生 `hidden` 条件下，接到按钮点击后直接进入各自的提交请求，因此能后台工作。它们与 Gemini 的差异位于站点自己的提交状态机，不在启页的结果采集器。
+- 在“不激活标签、不弹独立窗口、不使用 debugger、不调用私有接口”的现有约束下，普通扩展脚本没有公开能力把后台标签转换为浏览器原生 passive/active 状态。除非后续 Gemini 修改网页行为，当前可稳定交付的仍是单次预填、提交未确认提示和用户点击原页后自动继续；纯后台自动提交不能标记为已解决。
+- 本批次另有两个独立问题：DeepSeek 跳转到登录页导致 `input_not_found`；Grok 已采到答案但五分钟后被覆盖为 `timeout`。它们不属于 Gemini 的提交根因，应分别修复登录态识别和采集终态保持。
+
+## 1.1.21 搜索历史、结果页隔离与搜索框接缝
+
+- 搜索框新增本机搜索历史入口，保存最近 100 次搜索的内容、引擎、单／多引擎模式和时间；点击记录只回填，不自动提交。设置侧栏可关闭“保存并显示”，关闭后停止新增并隐藏入口，已有记录保留；历史面板支持清空。
+- 多引擎结果批次严格绑定发起它的启页标签。来源标签刷新仍可恢复；新标签页和新窗口不再回退显示其他启页的最近批次。
+- 结果区收起后同时显示“展开多引擎结果”和“关闭”。关闭会删除当前批次、停止采集并忽略迟到广播，不关闭已打开的结果原页。
+- 搜索切换器与输入框连接处移除两侧凹圆弧，输入框顶部只保留切换器外侧的 1px 连续边线；收紧输入框外侧阴影，减少左右边缘发虚。
+- 验证：`npm test` 26 个文件、204 项通过；`npm run build` 通过；`history_result_scope_regression.py` 通过，且未访问任何外部 AI 页面。视觉检查覆盖 1440×900 与 390×844，未发现横向溢出。
+- Gemini 后台提交结论保持 1.1.20 记录，本轮没有修改或重新宣称该链路已解决。
+
+## 2.0.0 连体液态流线、全轮廓高亮与 Google 搜索摘要回显
+
+- 搜索输入框与引擎切换器采用 S-Curve 液态反向圆角流线（上凸 R24 -> 垂直过渡 6px -> 下凹 R18），实现 600px 切换器与 720px 输入框的平滑无缝连续曲面，彻底消除垂直折角与断开缝隙。
+- 统合 Hover 与 Focus 交互状态：悬浮时全轮廓激活低透明度外框，聚焦时根据所选引擎（Google、ChatGPT、Grok、Gemini、DeepSeek）同步点亮品牌主色及外围扩散漫反射光晕。
+- 修复 Google 搜索结果摘要缺失问题：重构 `collectGoogle` 提取链路，移除非容器类选择器限制，引入多层级正文摘要匹配与语义回退机制，确保 Google 搜索卡片正常完整回显标题与摘要内容。
+- 优化结果工作区复制与排版：增加 `.result-snippet` 样式类，复制时完整拼接标题、摘要与链接。
+- 验证：`npm test` 26 个文件、205 项全量通过；`npm run build` 成功；`visual_regression.py`、`interaction_regression.py`、`result_workspace_regression.py` 全部通过。
+

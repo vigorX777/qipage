@@ -741,22 +741,6 @@ export function parseQWeatherCode(icon: string | number, isDay = true): { text: 
 }
 
 /**
- * 解析高德天气状态文本为统一气象类型
- */
-export function parseAMapWeatherText(text: string, isDay = true): { text: string; type: WeatherConditionType } {
-  const t = text || '多云';
-  if (t.includes('雷')) return { text: t, type: 'thunderstorm' };
-  if (t.includes('雪') || t.includes('冻雨') || t.includes('霰')) return { text: t, type: 'snow' };
-  if (t.includes('雨')) return { text: t, type: 'rain' };
-  if (t.includes('雾') || t.includes('霾')) return { text: t, type: 'fog' };
-  if (t.includes('风') || t.includes('沙') || t.includes('尘')) return { text: t, type: 'wind' };
-  if (t.includes('阴')) return { text: t, type: 'overcast' };
-  if (t.includes('云')) return { text: t, type: isDay ? 'cloudy' : 'clear-night' };
-  if (t.includes('晴')) return { text: t, type: isDay ? 'clear' : 'clear-night' };
-  return { text: t, type: 'cloudy' };
-}
-
-/**
  * 1. Open-Meteo 全球卫星数值气象数据源（免 Key 默认兜底）
  */
 export async function fetchWeatherOpenMeteo(lat: number, lon: number, cityName: string): Promise<WeatherData> {
@@ -861,7 +845,10 @@ export async function fetchWeatherQWeather(
   apiHost?: string
 ): Promise<WeatherData> {
   const loc = `${lon.toFixed(2)},${lat.toFixed(2)}`;
-  const cleanHost = (apiHost?.trim() || 'devapi.qweather.com').replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+  const cleanHost = (apiHost?.trim() || '').replace(/^https:\/\//, '').replace(/\/$/, '');
+  if (!/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+qweatherapi\.com$/i.test(cleanHost)) {
+    throw new Error('请填写有效的和风专属 API Host（qweatherapi.com 域名）');
+  }
   const baseUrl = `https://${cleanHost}/v7`;
 
   const controller = new AbortController();
@@ -869,23 +856,14 @@ export async function fetchWeatherQWeather(
 
   try {
     const [nowRes, hourlyRes, dailyRes] = await Promise.all([
-      fetch(`${baseUrl}/weather/now?location=${loc}&key=${apiKey}`, { signal: controller.signal }),
-      fetch(`${baseUrl}/weather/24h?location=${loc}&key=${apiKey}`, { signal: controller.signal }),
-      fetch(`${baseUrl}/weather/7d?location=${loc}&key=${apiKey}`, { signal: controller.signal })
+      fetch(`${baseUrl}/weather/now?location=${loc}`, { signal: controller.signal, headers: { 'X-QW-Api-Key': apiKey }, redirect: 'error' }),
+      fetch(`${baseUrl}/weather/24h?location=${loc}`, { signal: controller.signal, headers: { 'X-QW-Api-Key': apiKey }, redirect: 'error' }),
+      fetch(`${baseUrl}/weather/7d?location=${loc}`, { signal: controller.signal, headers: { 'X-QW-Api-Key': apiKey }, redirect: 'error' })
     ]);
     clearTimeout(timer);
 
     if (!nowRes.ok || !dailyRes.ok) {
-      let errDetail = `HTTP ${nowRes.status}`;
-      try {
-        const errJson = await nowRes.json();
-        if (errJson.error?.title === 'Invalid Host' || errJson.error?.detail?.includes('Host')) {
-          errDetail = 'API Host 域名无效或未授权 (403)。和风天气已全面停用公共域名，请在和风控制台「设置」查看并填入专属 API Host（例如 xxxxx.xy.qweatherapi.com）';
-        } else if (errJson.error?.detail) {
-          errDetail = errJson.error.detail;
-        }
-      } catch {}
-      throw new Error(`和风天气请求失败: ${errDetail}`);
+      throw new Error(`和风天气请求失败 (HTTP ${!nowRes.ok ? nowRes.status : dailyRes.status})`);
     }
 
     const [nowJson, hourlyJson, dailyJson] = await Promise.all([
@@ -901,7 +879,7 @@ export async function fetchWeatherQWeather(
         '403': '和风天气未授权该接口或专属 API Host 错误 (403)',
         '404': '未查询到对应位置的气象站数据 (404)'
       };
-      throw new Error(errMap[nowJson.code] || `和风天气返回错误 (代码 ${nowJson.code})`);
+      throw new Error(errMap[nowJson.code] || '和风天气返回无效数据');
     }
 
     const now = nowJson.now || {};
@@ -979,123 +957,14 @@ export async function fetchWeatherQWeather(
   }
 }
 
-/**
- * 3. 高德开放平台天气 (AMap) - 官方地图地理气象服务
- */
-export async function fetchWeatherAMap(
-  cityName: string,
-  apiKey: string,
-  lat: number,
-  lon: number
-): Promise<WeatherData> {
-  const queryCity = cityName.replace(/^(中国|广东省|北京市|上海市)/, '').trim() || '广州';
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8000);
-
-  try {
-    const [liveRes, forecastRes] = await Promise.all([
-      fetch(`https://restapi.amap.com/v3/weather/weatherInfo?city=${encodeURIComponent(queryCity)}&key=${apiKey}&extensions=base`, { signal: controller.signal }),
-      fetch(`https://restapi.amap.com/v3/weather/weatherInfo?city=${encodeURIComponent(queryCity)}&key=${apiKey}&extensions=all`, { signal: controller.signal })
-    ]);
-    clearTimeout(timer);
-
-    if (!liveRes.ok || !forecastRes.ok) {
-      throw new Error(`高德天气服务异常 (HTTP ${liveRes.status})`);
-    }
-
-    const [liveJson, forecastJson] = await Promise.all([liveRes.json(), forecastRes.json()]);
-    if (liveJson.status !== '1' || !liveJson.lives?.[0]) {
-      throw new Error(liveJson.info || '高德天气 Key 无效或未找到城市');
-    }
-
-    const live = liveJson.lives[0];
-    const forecast = forecastJson.forecasts?.[0];
-    const casts: any[] = forecast?.casts || [];
-
-    const nowHour = new Date().getHours();
-    const isDay = nowHour >= 6 && nowHour < 18;
-    const parsed = parseAMapWeatherText(live.weather, isDay);
-
-    const weekDayMap: Record<string, string> = {
-      '1': '周一', '2': '周二', '3': '周三', '4': '周四', '5': '周五', '6': '周六', '7': '周日'
-    };
-
-    const formattedDaily: DailyForecastItem[] = casts.map((c: any, idx: number) => {
-      const dParsed = parseAMapWeatherText(c.dayweather, true);
-      const dayLabel = idx === 0 ? '今天' : idx === 1 ? '明天' : (weekDayMap[c.week] || '周' + c.week);
-      return {
-        date: `${dayLabel} · ${String(c.date || '').slice(5)}`,
-        weatherCode: 1,
-        conditionText: c.dayweather || dParsed.text,
-        conditionType: dParsed.type,
-        tempMax: Math.round(Number(c.daytemp ?? 0)),
-        tempMin: Math.round(Number(c.nighttemp ?? 0)),
-        rainProb: c.dayweather?.includes('雨') ? 70 : 10
-      };
-    });
-
-    const currentTemp = Math.round(Number(live.temperature ?? 25));
-    const todayCast = casts[0] || {};
-    const maxT = Math.round(Number(todayCast.daytemp ?? currentTemp + 3));
-    const minT = Math.round(Number(todayCast.nighttemp ?? currentTemp - 4));
-
-    const formattedHourly: HourlyForecastItem[] = Array.from({ length: 24 }).map((_, i) => {
-      const h = (nowHour + i) % 24;
-      const hIsDay = h >= 6 && h < 18;
-      const tempRange = maxT - minT;
-      const tempFactor = Math.sin(((h - 6) / 24) * 2 * Math.PI - Math.PI / 2);
-      const estTemp = Math.round(minT + ((tempFactor + 1) / 2) * tempRange);
-      return {
-        time: `${String(h).padStart(2, '0')}:00`,
-        temp: i === 0 ? currentTemp : estTemp,
-        weatherCode: 1,
-        conditionType: parsed.type,
-        isDay: hIsDay
-      };
-    });
-
-    const weatherData: WeatherData = {
-      city: live.city || cityName,
-      lat,
-      lon,
-      temperature: currentTemp,
-      apparentTemperature: currentTemp,
-      humidity: Math.round(Number(live.humidity ?? 60)),
-      windSpeed: 12,
-      pressure: 1013,
-      uvIndex: 5,
-      precipitationProb: live.weather?.includes('雨') ? 80 : 10,
-      weatherCode: 1,
-      conditionText: live.weather,
-      conditionType: parsed.type,
-      isDay,
-      tempMax: maxT,
-      tempMin: minT,
-      sunrise: '06:15',
-      sunset: '18:30',
-      hourly: formattedHourly,
-      daily: formattedDaily,
-      updatedAt: Date.now(),
-      providerId: 'amap',
-      providerName: '高德天气 (官方地图数据)'
-    };
-
-    saveCachedWeather(weatherData);
-    return weatherData;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 export interface WeatherFetchOptions {
   provider?: WeatherProviderType;
   qweatherApiKey?: string;
   qweatherApiHost?: string;
-  amapApiKey?: string;
 }
 
 /**
- * 统一气象数据调度中心：根据用户设定路由至和风、高德或 Open-Meteo，并支持自动平滑兜底
+ * 统一气象数据调度中心：根据用户设定路由至和风或 Open-Meteo，并支持自动平滑兜底
  */
 export async function fetchWeather(
   lat: number,
@@ -1112,7 +981,7 @@ export async function fetchWeather(
       try {
         return await fetchWeatherQWeather(lat, lon, cityName, key, host);
       } catch (err) {
-        console.warn('[qipage] 和风天气获取异常，降级至 Open-Meteo:', err);
+        console.warn('[qipage] 和风天气不可用，使用 Open-Meteo');
         const fallback = await fetchWeatherOpenMeteo(lat, lon, cityName);
         fallback.fallbackNotice = `和风天气暂不可用 (${(err as Error).message})，已切换 Open-Meteo 兜底`;
         return fallback;
@@ -1124,23 +993,6 @@ export async function fetchWeather(
     }
   }
 
-  if (provider === 'amap') {
-    const key = options?.amapApiKey?.trim();
-    if (key) {
-      try {
-        return await fetchWeatherAMap(cityName, key, lat, lon);
-      } catch (err) {
-        console.warn('[qipage] 高德天气获取异常，降级至 Open-Meteo:', err);
-        const fallback = await fetchWeatherOpenMeteo(lat, lon, cityName);
-        fallback.fallbackNotice = `高德天气暂不可用 (${(err as Error).message})，已切换 Open-Meteo 兜底`;
-        return fallback;
-      }
-    } else {
-      const fallback = await fetchWeatherOpenMeteo(lat, lon, cityName);
-      fallback.fallbackNotice = '未配置高德 Key，已使用 Open-Meteo 默认数据源';
-      return fallback;
-    }
-  }
 
   return await fetchWeatherOpenMeteo(lat, lon, cityName);
 }
@@ -1153,7 +1005,6 @@ export async function testWeatherProvider(
   options: {
     qweatherApiKey?: string;
     qweatherApiHost?: string;
-    amapApiKey?: string;
     lat?: number;
     lon?: number;
     cityName?: string;
@@ -1166,7 +1017,7 @@ export async function testWeatherProvider(
   if (provider === 'open-meteo') {
     try {
       const data = await fetchWeatherOpenMeteo(lat, lon, cityName);
-      return { success: true, message: 'Open-Meteo 连接成功！全球通用免配置气象源正常运转', data };
+      return { success: true, message: 'Open-Meteo 连接成功', data };
     } catch (e) {
       return { success: false, message: `Open-Meteo 连接异常: ${(e as Error).message}` };
     }
@@ -1179,24 +1030,12 @@ export async function testWeatherProvider(
     }
     try {
       const data = await fetchWeatherQWeather(lat, lon, cityName, key, options.qweatherApiHost);
-      return { success: true, message: '和风天气连接成功！已获取中国气象局官方台站最新实况与预报', data };
+      return { success: true, message: '和风天气连接成功', data };
     } catch (e) {
       return { success: false, message: (e as Error).message };
     }
   }
 
-  if (provider === 'amap') {
-    const key = options.amapApiKey?.trim();
-    if (!key) {
-      return { success: false, message: '请先输入高德 Web服务 API Key' };
-    }
-    try {
-      const data = await fetchWeatherAMap(cityName, key, lat, lon);
-      return { success: true, message: '高德地图天气连接成功！已获取官方行政区气象数据', data };
-    } catch (e) {
-      return { success: false, message: (e as Error).message };
-    }
-  }
 
   return { success: false, message: '未知的天气服务商' };
 }

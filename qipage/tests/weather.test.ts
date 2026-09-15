@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   parseWmoCode,
   parseQWeatherCode,
-  parseAMapWeatherText,
+  fetchWeatherQWeather,
   getWeatherIconSvg,
   getCachedWeather,
   saveCachedWeather,
@@ -270,7 +270,7 @@ describe('weather utility module', () => {
     });
   });
 
-  describe('QWeather & AMap parser and cache provider filtering', () => {
+  describe('QWeather parser and cache provider filtering', () => {
     it('correctly maps QWeather codes to condition types', () => {
       expect(parseQWeatherCode('100', true).type).toBe('clear');
       expect(parseQWeatherCode('100', false).type).toBe('clear-night');
@@ -281,15 +281,6 @@ describe('weather utility module', () => {
       expect(parseQWeatherCode('305').type).toBe('rain');
       expect(parseQWeatherCode('400').type).toBe('snow');
       expect(parseQWeatherCode('501').type).toBe('fog');
-    });
-
-    it('correctly maps AMap weather description texts', () => {
-      expect(parseAMapWeatherText('晴', true).type).toBe('clear');
-      expect(parseAMapWeatherText('多云', true).type).toBe('cloudy');
-      expect(parseAMapWeatherText('雷阵雨').type).toBe('thunderstorm');
-      expect(parseAMapWeatherText('中雨').type).toBe('rain');
-      expect(parseAMapWeatherText('小雪').type).toBe('snow');
-      expect(parseAMapWeatherText('大雾').type).toBe('fog');
     });
 
     it('invalidates cache when expectedProvider does not match cached provider', () => {
@@ -329,14 +320,31 @@ describe('weather utility module', () => {
       expect(getCachedWeather()).toBeNull();
     });
 
+    it('rejects missing and foreign hosts before sending credentials', async () => {
+      const fetcher = vi.fn();
+      vi.stubGlobal('fetch', fetcher);
+      for (const host of ['', 'evil.example', 'valid.qweatherapi.com.evil.example', 'valid.qweatherapi.com@evil.example']) {
+        await expect(fetchWeatherQWeather(23, 113, 'Fixture', 'fixture-key', host)).rejects.toThrow('API Host');
+      }
+      expect(fetcher).not.toHaveBeenCalled();
+    });
+    it('keeps credentials out of URLs and rejects redirects', async () => {
+      const fetcher = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ code: '401' }) });
+      vi.stubGlobal('fetch', fetcher);
+      await expect(fetchWeatherQWeather(23, 113, 'Fixture', 'fixture-key', 'fixture.xy.qweatherapi.com')).rejects.toThrow('401');
+      expect(fetcher).toHaveBeenCalledTimes(3);
+      for (const [url, options] of fetcher.mock.calls) {
+        expect(url).not.toContain('fixture-key');
+        expect(options.headers['X-QW-Api-Key']).toBe('fixture-key');
+        expect(options.redirect).toBe('error');
+      }
+    });
+
     it('validates required keys when testing providers', async () => {
       const qRes = await testWeatherProvider('qweather', { qweatherApiKey: '' });
       expect(qRes.success).toBe(false);
       expect(qRes.message).toContain('请先输入和风天气 API Key');
 
-      const aRes = await testWeatherProvider('amap', { amapApiKey: '' });
-      expect(aRes.success).toBe(false);
-      expect(aRes.message).toContain('请先输入高德 Web服务 API Key');
     });
   });
 });

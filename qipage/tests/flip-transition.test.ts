@@ -69,7 +69,7 @@ function makeBrandHeroStage(parent: any): FlipStage {
   };
 }
 
-describe('FlipTransitionController (SPEC-1.0 brand-only 3D flip)', () => {
+describe('FlipTransitionController (brand-only 3D flip)', () => {
   let stageEl: any;
   let controller: FlipTransitionController;
   let frames: Array<() => void>;
@@ -200,7 +200,7 @@ describe('FlipTransitionController (SPEC-1.0 brand-only 3D flip)', () => {
       onCommit,
       onDone
     });
-    // SPEC-1.0: reduced-motion 直接切换，不做 3D
+    // reduced-motion 直接切换，不做 3D
     expect(onCommit).toHaveBeenCalledTimes(1);
     expect(onDone).toHaveBeenCalledWith({ cancelled: false });
     expect(controller.isAnimating()).toBe(false);
@@ -296,7 +296,7 @@ describe('FlipTransitionController (SPEC-1.0 brand-only 3D flip)', () => {
     expect(stageEl.children.some((c: any) => c.id === 'search-input')).toBe(false);
   });
 
-  it('same-provider transition cancels in-flight flip immediately without bypassing cleanup (R01-01: 同品牌捷径不得绕过清理)', () => {
+  it('same-provider transition cancels in-flight flip immediately without bypassing cleanup', () => {
     vi.useFakeTimers();
     const onCommit1 = vi.fn();
     const onDone1 = vi.fn();
@@ -339,7 +339,7 @@ describe('FlipTransitionController (SPEC-1.0 brand-only 3D flip)', () => {
   });
 });
 
-describe('EngineSwitchCoordinator (SPEC-1.0 UI-07 & R01-01 生产级切换协调器)', () => {
+describe('EngineSwitchCoordinator', () => {
   let stageEl: any;
   let controller: FlipTransitionController;
   let appliedEngines: string[];
@@ -380,7 +380,7 @@ describe('EngineSwitchCoordinator (SPEC-1.0 UI-07 & R01-01 生产级切换协调
     });
   });
 
-  it('clicking back to original brand A while in-flight immediately restores A, cancels B, and timeout never overwrites Hero (R01-01 生产路径复现)', () => {
+  it('clicking back to original brand A while in-flight restores A and prevents stale overwrite', () => {
     vi.useFakeTimers();
 
     // 初始状态：Google 为当前引擎与 Hero
@@ -474,4 +474,3 @@ describe('EngineSwitchCoordinator (SPEC-1.0 UI-07 & R01-01 生产级切换协调
     vi.useRealTimers();
   });
 });
-
