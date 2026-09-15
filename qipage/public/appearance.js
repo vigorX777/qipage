@@ -16,7 +16,7 @@
     if (config.bgType === 'browser') return { theme: dark ? 'dark' : 'light', color: 'Canvas', background: 'Canvas' };
     const color = (dark ? config.bgColorDark : config.bgColorLight) || (dark ? '#0f172a' : '#f8fafc');
     const gradient = (dark ? config.bgGradientDark : config.bgGradientLight) ||
-      (dark ? 'linear-gradient(135deg, #30353b 0%, #292e34 50%, #23282e 100%)' : 'linear-gradient(135deg, #f5f6f7 0%, #eceff1 50%, #e2e7eb 100%)');
+      (dark ? 'linear-gradient(135deg, #23282e 0%, #292e34 50%, #30353b 100%)' : 'linear-gradient(135deg, #e2e7eb 0%, #eceff1 50%, #f5f6f7 100%)');
     const thumbnail = config.bgType === 'image' ? preview(config.wallpaperRevision) : null;
     return { theme: dark ? 'dark' : 'light', color, background: thumbnail ? `url("${thumbnail}") center/cover no-repeat fixed` : config.bgType === 'gradient' ? gradient : color };
   }

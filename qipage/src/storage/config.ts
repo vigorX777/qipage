@@ -10,23 +10,23 @@ export const DEFAULT_SHORTCUTS: ShortcutItem[] = [
 ];
 
 export const DEFAULT_GRADIENTS_LIGHT = [
-  'linear-gradient(135deg, #f8fafc 0%, #e8edf3 50%, #d5dde6 100%)',
-  'linear-gradient(135deg, #fdf8f2 0%, #f7ece0 50%, #eddcc8 100%)',
-  'linear-gradient(135deg, #f2faf6 0%, #def2e8 50%, #c4e5d6 100%)',
-  'linear-gradient(135deg, #f3f8fd 0%, #e2effa 50%, #cbdff2 100%)',
-  'linear-gradient(135deg, #fdf4f5 0%, #f9e2e6 50%, #edd3df 100%)',
-  'linear-gradient(135deg, #f2faf8 0%, #dcf3ee 50%, #c1e7e0 100%)',
-  'linear-gradient(135deg, #f6f5fc 0%, #ece9f8 50%, #dad6f0 100%)'
+  'linear-gradient(135deg, #d5dde6 0%, #e8edf3 50%, #f8fafc 100%)',
+  'linear-gradient(135deg, #eddcc8 0%, #f7ece0 50%, #fdf8f2 100%)',
+  'linear-gradient(135deg, #c4e5d6 0%, #def2e8 50%, #f2faf6 100%)',
+  'linear-gradient(135deg, #cbdff2 0%, #e2effa 50%, #f3f8fd 100%)',
+  'linear-gradient(135deg, #edd3df 0%, #f9e2e6 50%, #fdf4f5 100%)',
+  'linear-gradient(135deg, #c1e7e0 0%, #dcf3ee 50%, #f2faf8 100%)',
+  'linear-gradient(135deg, #dad6f0 0%, #ece9f8 50%, #f6f5fc 100%)'
 ];
 
 export const DEFAULT_GRADIENTS_DARK = [
-  'linear-gradient(135deg, #22272d 0%, #1c2025 50%, #15191e 100%)',
-  'linear-gradient(135deg, #30261d 0%, #261d15 50%, #1c150e 100%)',
-  'linear-gradient(135deg, #172d23 0%, #12221b 50%, #0e1914 100%)',
-  'linear-gradient(135deg, #18273b 0%, #131e2d 50%, #0e1622 100%)',
-  'linear-gradient(135deg, #321d26 0%, #26151c 50%, #1b0e14 100%)',
-  'linear-gradient(135deg, #142f2f 0%, #0f2323 50%, #0b1a1a 100%)',
-  'linear-gradient(135deg, #231b37 0%, #1a1429 50%, #130e1e 100%)'
+  'linear-gradient(135deg, #15191e 0%, #1c2025 50%, #22272d 100%)',
+  'linear-gradient(135deg, #1c150e 0%, #261d15 50%, #30261d 100%)',
+  'linear-gradient(135deg, #0e1914 0%, #12221b 50%, #172d23 100%)',
+  'linear-gradient(135deg, #0e1622 0%, #131e2d 50%, #18273b 100%)',
+  'linear-gradient(135deg, #1b0e14 0%, #26151c 50%, #321d26 100%)',
+  'linear-gradient(135deg, #0b1a1a 0%, #0f2323 50%, #142f2f 100%)',
+  'linear-gradient(135deg, #130e1e 0%, #1a1429 50%, #231b37 100%)'
 ];
 
 export const DEFAULT_CONFIG: UserConfig = {

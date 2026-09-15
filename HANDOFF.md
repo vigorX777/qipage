@@ -218,5 +218,12 @@ python3 tests/browser/background_activity_regression.py
 - 统合 Hover 与 Focus 交互状态：悬浮时全轮廓激活低透明度外框，聚焦时根据所选引擎（Google、ChatGPT、Grok、Gemini、DeepSeek）同步点亮品牌主色及外围扩散漫反射光晕。
 - 修复 Google 搜索结果摘要缺失问题：重构 `collectGoogle` 提取链路，移除非容器类选择器限制，引入多层级正文摘要匹配与语义回退机制，确保 Google 搜索卡片正常完整回显标题与摘要内容。
 - 优化结果工作区复制与排版：增加 `.result-snippet` 样式类，复制时完整拼接标题、摘要与链接。
-- 验证：`npm test` 26 个文件、205 项全量通过；`npm run build` 成功；`visual_regression.py`、`interaction_regression.py`、`result_workspace_regression.py` 全部通过。
+## 2.0.1 渐变色方向反转与天气毛玻璃微胶囊设计
+
+- 渐变色方向反转：将预设浅色渐变对角线色标反向（0% 饱和底色置于左上角，100% 极浅白底置于右下角），深色渐变保持相同光照方向，彻底解决左上角天气时钟区域背景过白刺眼的问题。
+- 天气时钟“轻透镜毛玻璃微胶囊”（Glass Pill Badge）：
+  - `.weather-compact-card` 默认常态由全透明升级为半透明晶莹毛玻璃胶囊（`backdrop-filter: blur(16px)`，微高光边框与内嵌漫反射）。
+  - 在纯白底色、渐变背景或浅色图片下均具备独立景深与对比度，与右上角快捷操作栏的胶囊风格完美对称呼应。
+  - 天气 SVG 图标叠加微环境弥散投影（`drop-shadow`），白云、微雨与太阳轮廓边缘更加立体清晰。
+- 验证：`npm test` 26 个文件、205 项全量通过；`npm run build` 成功；`visual_regression.py` 全部 7 项通过；实测不同背景与 Hover 状态截图验证。
 
