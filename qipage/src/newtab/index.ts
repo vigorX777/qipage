@@ -94,7 +94,7 @@ const themeToggleBtn = document.getElementById('theme-toggle-btn') as HTMLButton
 const iconSun = document.getElementById('icon-theme-sun') as unknown as SVGElement;
 const iconMoon = document.getElementById('icon-theme-moon') as unknown as SVGElement;
 
-const searchInput = document.getElementById('search-input') as HTMLInputElement;
+const searchInput = document.getElementById('search-input') as HTMLTextAreaElement;
 const searchClearBtn = document.getElementById('search-clear-btn') as HTMLButtonElement;
 const searchMultiToggle = document.getElementById('search-multi-toggle') as HTMLButtonElement | null;
 const searchSubmitBtn = document.getElementById('search-submit-btn') as HTMLButtonElement;
@@ -107,6 +107,15 @@ const resultWorkspaceRoot = document.getElementById('result-workspace') as HTMLE
 const resultWorkspaceRestore = document.getElementById('result-workspace-restore') as HTMLButtonElement | null;
 const resultWorkspaceClear = document.getElementById('result-workspace-clear') as HTMLButtonElement | null;
 const resultWorkspaceCollapsed = document.getElementById('result-workspace-collapsed') as HTMLElement | null;
+
+function autoResizeSearchInput(): void {
+  if (!searchInput) return;
+  searchInput.style.height = 'auto';
+  const scrollHeight = searchInput.scrollHeight;
+  const targetHeight = Math.min(Math.max(scrollHeight, 62), 180);
+  searchInput.style.height = `${targetHeight}px`;
+  searchInput.style.overflowY = scrollHeight > 180 ? 'auto' : 'hidden';
+}
 
 function cloneEngineIcon(engine: SearchEngine): Node | null {
   const source = document.querySelector<HTMLElement>(`.engine-tab[data-engine="${engine}"] .engine-tab-icon`);
@@ -675,6 +684,7 @@ function initSearch() {
       button.append(query, meta);
       button.addEventListener('click', () => {
         searchInput.value = entry.query;
+        autoResizeSearchInput();
         searchClearBtn.classList.remove('hidden');
         switchEngine(entry.engine);
         toggleMultiEngine(entry.multiEngine, true);
@@ -762,11 +772,16 @@ function initSearch() {
   });
   searchInput.addEventListener('compositionend', () => {
     isComposing = false;
+    autoResizeSearchInput();
   });
 
   searchInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       if (isComposing || e.isComposing || (e as any).keyCode === 229) return;
+      if (e.shiftKey) {
+        setTimeout(autoResizeSearchInput, 0);
+        return;
+      }
       e.preventDefault();
       executeSearch();
     }
@@ -775,11 +790,13 @@ function initSearch() {
   searchInput.addEventListener('input', () => {
     const hasText = searchInput.value.length > 0;
     searchClearBtn.classList.toggle('hidden', !hasText);
+    autoResizeSearchInput();
   });
 
   searchClearBtn.addEventListener('click', () => {
     searchInput.value = '';
     searchClearBtn.classList.add('hidden');
+    autoResizeSearchInput();
     searchInput.focus();
   });
 
@@ -1074,6 +1091,7 @@ async function executeSearch() {
       }
 
       searchInput.value = '';
+      autoResizeSearchInput();
       searchClearBtn.classList.add('hidden');
       await restoreLatestResultBatch();
     } catch (err) {
@@ -1093,6 +1111,7 @@ async function executeSearch() {
 
     openNewTab(targetUrl);
     searchInput.value = '';
+    autoResizeSearchInput();
     searchClearBtn.classList.add('hidden');
     return;
   }
@@ -1116,6 +1135,7 @@ async function executeSearch() {
       openNewTab(targetUrl);
       toastCopyFailure(query, serviceName);
       searchInput.value = '';
+      autoResizeSearchInput();
       searchClearBtn.classList.add('hidden');
       return;
     }
@@ -1132,6 +1152,7 @@ async function executeSearch() {
       toastCopyFailure(query, serviceName);
     }
     searchInput.value = '';
+    autoResizeSearchInput();
     searchClearBtn.classList.add('hidden');
   } catch (err) {
     console.error('[qipage] AI 查询派发异常:', err);
@@ -1139,6 +1160,7 @@ async function executeSearch() {
     openNewTab(targetUrl);
     toastCopyFailure(query, serviceName);
     searchInput.value = '';
+    autoResizeSearchInput();
     searchClearBtn.classList.add('hidden');
   } finally {
     setTimeout(() => { isSubmittingSearch = false; }, 800);
