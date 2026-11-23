@@ -39,6 +39,7 @@ export function insertShortcut(list: ShortcutItem[], id: string, insertion: numb
 export function sameShortcuts(a: ShortcutItem[], b: ShortcutItem[]): boolean {
   return a.length === b.length && a.every((item, index) => {
     const other = b[index];
-    return item.id === other.id && item.name === other.name && item.url === other.url && item.customIcon === other.customIcon;
+    return item.id === other.id && item.name === other.name && item.url === other.url &&
+      item.customIcon === other.customIcon && item.bgColor === other.bgColor;
   });
 }

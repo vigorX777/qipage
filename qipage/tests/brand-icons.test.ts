@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { getBrandCandidates, getOnlineFaviconChannels, BRAND_CONFIGS } from '../src/utils/brand-icons';
+import { getBrandCandidates, getBuiltinShortcutIcon, getOnlineFaviconChannels, BRAND_CONFIGS } from '../src/utils/brand-icons';
 
 describe('brand-icons engine', () => {
   beforeEach(() => {
@@ -59,5 +59,22 @@ describe('brand-icons engine', () => {
     expect(names.some(n => n.includes('Gemini'))).toBe(true);
     expect(names.some(n => n.includes('微信'))).toBe(true);
     expect(names.some(n => n.includes('淘宝'))).toBe(true);
+  });
+
+  it('provides synchronous transparent vector icons for default sites with dark-mode monochrome flags', () => {
+    const github = getBuiltinShortcutIcon('https://github.com/openai');
+    expect(github?.dataUrl).toMatch(/^data:image\/svg\+xml/);
+    expect(github?.monochromeDark).toBe(true);
+
+    const google = getBuiltinShortcutIcon('https://www.google.com');
+    expect(google?.dataUrl).toMatch(/^data:image\/svg\+xml/);
+    expect(google?.monochromeDark).toBeFalsy();
+
+    // More specific subdomain must win over parent domain.
+    const gemini = getBuiltinShortcutIcon('https://gemini.google.com/app');
+    expect(gemini?.dataUrl).toMatch(/^data:image\/svg\+xml/);
+    expect(gemini?.dataUrl).not.toBe(google?.dataUrl);
+
+    expect(getBuiltinShortcutIcon('https://unknown-example-domain.invalid')).toBeNull();
   });
 });

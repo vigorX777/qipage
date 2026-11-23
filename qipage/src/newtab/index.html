@@ -86,7 +86,8 @@
           <div class="brand-backdrop brand-hero-stage" id="brand-backdrop" aria-hidden="true"></div>
 
           <div class="search-engine-tabs" id="search-engine-tabs" role="tablist" aria-label="搜索源选择">
-            <!-- 连体液态反向圆角过渡：左侧 S-Curve 矢量流线 -->
+            <!-- 连体液态反向圆角过渡：左侧 S-Curve 毛玻璃填底 + 矢量流线 -->
+            <span class="engine-tab-fillet-glass engine-tab-fillet-glass-left" aria-hidden="true"></span>
             <svg class="engine-tab-fillet engine-tab-fillet-left" viewBox="0 0 42 49" fill="none" aria-hidden="true">
               <path d="M 18 31 A 18 18 0 0 1 0 49 L 18 49 Z" class="fillet-fill" />
               <path d="M 42 1 A 24 24 0 0 0 18 25 L 18 31 A 18 18 0 0 1 0 49" class="fillet-stroke" vector-effect="non-scaling-stroke" />
@@ -148,7 +149,8 @@
               </span>
               <span class="engine-tab-title">DeepSeek</span>
             </button>
-            <!-- 连体液态反向圆角过渡：右侧 S-Curve 矢量流线 -->
+            <!-- 连体液态反向圆角过渡：右侧 S-Curve 毛玻璃填底 + 矢量流线 -->
+            <span class="engine-tab-fillet-glass engine-tab-fillet-glass-right" aria-hidden="true"></span>
             <svg class="engine-tab-fillet engine-tab-fillet-right" viewBox="0 0 42 49" fill="none" aria-hidden="true">
               <path d="M 24 31 A 18 18 0 0 0 42 49 L 24 49 Z" class="fillet-fill" />
               <path d="M 0 1 A 24 24 0 0 1 24 25 L 24 31 A 18 18 0 0 0 42 49" class="fillet-stroke" vector-effect="non-scaling-stroke" />
@@ -230,7 +232,13 @@
           <div class="result-workspace-meta">
             <span data-result-progress role="status" aria-live="polite">0/5 已完成</span>
             <button type="button" class="result-workspace-action" data-result-refresh aria-label="重新读取全部结果页面">刷新全部</button>
-            <button type="button" class="result-workspace-action" data-result-copy-diagnostics aria-label="复制本次查询的诊断信息，用于反馈故障">复制诊断</button>
+            <button type="button" class="result-workspace-action result-workspace-icon-btn" data-result-copy-diagnostics title="复制本次查询诊断信息" aria-label="复制本次查询的诊断信息，用于反馈故障">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/>
+                <rect x="9" y="3" width="6" height="4" rx="1"/>
+                <path d="M9 12h6M9 16h4"/>
+              </svg>
+            </button>
             <div class="result-font-control" role="group" aria-label="结果区字号">
               <button type="button" data-result-font-decrease title="减小字号" aria-label="减小字号">A−</button>
               <button type="button" data-result-font-reset title="恢复默认字号" aria-label="恢复默认字号">14px</button>
@@ -257,7 +265,9 @@
     <form id="shortcut-form" method="dialog">
       <div class="dialog-header">
         <h2 id="shortcut-dialog-title">新增快捷方式</h2>
-        <button type="button" id="dialog-close-btn" class="dialog-close-icon" aria-label="关闭">×</button>
+        <button type="button" id="dialog-close-btn" class="dialog-close-icon" aria-label="关闭">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
       </div>
       <div class="dialog-body">
         <div class="form-group">
@@ -397,7 +407,9 @@
             <span id="weather-provider-badge-text">Open-Meteo</span>
           </button>
           <span id="weather-update-time" class="weather-update-time">--:-- 更新</span>
-          <button type="button" id="weather-dialog-close-btn" class="dialog-close-icon" aria-label="关闭天气详情">×</button>
+          <button type="button" id="weather-dialog-close-btn" class="dialog-close-icon" aria-label="关闭天气详情">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
         </div>
       </div>
 
@@ -446,8 +458,20 @@
       <!-- 日出日落与重新定位底栏 -->
       <div class="weather-modal-footer">
         <div id="weather-sun-times" class="weather-sun-times">
-          <span>🌅 <span id="sun-rise-time">--:--</span></span>
-          <span>🌇 <span id="sun-set-time">--:--</span></span>
+          <span class="sun-time-item" title="日出时间">
+            <svg class="sun-time-icon sun-rise-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 2v4M4.93 10.93l2.12 2.12M2 18h20M19.07 10.93l-2.12 2.12M8 18a4 4 0 0 1 8 0"/>
+              <path d="m9 6 3-3 3 3"/>
+            </svg>
+            <span id="sun-rise-time">--:--</span>
+          </span>
+          <span class="sun-time-item" title="日落时间">
+            <svg class="sun-time-icon sun-set-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 10V6M4.93 10.93l2.12 2.12M2 18h20M19.07 10.93l-2.12 2.12M8 18a4 4 0 0 1 8 0"/>
+              <path d="m9 8 3 3 3-3"/>
+            </svg>
+            <span id="sun-set-time">--:--</span>
+          </span>
         </div>
         <button type="button" id="weather-relocate-btn" class="btn btn-secondary btn-xs" title="重新获取当前设备定位">
           <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 4px;">
@@ -465,7 +489,9 @@
   <aside id="settings-drawer" class="settings-drawer" aria-label="主页设置侧边栏" aria-hidden="true">
     <div class="drawer-header">
       <h2>启页设置</h2>
-      <button id="settings-close-btn" class="icon-btn" aria-label="关闭设置">×</button>
+      <button id="settings-close-btn" class="icon-btn drawer-close-btn" aria-label="关闭设置">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
     </div>
     <div class="drawer-content">
       <section class="drawer-section" aria-labelledby="appearance-title">

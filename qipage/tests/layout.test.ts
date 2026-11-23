@@ -33,6 +33,8 @@ describe('shortcut layout and insertion', () => {
     const reorderedKeys = list.map(({ id, name, url, createdAt }) => ({ createdAt, url, name, id }));
     expect(sameShortcuts(list, reorderedKeys)).toBe(true);
     expect(sameShortcuts(list, [...list].reverse())).toBe(false);
+    const bgChanged = list.map((item, idx) => (idx === 0 ? { ...item, bgColor: '#ffffff' } : item));
+    expect(sameShortcuts(list, bgChanged)).toBe(false);
     expect(normalizeLayout(null)).toEqual(normalizeLayout());
   });
 });

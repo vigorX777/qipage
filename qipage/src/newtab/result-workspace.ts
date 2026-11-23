@@ -373,7 +373,7 @@ function renderInline(nodes: InlineNode[]): DocumentFragment {
   return fragment;
 }
 
-function renderBlocks(blocks: MarkdownBlock[]): HTMLElement[] {
+function renderBlocks(blocks: MarkdownBlock[], onCopyCode?: (text: string) => void): HTMLElement[] {
   const out: HTMLElement[] = [];
   for (const block of blocks) {
     switch (block.kind) {
@@ -396,19 +396,44 @@ function renderBlocks(blocks: MarkdownBlock[]): HTMLElement[] {
         for (const item of block.items) {
           const li = document.createElement('li');
           li.append(renderInline(item.children));
-          for (const nested of renderBlocks(item.nested)) li.append(nested);
+          for (const nested of renderBlocks(item.nested, onCopyCode)) li.append(nested);
           list.append(li);
         }
         out.push(list);
         break;
       }
       case 'code': {
+        const wrap = document.createElement('div');
+        wrap.className = 'result-code-block';
+        const header = document.createElement('div');
+        header.className = 'result-code-header';
+        const lang = document.createElement('span');
+        lang.className = 'result-code-lang';
+        lang.textContent = block.language || 'code';
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'result-code-copy';
+        copyBtn.textContent = '复制';
+        copyBtn.setAttribute('aria-label', '复制代码块内容');
+        copyBtn.addEventListener('click', event => {
+          event.stopPropagation();
+          onCopyCode?.(block.text);
+          copyBtn.textContent = '已复制';
+          copyBtn.classList.add('copied');
+          window.setTimeout(() => {
+            copyBtn.textContent = '复制';
+            copyBtn.classList.remove('copied');
+          }, 1600);
+        });
+        header.append(lang, copyBtn);
+
         const pre = document.createElement('pre');
         const code = document.createElement('code');
         if (block.language) code.dataset.language = block.language;
         code.textContent = block.text;
         pre.append(code);
-        out.push(pre);
+        wrap.append(header, pre);
+        out.push(wrap);
         break;
       }
       case 'quote': {
@@ -453,8 +478,8 @@ function renderBlocks(blocks: MarkdownBlock[]): HTMLElement[] {
   return out;
 }
 
-function renderMarkdown(container: HTMLElement, source: string) {
-  container.replaceChildren(...renderBlocks(parseMarkdown(source)));
+function renderMarkdown(container: HTMLElement, source: string, onCopyCode?: (text: string) => void) {
+  container.replaceChildren(...renderBlocks(parseMarkdown(source), onCopyCode));
 }
 
 // ==========================================
@@ -776,7 +801,7 @@ export function createResultWorkspace(options: ResultWorkspaceOptions): ResultWo
     } else if (item.content) {
       const content = document.createElement('div');
       content.className = 'result-content';
-      renderMarkdown(content, item.content);
+      renderMarkdown(content, item.content, options.onCopy);
       body.append(content);
       if (item.links.length) {
         const sources = document.createElement('div');

@@ -12,7 +12,7 @@ import { saveBackgroundImage, getBackgroundImage, removeBackgroundImage } from '
 import { normalizeUrl, isValidUrl } from '../utils/url';
 import { getFaviconUrl, getFallbackLetter, getLetterColor } from '../utils/favicon';
 import { processIconFile } from '../utils/icons';
-import { getBrandCandidates, getOnlineFaviconChannels } from '../utils/brand-icons';
+import { getBrandCandidates, getBuiltinShortcutIcon, getOnlineFaviconChannels } from '../utils/brand-icons';
 import { discoverIcons, type IconCandidate } from '../utils/icon-discovery';
 import { appearance } from '../utils/appearance';
 import { normalizeLayout, sameShortcuts } from '../utils/layout';
@@ -94,6 +94,8 @@ const themeToggleBtn = document.getElementById('theme-toggle-btn') as HTMLButton
 const iconSun = document.getElementById('icon-theme-sun') as unknown as SVGElement;
 const iconMoon = document.getElementById('icon-theme-moon') as unknown as SVGElement;
 
+const searchStage = document.getElementById('search-stage') as HTMLDivElement | null;
+const searchBoxWrapper = document.querySelector('.search-box-wrapper') as HTMLDivElement | null;
 const searchInput = document.getElementById('search-input') as HTMLTextAreaElement;
 const searchClearBtn = document.getElementById('search-clear-btn') as HTMLButtonElement;
 const searchMultiToggle = document.getElementById('search-multi-toggle') as HTMLButtonElement | null;
@@ -110,9 +112,17 @@ const resultWorkspaceCollapsed = document.getElementById('result-workspace-colla
 
 function autoResizeSearchInput(): void {
   if (!searchInput) return;
+  const hasQuery = searchInput.value.trim().length > 0;
+  searchBoxWrapper?.classList.toggle('has-query', hasQuery);
+  if (searchInput.value.length === 0) {
+    searchInput.style.height = '';
+    searchInput.style.overflowY = 'hidden';
+    return;
+  }
+  const minHeight = Number.parseFloat(getComputedStyle(searchInput).minHeight) || 62;
   searchInput.style.height = 'auto';
   const scrollHeight = searchInput.scrollHeight;
-  const targetHeight = Math.min(Math.max(scrollHeight, 62), 180);
+  const targetHeight = Math.min(Math.max(scrollHeight, minHeight), 180);
   searchInput.style.height = `${targetHeight}px`;
   searchInput.style.overflowY = scrollHeight > 180 ? 'auto' : 'hidden';
 }
@@ -290,8 +300,6 @@ const weatherUpdateTime = document.getElementById('weather-update-time') as HTML
 const cwcTodayIcon = document.getElementById('cwc-today-icon') as HTMLDivElement | null;
 const cwcTodayDesc = document.getElementById('cwc-today-desc') as HTMLSpanElement | null;
 const cwcTodayTemp = document.getElementById('cwc-today-temp') as HTMLSpanElement | null;
-const cwcLiveClock = document.getElementById('cwc-live-clock') as HTMLDivElement | null;
-const cwcLiveDate = document.getElementById('cwc-live-date') as HTMLDivElement | null;
 const cwcForecastList = document.getElementById('cwc-forecast-list') as HTMLDivElement | null;
 
 const metricApparent = document.getElementById('metric-apparent') as HTMLElement | null;
@@ -659,6 +667,33 @@ function initSearch() {
     month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit'
   });
 
+  let historyIconSeq = 0;
+  const createHistoryIcon = (entry: SearchHistoryEntry): HTMLElement => {
+    const badge = document.createElement('span');
+    badge.className = `search-history-icon${entry.multiEngine ? ' is-multi' : ''}`;
+    badge.setAttribute('aria-hidden', 'true');
+    if (entry.multiEngine) {
+      badge.innerHTML = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>`;
+      return badge;
+    }
+    const source = document.querySelector<HTMLElement>(`.engine-tab[data-engine="${entry.engine}"] .engine-tab-icon svg`);
+    if (source) {
+      const svg = source.cloneNode(true) as SVGElement;
+      const uid = ++historyIconSeq;
+      for (const el of svg.querySelectorAll<HTMLElement>('[id]')) {
+        const prev = el.id;
+        const next = `${prev}-hist-${uid}`;
+        el.id = next;
+        for (const target of svg.querySelectorAll<HTMLElement>('[fill], [stroke]')) {
+          if (target.getAttribute('fill') === `url(#${prev})`) target.setAttribute('fill', `url(#${next})`);
+          if (target.getAttribute('stroke') === `url(#${prev})`) target.setAttribute('stroke', `url(#${next})`);
+        }
+      }
+      badge.append(svg);
+    }
+    return badge;
+  };
+
   const renderSearchHistory = (entries: SearchHistoryEntry[]) => {
     if (!searchHistoryList) return;
     searchHistoryList.replaceChildren();
@@ -674,6 +709,7 @@ function initSearch() {
       button.type = 'button';
       button.className = 'search-history-item';
       button.title = entry.query;
+      const icon = createHistoryIcon(entry);
       const query = document.createElement('span');
       query.className = 'search-history-query';
       query.textContent = entry.query;
@@ -681,7 +717,7 @@ function initSearch() {
       meta.className = 'search-history-meta';
       const engineName = BRAND_HERO_CONFIG[entry.engine]?.wordmark || entry.engine;
       meta.textContent = `${entry.multiEngine ? '多引擎' : engineName} · ${historyTime.format(entry.searchedAt)}`;
-      button.append(query, meta);
+      button.append(icon, query, meta);
       button.addEventListener('click', () => {
         searchInput.value = entry.query;
         autoResizeSearchInput();
@@ -691,6 +727,15 @@ function initSearch() {
         closeSearchHistory();
         searchInput.focus();
         searchInput.setSelectionRange(searchInput.value.length, searchInput.value.length);
+      });
+      button.addEventListener('keydown', event => {
+        if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+        event.preventDefault();
+        const items = [...searchHistoryList.querySelectorAll<HTMLButtonElement>('.search-history-item')];
+        const idx = items.indexOf(button);
+        if (idx < 0) return;
+        const next = items[(idx + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length];
+        next?.focus();
       });
       searchHistoryList.append(button);
     }
@@ -739,6 +784,7 @@ function initSearch() {
 
   window.addEventListener('resize', () => {
     engineCoordinator.cancel();
+    autoResizeSearchInput();
     const currentActive = Array.from(engineTabs).find(t => t.classList.contains('active'));
     if (currentActive) updateGlider(currentActive, true);
   });
@@ -837,6 +883,8 @@ function toggleMultiEngine(forcedState?: boolean, silent = false) {
     searchMultiToggle.classList.toggle('active', multiEngineEnabled);
     searchMultiToggle.setAttribute('aria-checked', String(multiEngineEnabled));
   }
+  searchStage?.classList.toggle('is-multi-engine', multiEngineEnabled);
+  updateSearchPlaceholder();
   if (!silent) {
     if (multiEngineEnabled) {
       showToast('已开启多引擎并发搜索（一次发送到 5 个引擎）');
@@ -954,7 +1002,9 @@ const SEARCH_PLACEHOLDERS: Record<SearchEngine, string> = {
 };
 
 function updateSearchPlaceholder() {
-  searchInput.placeholder = SEARCH_PLACEHOLDERS[currentEngine] || '请输入搜索内容...';
+  searchInput.placeholder = multiEngineEnabled
+    ? '同时向 5 个引擎提问并聚合结果...'
+    : (SEARCH_PLACEHOLDERS[currentEngine] || '请输入搜索内容...');
 }
 
 const FALLBACK_URLS: Record<AIService, string> = {
@@ -1181,12 +1231,22 @@ function getBrandScaleClass(url: string, name: string, hasCustomIcon: boolean): 
 // ==========================================
 // 快捷方式渲染（统一高清渲染器）
 // ==========================================
-function renderIconIntoContainer(container: HTMLElement, url: string, name: string, customIcon?: string | null) {
-  const candidates = [customIcon, getFaviconUrl(url, 128)].filter(Boolean) as string[];
+function renderIconIntoContainer(
+  container: HTMLElement,
+  url: string,
+  name: string,
+  customIcon?: string | null,
+  bgColor?: string
+) {
+  const builtin = customIcon ? null : getBuiltinShortcutIcon(url);
+  const candidates = [customIcon, builtin?.dataUrl, getFaviconUrl(url, 128)].filter(Boolean) as string[];
   const first = candidates[0];
+  const hasCustomSolidBg = Boolean(bgColor && bgColor !== 'transparent');
+  const shouldInvertDark = Boolean(builtin?.monochromeDark && !customIcon && !hasCustomSolidBg);
   const existingImg = container.querySelector<HTMLImageElement>('.shortcut-icon-img');
   if (existingImg && first && (existingImg.src === first || existingImg.getAttribute('src') === first)) {
     existingImg.alt = name;
+    existingImg.classList.toggle('shortcut-icon-mono-dark', shouldInvertDark);
     return;
   }
   const fallback = document.createElement('div');
@@ -1195,11 +1255,13 @@ function renderIconIntoContainer(container: HTMLElement, url: string, name: stri
   const img = document.createElement('img'); img.className = 'shortcut-icon-img'; img.alt = name; img.draggable = false;
   const scaleCls = getBrandScaleClass(url, name, Boolean(customIcon));
   if (scaleCls) img.classList.add(scaleCls);
+  if (shouldInvertDark) img.classList.add('shortcut-icon-mono-dark');
   let candidateIndex = 0;
   img.onload = () => { container.replaceChildren(img); };
   img.onerror = () => {
     candidateIndex++;
     if (candidateIndex < candidates.length) {
+      img.classList.toggle('shortcut-icon-mono-dark', false);
       img.src = candidates[candidateIndex];
     } else {
       container.replaceChildren(fallback);
@@ -1218,9 +1280,11 @@ const gridController = createShortcutGrid({
   grid: shortcutsGrid, pages: document.getElementById('shortcut-pages')!, status: document.getElementById('sort-status')!,
   widthSource: document.querySelector<HTMLElement>('.shortcuts-section') ?? undefined,
   renderIcon: (box, item) => {
-    renderIconIntoContainer(box, item.url, item.name, item.customIcon);
+    renderIconIntoContainer(box, item.url, item.name, item.customIcon, item.bgColor);
     const isTrans = item.bgColor === 'transparent';
+    const hasCustomBg = Boolean(item.bgColor && !isTrans);
     box.classList.toggle('is-transparent', isTrans);
+    box.classList.toggle('has-custom-bg', hasCustomBg);
     box.style.backgroundColor = isTrans ? 'transparent' : (item.bgColor || '');
   },
   edit: openEditShortcutDialog,
@@ -1386,7 +1450,7 @@ function initShortcutDialogIconHandlers() {
     btnResetIcon.classList.add('hidden');
     const rawUrl = scUrlInput.value.trim();
     const normalized = rawUrl ? normalizeUrl(rawUrl) : '';
-    renderIconIntoContainer(dialogIconPreviewBox, normalized, scNameInput.value.trim(), null);
+    renderIconIntoContainer(dialogIconPreviewBox, normalized, scNameInput.value.trim(), null, currentDialogBgColor);
     showToast('已恢复自动获取');
   });
 
@@ -1395,7 +1459,7 @@ function initShortcutDialogIconHandlers() {
     if (currentDialogCustomIcon) return;
     const rawUrl = scUrlInput.value.trim();
     if (rawUrl) {
-      renderIconIntoContainer(dialogIconPreviewBox, normalizeUrl(rawUrl), scNameInput.value.trim(), null);
+      renderIconIntoContainer(dialogIconPreviewBox, normalizeUrl(rawUrl), scNameInput.value.trim(), null, currentDialogBgColor);
     }
   });
 
@@ -1419,8 +1483,14 @@ function setDialogBgColor(color: string | undefined) {
   currentDialogBgColor = color ? color.trim() : undefined;
   if (dialogIconPreviewBox) {
     const isTrans = currentDialogBgColor === 'transparent';
+    const hasCustomBg = Boolean(currentDialogBgColor && !isTrans);
     dialogIconPreviewBox.classList.toggle('is-transparent', isTrans);
+    dialogIconPreviewBox.classList.toggle('has-custom-bg', hasCustomBg);
     dialogIconPreviewBox.style.backgroundColor = isTrans ? 'transparent' : (currentDialogBgColor || '');
+    const rawUrl = scUrlInput.value.trim();
+    if (rawUrl) {
+      renderIconIntoContainer(dialogIconPreviewBox, normalizeUrl(rawUrl), scNameInput.value.trim(), currentDialogCustomIcon, currentDialogBgColor);
+    }
   }
   if (shortcutColorSwatches) {
     const buttons = shortcutColorSwatches.querySelectorAll<HTMLButtonElement>('.color-swatch-btn');
@@ -1456,13 +1526,13 @@ function openEditShortcutDialog(item: ShortcutItem) {
   editingShortcutId = item.id;
   currentDialogCustomIcon = item.customIcon || null;
   currentDialogLibraryIcon = item.libraryIcon;
-  setDialogBgColor(item.bgColor);
   shortcutDialogTitle.textContent = '编辑快捷方式';
   scNameInput.value = item.name;
   scUrlInput.value = item.url;
+  setDialogBgColor(item.bgColor);
   scEditActions.classList.remove('hidden');
   btnResetIcon.classList.toggle('hidden', !item.customIcon);
-  renderIconIntoContainer(dialogIconPreviewBox, item.url, item.name, item.customIcon);
+  renderIconIntoContainer(dialogIconPreviewBox, item.url, item.name, item.customIcon, item.bgColor);
   shortcutDialog.showModal();
   scNameInput.focus();
 }
@@ -1965,6 +2035,8 @@ function showToast(
 // 天气与时钟系统核心交互与呈现 (Clock-Weather-Card)
 // ==========================================
 
+let lastClockRenderKey = '';
+
 function updateLiveClock() {
   const now = new Date();
   const hours = String(now.getHours()).padStart(2, '0');
@@ -1976,13 +2048,12 @@ function updateLiveClock() {
   const day = now.getDate();
   const weekday = weekdays[now.getDay()];
   const dateStr = `${month}月${day}日 ${weekday}`;
-  const fullDateStr = `${weekday}, ${month}月${day}日`;
+  const clockKey = `${timeStr}|${dateStr}`;
+  if (clockKey === lastClockRenderKey) return;
+  lastClockRenderKey = clockKey;
 
   if (weatherLiveTime) weatherLiveTime.textContent = timeStr;
   if (weatherLiveDate) weatherLiveDate.textContent = dateStr;
-
-  if (cwcLiveClock) cwcLiveClock.textContent = timeStr;
-  if (cwcLiveDate) cwcLiveDate.textContent = fullDateStr;
 }
 
 function renderWeatherWidget(data: WeatherData) {

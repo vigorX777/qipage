@@ -9,24 +9,61 @@ export const DEFAULT_SHORTCUTS: ShortcutItem[] = [
   { id: 'sc_chatgpt', name: 'ChatGPT', url: 'https://chatgpt.com', createdAt: 5 }
 ];
 
+function smoothAmbientVeil(
+  size: string,
+  position: string,
+  r: number,
+  g: number,
+  b: number,
+  peakAlpha: number,
+  radiusPct: number
+): string {
+  const a1 = +(peakAlpha * 0.68).toFixed(3);
+  const a2 = +(peakAlpha * 0.34).toFixed(3);
+  const a3 = +(peakAlpha * 0.11).toFixed(3);
+  const s1 = Math.round(radiusPct * 0.28);
+  const s2 = Math.round(radiusPct * 0.56);
+  const s3 = Math.round(radiusPct * 0.80);
+  return `radial-gradient(ellipse ${size} at ${position}, rgb(${r} ${g} ${b} / ${peakAlpha}) 0%, rgb(${r} ${g} ${b} / ${a1}) ${s1}%, rgb(${r} ${g} ${b} / ${a2}) ${s2}%, rgb(${r} ${g} ${b} / ${a3}) ${s3}%, transparent ${radiusPct}%)`;
+}
+
+/**
+ * 柔和丝绸级明暗渐变预设：
+ * 以整幅极低落差斜向线性渐变作为均匀基底，再叠加宽幅低反差漫反射光晕，
+ * 避免局部小光斑与惨白/纯黑边角造成的“深浅不一”割裂感，同时保持 7 套配色各自清透辨识。
+ */
 export const DEFAULT_GRADIENTS_LIGHT = [
-  'linear-gradient(135deg, #d5dde6 0%, #e8edf3 50%, #f8fafc 100%)',
-  'linear-gradient(135deg, #eddcc8 0%, #f7ece0 50%, #fdf8f2 100%)',
-  'linear-gradient(135deg, #c4e5d6 0%, #def2e8 50%, #f2faf6 100%)',
-  'linear-gradient(135deg, #cbdff2 0%, #e2effa 50%, #f3f8fd 100%)',
-  'linear-gradient(135deg, #edd3df 0%, #f9e2e6 50%, #fdf4f5 100%)',
-  'linear-gradient(135deg, #c1e7e0 0%, #dcf3ee 50%, #f2faf8 100%)',
-  'linear-gradient(135deg, #dad6f0 0%, #ece9f8 50%, #f6f5fc 100%)'
+  // 0. 霜白：清冷冰川银蓝雾
+  `${smoothAmbientVeil('115% 105%', '12% 10%', 196, 217, 245, 0.34, 88)}, ${smoothAmbientVeil('110% 100%', '88% 92%', 210, 224, 246, 0.30, 86)}, linear-gradient(142deg, #eaf1fa 0%, #f1f5fb 46%, #f5f8fc 72%, #ecf2fa 100%)`,
+  // 1. 暖砂：温润米杏羊皮纸光感
+  `${smoothAmbientVeil('115% 105%', '12% 10%', 234, 214, 194, 0.34, 88)}, ${smoothAmbientVeil('110% 100%', '88% 92%', 240, 224, 206, 0.30, 86)}, linear-gradient(142deg, #f5ede4 0%, #f8f3ec 48%, #faf7f2 74%, #f3eae0 100%)`,
+  // 2. 薄荷：清晨青苔微凉绿雾
+  `${smoothAmbientVeil('115% 105%', '12% 10%', 194, 226, 212, 0.34, 88)}, ${smoothAmbientVeil('110% 100%', '88% 92%', 210, 234, 223, 0.30, 86)}, linear-gradient(142deg, #e8f4ee 0%, #eff8f3 48%, #f4faf7 74%, #e9f4ef 100%)`,
+  // 3. 晴空：柔和天青水色空气感
+  `${smoothAmbientVeil('115% 105%', '12% 10%', 188, 218, 244, 0.34, 88)}, ${smoothAmbientVeil('110% 100%', '88% 92%', 206, 228, 246, 0.30, 86)}, linear-gradient(142deg, #e7f1fb 0%, #eff6fc 48%, #f4f9fd 74%, #e8f2fb 100%)`,
+  // 4. 暮霞：淡雅玫瑰樱雾霞光
+  `${smoothAmbientVeil('115% 105%', '12% 10%', 236, 204, 216, 0.34, 88)}, ${smoothAmbientVeil('110% 100%', '88% 92%', 240, 216, 226, 0.30, 86)}, linear-gradient(142deg, #f6ecf0 0%, #f9f2f5 48%, #fbf7f9 74%, #f4eaf0 100%)`,
+  // 5. 极光：浅海青碧微光水雾
+  `${smoothAmbientVeil('115% 105%', '12% 10%', 184, 224, 224, 0.34, 88)}, ${smoothAmbientVeil('110% 100%', '88% 92%', 202, 230, 234, 0.30, 86)}, linear-gradient(142deg, #e6f4f3 0%, #eef8f7 48%, #f3fafa 74%, #e7f3f5 100%)`,
+  // 6. 星夜：优雅薰衣草淡紫晨雾
+  `${smoothAmbientVeil('115% 105%', '12% 10%', 208, 202, 236, 0.34, 88)}, ${smoothAmbientVeil('110% 100%', '88% 92%', 220, 214, 242, 0.30, 86)}, linear-gradient(142deg, #eeecf8 0%, #f4f2fa 48%, #f7f6fc 74%, #eceaf7 100%)`
 ];
 
 export const DEFAULT_GRADIENTS_DARK = [
-  'linear-gradient(135deg, #15191e 0%, #1c2025 50%, #22272d 100%)',
-  'linear-gradient(135deg, #1c150e 0%, #261d15 50%, #30261d 100%)',
-  'linear-gradient(135deg, #0e1914 0%, #12221b 50%, #172d23 100%)',
-  'linear-gradient(135deg, #0e1622 0%, #131e2d 50%, #18273b 100%)',
-  'linear-gradient(135deg, #1b0e14 0%, #26151c 50%, #321d26 100%)',
-  'linear-gradient(135deg, #0b1a1a 0%, #0f2323 50%, #142f2f 100%)',
-  'linear-gradient(135deg, #130e1e 0%, #1a1429 50%, #231b37 100%)'
+  // 0. 霜白（深）：冷石板深蓝丝绒
+  `${smoothAmbientVeil('115% 105%', '12% 10%', 52, 74, 104, 0.34, 88)}, ${smoothAmbientVeil('110% 100%', '88% 92%', 46, 62, 86, 0.28, 86)}, linear-gradient(142deg, #17202d 0%, #141b25 48%, #121821 74%, #18212f 100%)`,
+  // 1. 暖砂（深）：温润胡桃炭棕丝绒
+  `${smoothAmbientVeil('115% 105%', '12% 10%', 82, 66, 52, 0.32, 88)}, ${smoothAmbientVeil('110% 100%', '88% 92%', 68, 56, 47, 0.26, 86)}, linear-gradient(142deg, #221c18 0%, #1c1815 48%, #191614 74%, #211c18 100%)`,
+  // 2. 薄荷（深）：深松林青黛丝绒
+  `${smoothAmbientVeil('115% 105%', '12% 10%', 44, 78, 66, 0.32, 88)}, ${smoothAmbientVeil('110% 100%', '88% 92%', 40, 66, 58, 0.26, 86)}, linear-gradient(142deg, #15221d 0%, #121c18 48%, #101815 74%, #16231e 100%)`,
+  // 3. 晴空（深）：深海夜空靛蓝丝绒
+  `${smoothAmbientVeil('115% 105%', '12% 10%', 42, 72, 108, 0.34, 88)}, ${smoothAmbientVeil('110% 100%', '88% 92%', 38, 62, 90, 0.28, 86)}, linear-gradient(142deg, #142030 0%, #111b27 48%, #101721 74%, #152232 100%)`,
+  // 4. 暮霞（深）：暗梅子暮紫丝绒
+  `${smoothAmbientVeil('115% 105%', '12% 10%', 84, 54, 72, 0.32, 88)}, ${smoothAmbientVeil('110% 100%', '88% 92%', 70, 50, 66, 0.26, 86)}, linear-gradient(142deg, #231920 0%, #1d151b 48%, #191318 74%, #221820 100%)`,
+  // 5. 极光（深）：极地深青碧丝绒
+  `${smoothAmbientVeil('115% 105%', '12% 10%', 38, 76, 82, 0.34, 88)}, ${smoothAmbientVeil('110% 100%', '88% 92%', 38, 66, 74, 0.28, 86)}, linear-gradient(142deg, #132124 0%, #111b1e 48%, #0f171a 74%, #142327 100%)`,
+  // 6. 星夜（深）：深邃午夜星紫丝绒
+  `${smoothAmbientVeil('115% 105%', '12% 10%', 66, 56, 94, 0.34, 88)}, ${smoothAmbientVeil('110% 100%', '88% 92%', 56, 50, 82, 0.28, 86)}, linear-gradient(142deg, #1d192a 0%, #181523 48%, #15121e 74%, #1e1a2c 100%)`
 ];
 
 export const DEFAULT_CONFIG: UserConfig = {
