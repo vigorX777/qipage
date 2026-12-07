@@ -2560,6 +2560,76 @@ dialog:not([open]) {
 .weather-advanced fieldset { border: 0; min-width: 0; margin-top: 14px; }
 .settings-drawer .segment-btn { min-height: 36px; }
 
+/* 配置迁移（导出 / 导入） */
+.backup-desc {
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+  margin-bottom: 12px;
+}
+
+.backup-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.backup-actions .btn {
+  min-height: 36px;
+}
+
+.backup-hint {
+  line-height: 1.45;
+}
+
+.import-config-dialog {
+  width: 440px;
+  max-width: calc(100vw - 32px);
+}
+
+.import-warning-lead {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.import-summary-list {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px 16px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: rgba(148, 163, 184, 0.08);
+  border: 1px solid var(--border-color);
+  font-size: 13px;
+}
+
+.import-summary-list dt {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.import-summary-list dd {
+  color: var(--text-primary);
+  text-align: right;
+  word-break: break-word;
+}
+
+.import-warnings-list {
+  margin: 0;
+  padding: 10px 14px 10px 28px;
+  border-radius: var(--radius-sm);
+  background: rgba(245, 158, 11, 0.1);
+  border: 1px solid rgba(245, 158, 11, 0.28);
+  color: var(--text-primary);
+  font-size: 12px;
+  line-height: 1.5;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 /* 分段选择器 */
 .segmented-control {
   display: flex;

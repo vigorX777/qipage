@@ -172,6 +172,32 @@ function isDarkColor(hex: string): boolean {
   return brightness < 128;
 }
 
+async function persistConfig(updated: UserConfig): Promise<UserConfig> {
+  // 1. 同步镜像写入 localStorage，提供毫秒级就绪与离线跨生命周期保障
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+      if (typeof (window as any)?.QipageAppearance?.cache === 'function') {
+        (window as any).QipageAppearance.cache(updated);
+      }
+    } catch (e) {
+      console.warn('[qipage] 写入 localStorage 异常:', e);
+    }
+  }
+
+  // 2. 写入 chrome.storage.local（核心持久化）
+  if (typeof chrome === 'undefined' || !chrome?.storage?.local) {
+    // 在非扩展环境中仍能依靠 localStorage 正常运行，若处于预期扩展环境但缺失则抛出
+    if (typeof window !== 'undefined' && (window as any).chrome?.runtime?.id) {
+      throw new Error('扩展存储不可用');
+    }
+  } else {
+    await chrome.storage.local.set({ [STORAGE_KEY]: updated });
+  }
+
+  return updated;
+}
+
 /**
  * 保存用户配置（双重持久化：chrome.storage.local + localStorage）
  */
@@ -180,30 +206,22 @@ export function saveConfig(config: Partial<UserConfig>): Promise<UserConfig> {
   const patch = structuredClone(config);
   const write = async (): Promise<UserConfig> => {
     const updated = normalizeConfig({ ...await getConfig(), ...patch });
+    return persistConfig(updated);
+  };
 
-    // 1. 同步镜像写入 localStorage，提供毫秒级就绪与离线跨生命周期保障
-    if (typeof localStorage !== 'undefined') {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-        if (typeof (window as any)?.QipageAppearance?.cache === 'function') {
-          (window as any).QipageAppearance.cache(updated);
-        }
-      } catch (e) {
-        console.warn('[qipage] 写入 localStorage 异常:', e);
-      }
-    }
+  const task = saveQueue.then(write);
+  saveQueue = task.catch(() => {});
+  return task;
+}
 
-    // 2. 写入 chrome.storage.local（核心持久化）
-    if (typeof chrome === 'undefined' || !chrome?.storage?.local) {
-      // 在非扩展环境中仍能依靠 localStorage 正常运行，若处于预期扩展环境但缺失则抛出
-      if (typeof window !== 'undefined' && (window as any).chrome?.runtime?.id) {
-        throw new Error('扩展存储不可用');
-      }
-    } else {
-      await chrome.storage.local.set({ [STORAGE_KEY]: updated });
-    }
-
-    return updated;
+/**
+ * 整套替换用户配置（用于配置导入，与 saveConfig 共享串行写队列避免并发覆盖）
+ */
+export function replaceConfig(config: Partial<UserConfig>): Promise<UserConfig> {
+  const snapshot = structuredClone(config);
+  const write = async (): Promise<UserConfig> => {
+    const updated = normalizeConfig(snapshot);
+    return persistConfig(updated);
   };
 
   const task = saveQueue.then(write);

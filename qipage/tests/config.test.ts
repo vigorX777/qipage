@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { getConfig, saveConfig, normalizeConfig } from '../src/storage/config';
+import { getConfig, saveConfig, replaceConfig, normalizeConfig } from '../src/storage/config';
 let stored: Record<string, unknown>;
 let fail = false;
 beforeEach(() => {
@@ -63,5 +63,30 @@ describe('config persistence', () => {
     const saved = await getConfig();
     expect(saved.shortcuts[0].bgColor).toBe('#ffffff');
     expect(saved.shortcuts[1].bgColor).toBe('#1e293b');
+  });
+  it('replaces full config cleanly without retaining stale credentials or previous fields', async () => {
+    await saveConfig({
+      theme: 'dark',
+      weatherProvider: 'qweather',
+      qweatherApiKey: 'old-secret',
+      qweatherApiHost: 'old.xy.qweatherapi.com',
+      shortcuts: [{ id: 'sc_old', name: 'Old', url: 'https://old.example', createdAt: 1 }]
+    });
+    const replaced = await replaceConfig({
+      theme: 'light',
+      weatherProvider: 'open-meteo',
+      qweatherApiKey: '',
+      qweatherApiHost: '',
+      shortcuts: [{ id: 'sc_new', name: 'New', url: 'https://new.example', createdAt: 2 }]
+    });
+    expect(replaced).toMatchObject({
+      theme: 'light',
+      weatherProvider: 'open-meteo',
+      qweatherApiKey: '',
+      qweatherApiHost: ''
+    });
+    expect(replaced.shortcuts).toHaveLength(1);
+    expect(replaced.shortcuts[0].id).toBe('sc_new');
+    expect((await getConfig()).qweatherApiKey).toBe('');
   });
 });

@@ -1,0 +1,518 @@
+@import "tailwindcss";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* ============================================================================
+ * 启页 v3.0 液态光学工作台基础样式与自定义工具类
+ * 零远程字体、零外链请求；dark: 变体精确同步 html[data-theme="dark"]
+ * ============================================================================ */
+
+:root {
+  --qipage-font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+  --qipage-font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Segoe UI", system-ui, sans-serif;
+  --qipage-font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+
+  --qipage-text: #0f172a;
+  --qipage-text-secondary: #475569;
+  --qipage-text-muted: #64748b;
+  --qipage-panel-bg: rgba(255, 255, 255, 0.88);
+  --qipage-panel-bg-strong: rgba(255, 255, 255, 0.95);
+  --qipage-panel-border: rgba(15, 23, 42, 0.08);
+  --qipage-glass-surface: rgba(255, 255, 255, 0.78);
+  --qipage-glass-border: rgba(15, 23, 42, 0.075);
+  --qipage-glass-shadow: 0 4px 18px rgba(15, 23, 42, 0.045), 0 1px 2px rgba(15, 23, 42, 0.035);
+  --qipage-surface-subtle: rgba(15, 23, 42, 0.04);
+  --qipage-code-bg: rgba(15, 23, 42, 0.055);
+  --qipage-code-header-bg: rgba(15, 23, 42, 0.04);
+  --qipage-scrollbar-thumb: rgba(15, 23, 42, 0.18);
+  --qipage-scrollbar-thumb-hover: rgba(15, 23, 42, 0.34);
+  --qipage-accent: #2563eb;
+  --result-font-size: 14px;
+}
+
+html[data-theme="dark"] {
+  --qipage-text: #f8fafc;
+  --qipage-text-secondary: #cbd5e1;
+  --qipage-text-muted: #94a3b8;
+  --qipage-panel-bg: rgba(22, 31, 48, 0.84);
+  --qipage-panel-bg-strong: rgba(19, 28, 44, 0.93);
+  --qipage-panel-border: rgba(148, 163, 184, 0.16);
+  --qipage-glass-surface: rgba(30, 41, 59, 0.56);
+  --qipage-glass-border: rgba(226, 232, 240, 0.13);
+  --qipage-glass-shadow: 0 6px 24px rgba(2, 6, 23, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --qipage-surface-subtle: rgba(226, 232, 240, 0.07);
+  --qipage-code-bg: rgba(2, 6, 23, 0.56);
+  --qipage-code-header-bg: rgba(255, 255, 255, 0.05);
+  --qipage-scrollbar-thumb: rgba(255, 255, 255, 0.2);
+  --qipage-scrollbar-thumb-hover: rgba(255, 255, 255, 0.36);
+  --qipage-accent: #60a5fa;
+}
+
+@layer base {
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    min-height: 100%;
+    font-family: var(--qipage-font-sans);
+    color: var(--qipage-text);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    background: var(--initial-background, transparent);
+    overflow-x: hidden;
+  }
+
+  button,
+  input,
+  textarea,
+  select {
+    font: inherit;
+  }
+}
+
+/* ============================================================================
+ * 1. 数字翻滚时钟（tabular-nums 机械/光学逐位滚动）
+ * ============================================================================ */
+
+.qipage-clock {
+  font-family: var(--qipage-font-display);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+.qipage-clock-digit {
+  position: relative;
+  display: inline-block;
+  height: 1.15em;
+  overflow: hidden;
+  vertical-align: top;
+  line-height: 1.15em;
+}
+
+.qipage-clock-track {
+  display: flex;
+  flex-direction: column;
+  will-change: transform;
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.qipage-clock-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 1.15em;
+  line-height: 1.15em;
+}
+
+/* ============================================================================
+ * 2. 四态光学舞台（建筑级坐标网格 & 流体丝绸光球）
+ *    注意：全部基于真实 DOM 渲染，零 ::before/::after/mask-image，
+ *    确保 dom-snapshot.ts 100% 精准采样折射纹理。
+ * ============================================================================ */
+
+.qipage-optical-grid-cell {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  pointer-events: none;
+}
+
+.qipage-optical-grid-line-h {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 1px;
+  background-color: rgba(15, 23, 42, 0.075);
+}
+
+.qipage-optical-grid-line-v {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 1px;
+  background-color: rgba(15, 23, 42, 0.075);
+}
+
+html[data-theme="dark"] .qipage-optical-grid-line-h,
+html[data-theme="dark"] .qipage-optical-grid-line-v {
+  background-color: rgba(255, 255, 255, 0.085);
+}
+
+@keyframes qipage-orb-drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(18px, -14px, 0) scale(1.04);
+  }
+}
+
+.qipage-silk-orb-live {
+  animation: qipage-orb-drift 18s ease-in-out infinite;
+}
+
+/* ============================================================================
+ * 3. 多行输入与细滚动条
+ * ============================================================================ */
+
+.qipage-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: var(--qipage-scrollbar-thumb) transparent;
+}
+
+.qipage-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.qipage-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.qipage-scrollbar::-webkit-scrollbar-thumb {
+  background-color: var(--qipage-scrollbar-thumb);
+  border-radius: 9999px;
+}
+
+.qipage-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: var(--qipage-scrollbar-thumb-hover);
+}
+
+.qipage-textarea {
+  resize: none;
+  max-height: 220px;
+  overflow-y: auto;
+  line-height: 1.55;
+  background: transparent;
+  outline: none;
+}
+
+/* ============================================================================
+ * 4. 多引擎 5-AI 对比视图宽幅平滑过渡（悬停 / 聚焦扩宽至 ~55%）
+ * ============================================================================ */
+
+.qipage-compare-grid {
+  display: flex;
+  gap: 10px;
+  align-items: stretch;
+  min-height: 0;
+  width: 100%;
+}
+
+.qipage-compare-card {
+  flex: 1 1 0%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  transition:
+    flex-grow 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 200ms ease,
+    background-color 200ms ease;
+}
+
+@media (min-width: 1024px) {
+  .qipage-compare-grid:hover .qipage-compare-card,
+  .qipage-compare-grid:focus-within .qipage-compare-card {
+    flex-grow: 0.72;
+  }
+
+  .qipage-compare-grid .qipage-compare-card:hover,
+  .qipage-compare-grid .qipage-compare-card:focus-within,
+  .qipage-compare-grid .qipage-compare-card[data-expanded="true"] {
+    flex-grow: 3.5;
+  }
+}
+
+@media (max-width: 1023px) {
+  .qipage-compare-grid {
+    flex-direction: column;
+  }
+}
+
+/* ============================================================================
+ * 5. 多引擎结果区 Markdown 与代码块阅读排版
+ * ============================================================================ */
+
+.qipage-markdown {
+  font-size: var(--result-font-size, 14px);
+  line-height: 1.68;
+  color: var(--qipage-text);
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.qipage-markdown > *:first-child {
+  margin-top: 0;
+}
+
+.qipage-markdown > *:last-child {
+  margin-bottom: 0;
+}
+
+.qipage-markdown h1,
+.qipage-markdown h2,
+.qipage-markdown h3,
+.qipage-markdown h4 {
+  font-family: var(--qipage-font-display);
+  font-weight: 650;
+  line-height: 1.35;
+  margin-top: 1.15em;
+  margin-bottom: 0.45em;
+  color: var(--qipage-text);
+}
+
+.qipage-markdown h1 {
+  font-size: 1.28em;
+}
+
+.qipage-markdown h2 {
+  font-size: 1.16em;
+}
+
+.qipage-markdown h3 {
+  font-size: 1.06em;
+}
+
+.qipage-markdown h4 {
+  font-size: 1em;
+}
+
+.qipage-markdown p {
+  margin: 0.55em 0;
+}
+
+.qipage-markdown ul,
+.qipage-markdown ol {
+  margin: 0.5em 0;
+  padding-left: 1.4em;
+}
+
+.qipage-markdown ul {
+  list-style-type: disc;
+}
+
+.qipage-markdown ol {
+  list-style-type: decimal;
+}
+
+.qipage-markdown li {
+  margin: 0.25em 0;
+}
+
+.qipage-markdown li > ul,
+.qipage-markdown li > ol {
+  margin: 0.2em 0;
+}
+
+.qipage-markdown blockquote {
+  margin: 0.7em 0;
+  padding: 0.4em 0.85em;
+  border-left: 3px solid var(--qipage-accent);
+  background: var(--qipage-surface-subtle);
+  border-radius: 0 8px 8px 0;
+  color: var(--qipage-text-secondary);
+}
+
+.qipage-markdown code:not(pre code) {
+  font-family: var(--qipage-font-mono);
+  font-size: 0.88em;
+  padding: 0.12em 0.4em;
+  border-radius: 6px;
+  background: var(--qipage-code-bg);
+  border: 1px solid var(--qipage-panel-border);
+}
+
+.qipage-code-block {
+  margin: 0.75em 0;
+  border-radius: 12px;
+  border: 1px solid var(--qipage-panel-border);
+  background: var(--qipage-code-bg);
+  overflow: hidden;
+}
+
+.qipage-code-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px 6px 12px;
+  font-size: 12px;
+  color: var(--qipage-text-muted);
+  background: var(--qipage-code-header-bg);
+  border-bottom: 1px solid var(--qipage-panel-border);
+}
+
+.qipage-code-block pre {
+  margin: 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  font-family: var(--qipage-font-mono);
+  font-size: 0.88em;
+  line-height: 1.55;
+}
+
+.qipage-markdown table {
+  width: 100%;
+  margin: 0.75em 0;
+  border-collapse: collapse;
+  font-size: 0.92em;
+  display: block;
+  overflow-x: auto;
+}
+
+.qipage-markdown th,
+.qipage-markdown td {
+  padding: 6px 10px;
+  border: 1px solid var(--qipage-panel-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.qipage-markdown th {
+  font-weight: 600;
+  background: var(--qipage-surface-subtle);
+}
+
+.qipage-markdown hr {
+  margin: 1em 0;
+  border: 0;
+  border-top: 1px solid var(--qipage-panel-border);
+}
+
+.qipage-markdown a {
+  color: var(--qipage-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.qipage-markdown a:hover {
+  opacity: 0.85;
+}
+
+.qipage-markdown del {
+  opacity: 0.68;
+}
+
+/* ============================================================================
+ * 6. 悬浮晶体快捷阵列动效辅助
+ * ============================================================================ */
+
+.qipage-shortcut-tile {
+  transition:
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 200ms ease,
+    background-color 200ms ease;
+}
+
+.qipage-shortcut-tile:hover {
+  transform: translateY(-3px);
+}
+
+.qipage-shortcut-tile:active {
+  transform: translateY(-1px) scale(0.97);
+}
+
+.qipage-shortcut-dragging {
+  opacity: 0.42;
+  transform: scale(0.95);
+}
+
+@keyframes qipage-pulse-dot {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.88);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+}
+
+.qipage-pulse-dot {
+  animation: qipage-pulse-dot 1.4s ease-in-out infinite;
+}
+
+/* ============================================================================
+ * 7. 玻璃减负与深浅通透度精修 + 无障碍与减动效保护
+ * ============================================================================ */
+
+/* 浅色模式减轻玻璃外投影灰黑浊度，消除“厚塑料块”感，呈现轻盈通透光学边 */
+html[data-theme="light"] [data-glass-host]:not([data-glass-ready]) {
+  box-shadow: var(--qipage-glass-shadow);
+  border-color: var(--qipage-glass-border);
+}
+
+html[data-theme="light"] [data-glass-host][data-glass-ready] > canvas {
+  filter: brightness(1.035) contrast(0.945);
+}
+
+/* 深色模式提亮烟灰蓝玻璃通透层次，避免死黑下沉 */
+html[data-theme="dark"] [data-glass-host]:not([data-glass-ready]) {
+  background-color: var(--qipage-glass-surface);
+  border-color: var(--qipage-glass-border);
+  box-shadow: var(--qipage-glass-shadow);
+}
+
+html[data-theme="dark"] [data-glass-host][data-glass-ready][data-glass-tone="dark"] > canvas {
+  filter: brightness(1.16) saturate(1.08);
+}
+
+/* 居中弹性搜索舱与轻量玻璃面板统一材质辅助 */
+.qipage-glass-shell {
+  background: var(--qipage-glass-surface);
+  border: 1px solid var(--qipage-glass-border);
+  box-shadow: var(--qipage-glass-shadow);
+  backdrop-filter: blur(20px) saturate(1.45);
+  -webkit-backdrop-filter: blur(20px) saturate(1.45);
+}
+
+/* 修复 Chromium 动态切换主题或 glass-tone 时 color-mix(in oklab, currentColor 50%, transparent)
+ * 不重算导致 GlassSearch / GlassInput 深色占位文字残留暗色几乎隐身的问题（不改动官方 liquid-glass 源码） */
+[data-glass-host][data-glass-tone="dark"] .text-current\/50,
+html[data-theme="dark"] [data-glass-host]:not([data-glass-tone="light"]) .text-current\/50 {
+  color: rgba(255, 255, 255, 0.56);
+}
+
+[data-glass-host][data-glass-tone="dark"] input:not([aria-expanded])::placeholder,
+html[data-theme="dark"] [data-glass-host]:not([data-glass-tone="light"]) input:not([aria-expanded])::placeholder {
+  color: rgba(255, 255, 255, 0.54);
+}
+
+[data-glass-host][data-glass-tone="light"] .text-current\/50 {
+  color: rgba(15, 23, 42, 0.52);
+}
+
+[data-glass-host][data-glass-tone="light"] input:not([aria-expanded])::placeholder {
+  color: rgba(15, 23, 42, 0.5);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qipage-clock-track,
+  .qipage-compare-card,
+  .qipage-shortcut-tile {
+    transition: none !important;
+  }
+
+  .qipage-silk-orb-live,
+  .qipage-pulse-dot {
+    animation: none !important;
+  }
+}

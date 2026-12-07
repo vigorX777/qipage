@@ -109,6 +109,28 @@ function writeResultPreferences(patch: ResultViewPreferences) {
   }
 }
 
+export function replaceResultPreferences(next: ResultViewPreferences | null) {
+  try {
+    const sanitized: ResultViewPreferences = {};
+    if (next && typeof next.width === 'number' && Number.isFinite(next.width)) {
+      sanitized.width = Math.max(MIN_RESULT_WIDTH, Math.round(next.width));
+    }
+    if (next && typeof next.height === 'number' && Number.isFinite(next.height)) {
+      sanitized.height = Math.min(MAX_RESULT_HEIGHT, Math.max(MIN_RESULT_HEIGHT, Math.round(next.height)));
+    }
+    if (next && typeof next.fontSize === 'number' && Number.isFinite(next.fontSize)) {
+      sanitized.fontSize = Math.min(MAX_RESULT_FONT_SIZE, Math.max(MIN_RESULT_FONT_SIZE, Math.round(next.fontSize)));
+    }
+    if (Object.keys(sanitized).length > 0) {
+      window.localStorage.setItem(PREFERENCE_KEY, JSON.stringify(sanitized));
+    } else {
+      window.localStorage.removeItem(PREFERENCE_KEY);
+    }
+  } catch {
+    // 存储不可用时仅丢失本次偏好，不影响阅读。
+  }
+}
+
 interface ResultWorkspaceOptions {
   root: HTMLElement;
   iconFor: (engine: SearchEngine) => Node | null;
@@ -128,6 +150,7 @@ interface ResultWorkspaceOptions {
 export interface ResultWorkspace {
   render(batch: MultiSearchBatch): void;
   hide(): void;
+  reloadPreferences(): void;
 }
 
 // ==========================================
@@ -542,9 +565,15 @@ export function createResultWorkspace(options: ResultWorkspaceOptions): ResultWo
   };
 
   const restorePreferences = () => {
-    if (preferences.width && preferences.width >= MIN_RESULT_WIDTH) applyWidth(preferences.width);
-    else options.root.style.removeProperty('width');
-    if (preferences.height && preferences.height >= MIN_RESULT_HEIGHT) applyHeight(preferences.height);
+    const latest = readResultPreferences();
+    fontSize = Math.min(MAX_RESULT_FONT_SIZE, Math.max(MIN_RESULT_FONT_SIZE, latest.fontSize ?? DEFAULT_RESULT_FONT_SIZE));
+    if (latest.width && latest.width >= MIN_RESULT_WIDTH) applyWidth(latest.width);
+    else {
+      options.root.style.removeProperty('width');
+      options.root.style.removeProperty('max-width');
+    }
+    if (latest.height && latest.height >= MIN_RESULT_HEIGHT) applyHeight(latest.height);
+    else grid.style.removeProperty('height');
     applyFontSize();
   };
 
@@ -898,6 +927,9 @@ export function createResultWorkspace(options: ResultWorkspaceOptions): ResultWo
       options.collapsedRoot?.classList.toggle('hidden', !currentBatch);
       expand(null);
       options.onLayoutChange?.(false);
+    },
+    reloadPreferences() {
+      restorePreferences();
     }
   };
 }

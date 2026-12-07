@@ -7,6 +7,24 @@
 
 ---
 
+## [v3.0.0] - 2026-12-07
+
+### 重大架构与光学升级 (Major Overhaul)
+- **双域分层架构**：稳定内核层（`background/`、`adapters/`、`storage/`、`utils/`、`public/appearance.js`）保持零 React / 零 Tailwind / 零 `eval` 的原生 TypeScript 隔离打包；`src/newtab/` 表现层升级为 React 19 + Tailwind CSS v4 + `@ui-sdk/react` 声明式架构，原封不动接入 Liquid Glass v3.1 单共享上下文 WebGL2 实时折射光学引擎（静态 0% GPU 闲置休眠、无 WebGL2 纯 CSS 优雅降级、零新增扩展权限与外链）。
+- **纯净温润光学舞台与品牌折射景深 (`OpticalBackdropStage`)**：纯真实 DOM 丝绸漫反射底光、7 套丝绸光球预设、零 CORS 实体 `<img>` 本地壁纸与内联 SVG 朦胧品牌大字（Google / ChatGPT / Grok / Gemini / DeepSeek），品牌大字水平绝对居中且下缘自然沉入下方 5 引擎 `GlassTabs` 背后约 14px 产生真实折射层次；浅色玻璃减负去浊、深色玻璃提亮为通透烟灰蓝。
+- **对称精简顶栏与一步直达 440px 气象台 (`TopHeaderBar` / `WeatherDialog`)**：左上角采用开放式无框呼吸感气象时钟（大号动态天气 SVG + 翻滚数字时钟与温度城市），点击一步直开 440px Apple Weather 风格单卡气象台（默认收起城市搜索与热门胶囊、按需点击 `🔍` 展开、4 栏无框细线指标、7 日渐变温度条与严格零越界的扁平余弦日出日落日轨）；右上角收敛为唯一三图标对称玻璃胶囊 `[ ＋  ☀️/🌙  ⚙️ ]`，390px/320px 窄屏自动紧凑避让零重叠。
+- **绝对中轴对称的液态搜索舱 (`OmniSearchHub`)**：纯粹居中的 5 引擎 `GlassTabs` + 居中 `720px` 单/多行合一自适应 `<textarea>` 弹性搜索舱（`58px` 起步、自然折行或 `Shift + Enter` 平滑增高至 `200px`、完整 IME 中文组字保护与 `Enter` 毫秒级直发），右侧内嵌 `[ ×  🕒  ⧉  → ]` 等高微图标组（同宽毛玻璃历史浮层支持键盘导航与一键清空、多引擎并发开关 `Tab + Tab` 联动靛蓝状态与品牌实色提交箭头）。
+- **悬浮晶体快捷阵列与紧凑编辑器 (`CrystalShortcutDock` / `ShortcutEditorDialog`)**：快捷阵列与搜索舱严格共轴，打开多引擎结果区时稳居搜索框与结果区之间；支持 FLIP 弹性拖拽排序、600ms 跨页翻页、`GlassTabs` 光学分页器与卡片 `GlassMenu` 倾流菜单；编辑器采用左 64px 实时预览 + 右双行紧凑输入、均衡四字等宽 `GlassTabs`（`智能获取` / `离线图标` / `本地上传`）与 `GlassSelect` 15,705 离线图标库，零横向裁切。
+- **5-AI Reading Studio 多引擎工作台 (`MultiEngineStudio`)**：保留五引擎并发采集、Markdown 白名单与代码块一键复制、诊断取证与对称拖拽调尺寸，顶栏减负为「安静呼吸圆点 + `[ 对比 | 精读 ]` 两视图 + 内联 `[ A−  14px  A+  |  ↻  |  ⋯  |  收起 ]` 工具组」，`精读` 模式单行整合引擎切换与操作栏，Gemini `submitted_unconfirmed` 仅保留唯一紫色主引导按钮，收起态呈底部居中悬浮状态岛。
+- **清爽设置检查器、静默通知与零闪烁首屏 (`SettingsInspector` / `GlassToaster` / `useQipageStore`)**：420px 透明预览「启页设置」覆盖外观 / 快捷入口 / 天气 / 配置迁移四段，采用独立原生圆形关闭按钮规避跨层 WebGL 液态粘连，覆盖导入配置配备 `GlassSlideToConfirm` 滑动防误触；全局通知统一为单队列静默 `GlassToaster`（零页面歪斜）；同步叠加 `qipage_appearance_v1` 并等待配置就绪后再写回缓存，实现 `chrome://newtab/` 首屏 10 帧零闪烁。
+- **全新原创品牌图标（四境折光 · Prism Clover）**：重绘无框四瓣液态玻璃 + 中心星芒矢量图标（`icon.svg` 及透明 `16/32/48/128px` PNG），为 `index.html` Favicon 添加版本查询参数强制击穿浏览器旧缓存。
+
+### 验证 (Validation)
+- 27 个单元测试文件、213 项测试全部通过；生产构建通过（`dist/background.js` 64.9 KB，零 React/Tailwind/`eval`）。
+- 真机 Chromium MV3 扩展验收脚本 `qipage/tests/browser/smoke.py`（12 项全链路离线回归，含 0px 中轴对称实测、首屏 10 帧 RAF、深浅切换、多行搜索与历史浮层、一步直达 440px 气象卡与零越界日轨、精简设置栏、零裁切 15,705 离线图标库、滑动确认备份恢复、双视图 5-AI 工作台本地模拟、390/320px 窄屏及重启持久化）12/12 通过，控制台错误 0、页面异常 0。
+
+---
+
 ## [v2.2.0] - 2026-11-23
 
 ### 新增 (Added)

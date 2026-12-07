@@ -3,11 +3,20 @@ import {
   getConfig,
   normalizeConfig,
   saveConfig,
+  replaceConfig,
   onConfigChange,
   DEFAULT_CONFIG,
   DEFAULT_GRADIENTS_LIGHT,
   DEFAULT_GRADIENTS_DARK
 } from '../storage/config';
+import {
+  createBackupFilename,
+  createBackupPayload,
+  MAX_BACKUP_FILE_BYTES,
+  parseBackupJson,
+  serializeBackup,
+  type ParsedBackupImport
+} from '../storage/backup';
 import { saveBackgroundImage, getBackgroundImage, removeBackgroundImage } from '../storage/idb-image';
 import { normalizeUrl, isValidUrl } from '../utils/url';
 import { getFaviconUrl, getFallbackLetter, getLetterColor } from '../utils/favicon';
@@ -45,7 +54,12 @@ import {
   TWO_STEP_MAX_MS,
   type ShortcutStep
 } from './shortcut-binding';
-import { createResultWorkspace, buildDiagnosticsReport } from './result-workspace';
+import {
+  createResultWorkspace,
+  buildDiagnosticsReport,
+  readResultPreferences,
+  replaceResultPreferences
+} from './result-workspace';
 import { RESULT_PULSE_MAX_MS, resultBatchNeedsPulse } from './result-pulse';
 import { ALL_RESULT_ORIGINS, hasResultPermission, RESULT_ORIGINS } from '../utils/result-permissions';
 import { addSearchHistory, clearSearchHistory, getSearchHistory, type SearchHistoryEntry } from '../storage/search-history';
@@ -58,6 +72,7 @@ let currentEngine: SearchEngine = 'google';
 let isComposing = false; // 中文输入法状态守卫
 let editingShortcutId: string | null = null;
 let deletingShortcutId: string | null = null;
+let pendingConfigImport: ParsedBackupImport | null = null;
 let currentWallpaperObjectUrl: string | null = null;
 let backgroundGeneration = 0;
 let wallpaperRevision: string | undefined;
@@ -324,6 +339,17 @@ const toggleQweatherKeyBtn = document.getElementById('toggle-qweather-key-btn') 
 const providerVerifyFeedback = document.getElementById('provider-verify-feedback') as HTMLDivElement | null;
 const testWeatherProviderBtn = document.getElementById('test-weather-provider-btn') as HTMLButtonElement | null;
 const saveWeatherProviderBtn = document.getElementById('save-weather-provider-btn') as HTMLButtonElement | null;
+
+// 配置迁移（导出 / 导入）DOM
+const exportConfigBtn = document.getElementById('export-config-btn') as HTMLButtonElement | null;
+const importConfigBtn = document.getElementById('import-config-btn') as HTMLButtonElement | null;
+const importConfigFileInput = document.getElementById('import-config-file-input') as HTMLInputElement | null;
+const importConfigDialog = document.getElementById('import-config-dialog') as HTMLDialogElement | null;
+const importDialogCloseBtn = document.getElementById('import-dialog-close-btn') as HTMLButtonElement | null;
+const importCancelBtn = document.getElementById('import-cancel-btn') as HTMLButtonElement | null;
+const importConfirmBtn = document.getElementById('import-confirm-btn') as HTMLButtonElement | null;
+const importSummaryList = document.getElementById('import-summary-list') as HTMLDListElement | null;
+const importWarningsList = document.getElementById('import-warnings-list') as HTMLUListElement | null;
 
 // ==========================================
 // 初始化流程
@@ -1907,6 +1933,195 @@ function initSettings() {
   };
   testWeatherProviderBtn?.addEventListener('click', () => applyProvider(false));
   saveWeatherProviderBtn?.addEventListener('click', () => applyProvider(true));
+
+  // 配置迁移：导出与导入
+  exportConfigBtn?.addEventListener('click', () => {
+    void handleExportConfig();
+  });
+  importConfigBtn?.addEventListener('click', () => {
+    importConfigFileInput?.click();
+  });
+  importConfigFileInput?.addEventListener('change', async () => {
+    const file = importConfigFileInput.files?.[0];
+    importConfigFileInput.value = '';
+    if (!file) return;
+    await handleImportFileSelected(file);
+  });
+  importDialogCloseBtn?.addEventListener('click', () => importConfigDialog?.close());
+  importCancelBtn?.addEventListener('click', () => importConfigDialog?.close());
+  importConfigDialog?.addEventListener('click', (e) => {
+    if (e.target === importConfigDialog) importConfigDialog.close();
+  });
+  importConfigDialog?.addEventListener('close', () => {
+    pendingConfigImport = null;
+  });
+  importConfirmBtn?.addEventListener('click', () => {
+    void applyPendingConfigImport();
+  });
+}
+
+function formatExportedTime(iso: string | null): string {
+  if (!iso) return '未知时间';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '未知时间';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+async function handleExportConfig() {
+  try {
+    const latestConfig = await getConfig();
+    const appVersion = typeof chrome !== 'undefined' && chrome.runtime?.getManifest
+      ? chrome.runtime.getManifest().version
+      : 'unknown';
+    const payload = createBackupPayload({
+      config: latestConfig,
+      customLocation: getSavedLocation(),
+      resultViewPreferences: readResultPreferences(),
+      appVersion
+    });
+    const json = serializeBackup(payload);
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = createBackupFilename();
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(`配置已导出（共 ${payload.config.shortcuts.length} 个快捷方式）`);
+  } catch (err) {
+    showToast(`导出配置失败：${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
+function renderImportSummary(imported: ParsedBackupImport) {
+  if (!importSummaryList || !importWarningsList) return;
+  const { config, summary } = imported;
+  const rows: Array<[string, string]> = [
+    [
+      '快捷方式',
+      summary.customIconCount > 0
+        ? `${summary.shortcutCount} 个（含 ${summary.customIconCount} 个自定义图标）`
+        : `${summary.shortcutCount} 个`
+    ],
+    ['外观与背景', `${summary.themeLabel} · ${summary.backgroundLabel}`],
+    ['图标布局', `${config.layout.rows} 行 × ${config.layout.columns} 列 · ${config.layout.iconSize}px`],
+    ['多引擎快捷键', config.multiEngineShortcut || '已禁用'],
+    [
+      '天气与城市',
+      `${summary.weatherLabel} · ${summary.customLocationCity ?? '自动定位'}`
+    ],
+    ['和风天气凭据', summary.hasQWeatherCredentials ? '已包含（将覆盖）' : '未包含'],
+    ['来源版本', `v${summary.appVersion} · ${formatExportedTime(summary.exportedAt)}`]
+  ];
+
+  importSummaryList.replaceChildren();
+  for (const [label, value] of rows) {
+    const dt = document.createElement('dt');
+    dt.textContent = label;
+    const dd = document.createElement('dd');
+    dd.textContent = value;
+    importSummaryList.append(dt, dd);
+  }
+
+  importWarningsList.replaceChildren();
+  if (summary.warnings.length > 0) {
+    for (const warning of summary.warnings) {
+      const li = document.createElement('li');
+      li.textContent = warning;
+      importWarningsList.appendChild(li);
+    }
+    importWarningsList.classList.remove('hidden');
+  } else {
+    importWarningsList.classList.add('hidden');
+  }
+}
+
+async function handleImportFileSelected(file: File) {
+  if (file.size > MAX_BACKUP_FILE_BYTES) {
+    showToast('配置文件大小不能超过 10MB');
+    return;
+  }
+  try {
+    const rawText = await file.text();
+    const hasLocalWallpaper = Boolean(await getBackgroundImage());
+    hasSavedWallpaper = hasLocalWallpaper;
+    const parsed = parseBackupJson(rawText, {
+      hasLocalWallpaper,
+      localWallpaperRevision: currentConfig.wallpaperRevision
+    });
+    pendingConfigImport = parsed;
+    renderImportSummary(parsed);
+    importConfigDialog?.showModal();
+    importConfirmBtn?.focus();
+  } catch (err) {
+    pendingConfigImport = null;
+    showToast(err instanceof Error ? err.message : '配置文件解析失败', 4500);
+  }
+}
+
+async function applyPendingConfigImport() {
+  const imported = pendingConfigImport;
+  if (!imported || !importConfirmBtn) return;
+  importConfirmBtn.disabled = true;
+  const revision = ++localRevision;
+  pendingWrites++;
+  const prevLocation = getSavedLocation();
+  const locationChanged = JSON.stringify(prevLocation) !== JSON.stringify(imported.customLocation);
+  const weatherConfigChanged =
+    currentConfig.weatherEnabled !== imported.config.weatherEnabled ||
+    currentConfig.weatherProvider !== imported.config.weatherProvider ||
+    currentConfig.qweatherApiKey !== imported.config.qweatherApiKey ||
+    currentConfig.qweatherApiHost !== imported.config.qweatherApiHost;
+
+  try {
+    const saved = await replaceConfig(imported.config);
+
+    if (imported.customLocation) {
+      saveCustomLocation(imported.customLocation);
+    } else {
+      clearCustomLocation();
+    }
+    if (weatherConfigChanged || locationChanged) {
+      clearWeatherCache();
+    }
+    replaceResultPreferences(imported.resultViewPreferences);
+    resultWorkspace.reloadPreferences();
+
+    weatherDraftDirty = false;
+    if (providerVerifyFeedback) {
+      providerVerifyFeedback.className = 'provider-feedback hidden';
+      providerVerifyFeedback.textContent = '';
+    }
+    customBackgroundOpen = false;
+
+    if (revision === localRevision) {
+      receiveConfig(saved);
+      renderShortcuts();
+      if (!weatherConfigChanged && locationChanged && weatherInitialized && saved.weatherEnabled !== false) {
+        weatherGeneration++;
+        currentWeatherData = null;
+        weatherContent?.classList.add('hidden');
+        weatherLoading?.classList.remove('hidden');
+        void loadWeather(true);
+      }
+      syncWeatherStatus();
+    }
+    pendingConfigImport = null;
+    importConfigDialog?.close();
+    showToast(`配置已导入并生效（共 ${saved.shortcuts.length} 个快捷方式）`);
+  } catch (err) {
+    showToast(`导入配置失败：${err instanceof Error ? err.message : String(err)}`, 4500);
+  } finally {
+    importConfirmBtn.disabled = false;
+    pendingWrites--;
+    if (!pendingWrites) {
+      const latest = await getConfig();
+      if (!pendingWrites && revision === localRevision) receiveConfig(latest);
+    }
+  }
 }
 
 async function handleImageUpload(file: File) {

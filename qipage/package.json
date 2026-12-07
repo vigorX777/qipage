@@ -1,6 +1,6 @@
 {
   "name": "qipage",
-  "version": "2.2.0",
+  "version": "3.0.0",
   "private": true,
   "description": "启页 Chrome 自定义主页扩展",
   "type": "module",
@@ -11,10 +11,23 @@
     "test": "vitest run"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
     "@types/chrome": "^0.0.308",
     "@types/node": "^22.13.9",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "tailwindcss": "^4.3.5",
     "typescript": "^5.7.3",
     "vite": "^6.2.0",
     "vitest": "^3.0.7"
+  },
+  "dependencies": {
+    "@hugeicons/core-free-icons": "^4.4.0",
+    "@hugeicons/react": "^1.1.10",
+    "@ui-sdk/core": "^0.1.0-beta.13",
+    "@ui-sdk/react": "^0.1.0-beta.13",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   }
 }

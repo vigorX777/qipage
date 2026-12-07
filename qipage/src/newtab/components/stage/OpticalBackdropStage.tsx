@@ -1,0 +1,602 @@
+import { useMemo, type CSSProperties } from 'react';
+import {
+  DEFAULT_CONFIG,
+  DEFAULT_GRADIENTS_DARK,
+  DEFAULT_GRADIENTS_LIGHT
+} from '../../../storage/config';
+import {
+  ENGINE_METADATA,
+  MULTI_ENGINE_ACCENT_COLOR,
+  type EngineSvgData
+} from '../../lib/search-actions';
+import type { SearchEngine } from '../../../types';
+import type { EffectiveTheme, OpticalBackdropStageProps } from '../../types-ui';
+
+interface SilkOrbSpec {
+  style: CSSProperties;
+  colorLight: readonly [number, number, number];
+  colorDark: readonly [number, number, number];
+  alphaLight: number;
+  alphaDark: number;
+}
+
+/** 7 套丝绸渐变对应的 3 枚低饱和柔和径向光球色板（位于安全视区四周，供透明玻璃边缘 mirror 折射） */
+const SILK_ORB_PALETTES: readonly [
+  readonly [number, number, number],
+  readonly [number, number, number],
+  readonly [number, number, number]
+][] = [
+  // 0. 霜白
+  [
+    [147, 197, 253],
+    [191, 219, 254],
+    [165, 180, 252]
+  ],
+  // 1. 暖砂
+  [
+    [253, 186, 116],
+    [251, 207, 160],
+    [244, 179, 158]
+  ],
+  // 2. 薄荷
+  [
+    [110, 231, 183],
+    [153, 246, 228],
+    [134, 239, 172]
+  ],
+  // 3. 晴空
+  [
+    [125, 211, 252],
+    [147, 197, 253],
+    [165, 243, 252]
+  ],
+  // 4. 暮霞
+  [
+    [249, 168, 212],
+    [253, 186, 178],
+    [216, 180, 254]
+  ],
+  // 5. 极光
+  [
+    [94, 234, 212],
+    [125, 211, 252],
+    [134, 239, 172]
+  ],
+  // 6. 星夜
+  [
+    [196, 181, 253],
+    [165, 180, 252],
+    [147, 197, 253]
+  ]
+];
+
+const SILK_ORB_LAYOUT: readonly {
+  style: CSSProperties;
+  alphaLight: number;
+  alphaDark: number;
+}[] = [
+  {
+    // 左上角（开放式气象时钟后方）
+    style: {
+      top: '-14vh',
+      left: '-10vw',
+      width: '54vw',
+      height: '54vw',
+      minWidth: 380,
+      minHeight: 380,
+      maxWidth: 760,
+      maxHeight: 760
+    },
+    alphaLight: 0.22,
+    alphaDark: 0.2
+  },
+  {
+    // 右上角（右上角单胶囊操控岛后方）
+    style: {
+      top: '-12vh',
+      right: '-10vw',
+      width: '50vw',
+      height: '50vw',
+      minWidth: 360,
+      minHeight: 360,
+      maxWidth: 720,
+      maxHeight: 720
+    },
+    alphaLight: 0.2,
+    alphaDark: 0.18
+  },
+  {
+    // 底部柔和托光（悬浮快捷图标阵列后方）
+    style: {
+      bottom: '-22vh',
+      left: '22vw',
+      width: '56vw',
+      height: '46vw',
+      minWidth: 420,
+      minHeight: 320,
+      maxWidth: 820,
+      maxHeight: 620
+    },
+    alphaLight: 0.18,
+    alphaDark: 0.16
+  }
+];
+
+function hexToRgb(hex: string): [number, number, number] | null {
+  const clean = hex.trim().replace('#', '');
+  if (clean.length === 3) {
+    const r = parseInt(clean[0] + clean[0], 16);
+    const g = parseInt(clean[1] + clean[1], 16);
+    const b = parseInt(clean[2] + clean[2], 16);
+    if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return null;
+    return [r, g, b];
+  }
+  if (clean.length === 6) {
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return null;
+    return [r, g, b];
+  }
+  return null;
+}
+
+function resolveSilkPresetIndex(
+  gradient: string,
+  effectiveTheme: EffectiveTheme
+): number {
+  const list =
+    effectiveTheme === 'dark' ? DEFAULT_GRADIENTS_DARK : DEFAULT_GRADIENTS_LIGHT;
+  const idx = list.indexOf(gradient);
+  return idx >= 0 ? idx : 0;
+}
+
+function buildSilkOrbs(presetIndex: number): SilkOrbSpec[] {
+  const palette = SILK_ORB_PALETTES[presetIndex] ?? SILK_ORB_PALETTES[0];
+  return SILK_ORB_LAYOUT.map((slot, index) => {
+    const rgb = palette[index];
+    const darkRgb: [number, number, number] = [
+      Math.round(rgb[0] * 0.56),
+      Math.round(rgb[1] * 0.58),
+      Math.round(rgb[2] * 0.66)
+    ];
+    return {
+      style: slot.style,
+      colorLight: rgb,
+      colorDark: darkRgb,
+      alphaLight: slot.alphaLight,
+      alphaDark: slot.alphaDark
+    };
+  });
+}
+
+function buildRadialOrbBackground(
+  rgb: readonly [number, number, number],
+  alpha: number
+): string {
+  const [r, g, b] = rgb;
+  const mid = +(alpha * 0.48).toFixed(3);
+  const tail = +(alpha * 0.14).toFixed(3);
+  return `radial-gradient(circle at center, rgba(${r}, ${g}, ${b}, ${alpha}) 0%, rgba(${r}, ${g}, ${b}, ${mid}) 38%, rgba(${r}, ${g}, ${b}, ${tail}) 62%, rgba(${r}, ${g}, ${b}, 0) 76%)`;
+}
+
+/** 参照朦胧品牌参考图构建的各引擎专属柔和背景环境光晕（纯真实 DOM radial-gradient，零 CSS filter） */
+function buildBrandHaloBackground(
+  engine: SearchEngine,
+  multiEngineEnabled: boolean,
+  isDark: boolean
+): string {
+  if (multiEngineEnabled) {
+    const [r, g, b] = hexToRgb(MULTI_ENGINE_ACCENT_COLOR) ?? [79, 70, 229];
+    const a1 = isDark ? 0.24 : 0.14;
+    const a2 = +(a1 * 0.44).toFixed(3);
+    return `radial-gradient(ellipse 46% 32% at 50% 21%, rgba(${r}, ${g}, ${b}, ${a1}) 0%, rgba(99, 102, 241, ${a2}) 45%, rgba(${r}, ${g}, ${b}, 0) 78%)`;
+  }
+
+  if (engine === 'google') {
+    // 复刻参考图：Google 大字背后极轻柔的蓝/暖金/珊瑚三色融合漫反射光晕
+    const blueA = isDark ? 0.22 : 0.14;
+    const goldA = isDark ? 0.15 : 0.11;
+    const coralA = isDark ? 0.17 : 0.12;
+    return [
+      `radial-gradient(ellipse 30% 26% at 41% 20%, rgba(66, 133, 244, ${blueA}) 0%, rgba(66, 133, 244, 0) 72%)`,
+      `radial-gradient(ellipse 26% 24% at 50% 18%, rgba(251, 188, 5, ${goldA}) 0%, rgba(251, 188, 5, 0) 70%)`,
+      `radial-gradient(ellipse 30% 26% at 59% 21%, rgba(234, 67, 53, ${coralA}) 0%, rgba(234, 67, 53, 0) 72%)`
+    ].join(', ');
+  }
+
+  const meta = ENGINE_METADATA[engine];
+  const hex = isDark ? meta.accentColorDark : meta.accentColor;
+  const [r, g, b] = hexToRgb(hex) ?? [100, 116, 139];
+  const peak = engine === 'grok' ? (isDark ? 0.18 : 0.11) : isDark ? 0.24 : 0.15;
+  const mid = +(peak * 0.44).toFixed(3);
+  return `radial-gradient(ellipse 48% 32% at 50% 20%, rgba(${r}, ${g}, ${b}, ${peak}) 0%, rgba(${r}, ${g}, ${b}, ${mid}) 46%, rgba(${r}, ${g}, ${b}, 0) 78%)`;
+}
+
+const GOOGLE_LETTERS: readonly { ch: string; colorLight: string; colorDark: string }[] = [
+  { ch: 'G', colorLight: '#4285F4', colorDark: '#60A5FA' },
+  { ch: 'o', colorLight: '#EA4335', colorDark: '#F87171' },
+  { ch: 'o', colorLight: '#FBBC05', colorDark: '#FBBF24' },
+  { ch: 'g', colorLight: '#4285F4', colorDark: '#60A5FA' },
+  { ch: 'l', colorLight: '#34A853', colorDark: '#4ADE80' },
+  { ch: 'e', colorLight: '#EA4335', colorDark: '#F87171' }
+];
+
+function BrandHeroSvgMark({
+  icon,
+  engineKey,
+  effectiveTheme
+}: {
+  icon: EngineSvgData;
+  engineKey: string;
+  effectiveTheme: EffectiveTheme;
+}) {
+  const isDark = effectiveTheme === 'dark';
+  const gradId = `qipage-stage-mark-${engineKey}-${effectiveTheme}`;
+
+  // 参照浅色/深色参考图：上部清晰饱满、下部柔和消融
+  const stops =
+    engineKey === 'grok'
+      ? isDark
+        ? [
+            { offset: '0%', color: '#f1f5f9', opacity: 0.74 },
+            { offset: '58%', color: '#cbd5e1', opacity: 0.44 },
+            { offset: '100%', color: '#94a3b8', opacity: 0.06 }
+          ]
+        : [
+            { offset: '0%', color: '#334155', opacity: 0.68 },
+            { offset: '58%', color: '#64748b', opacity: 0.4 },
+            { offset: '100%', color: '#94a3b8', opacity: 0.06 }
+          ]
+      : (icon.gradient?.stops ?? [{ offset: '0%', color: '#64748b' }]).map(
+          (stop, index, list) => {
+            const ratio = list.length > 1 ? index / (list.length - 1) : 0;
+            const topOpacity = isDark ? 0.78 : 0.72;
+            const bottomOpacity = isDark ? 0.08 : 0.08;
+            const opacity = +(
+              topOpacity +
+              (bottomOpacity - topOpacity) * ratio
+            ).toFixed(3);
+            return {
+              offset: stop.offset,
+              color: stop.color,
+              opacity
+            };
+          }
+        );
+
+  return (
+    <svg
+      viewBox={icon.viewBox}
+      width={68}
+      height={68}
+      fill="none"
+      aria-hidden="true"
+      className="size-[46px] shrink-0 sm:size-[68px]"
+    >
+      <defs>
+        <linearGradient id={gradId} x1="0%" y1="0%" x2="0%" y2="100%">
+          {stops.map((stop, idx) => (
+            <stop
+              key={idx}
+              offset={stop.offset}
+              stopColor={stop.color}
+              stopOpacity={stop.opacity}
+            />
+          ))}
+        </linearGradient>
+      </defs>
+      {icon.paths.map((p, idx) => (
+        <path key={idx} d={p.d} fill={`url(#${gradId})`} />
+      ))}
+    </svg>
+  );
+}
+
+const AI_WORDMARK_WIDTH: Record<Exclude<SearchEngine, 'google'>, number> = {
+  chatgpt: 312,
+  grok: 176,
+  gemini: 246,
+  deepseek: 354
+};
+
+function GoogleWatermark({
+  effectiveTheme
+}: {
+  effectiveTheme: EffectiveTheme;
+}) {
+  const isDark = effectiveTheme === 'dark';
+  const topA = isDark ? 0.84 : 0.76;
+  const midA = isDark ? 0.54 : 0.48;
+  const botA = isDark ? 0.05 : 0.05;
+
+  return (
+    <div className="inline-flex items-baseline">
+      {GOOGLE_LETTERS.map((item, idx) => {
+        const color = isDark ? item.colorDark : item.colorLight;
+        const gradId = `qipage-google-letter-${idx}-${effectiveTheme}`;
+        const width = item.ch === 'G' ? 66 : item.ch === 'l' ? 24 : 52;
+        return (
+          <span
+            key={idx}
+            data-glass-letter=""
+            style={{ '--glass-c': idx } as CSSProperties}
+            className="inline-flex"
+          >
+            <svg
+              viewBox={`0 0 ${width} 102`}
+              width={width}
+              height={102}
+              aria-hidden="true"
+              className="h-[70px] w-auto sm:h-[98px]"
+            >
+              <defs>
+                <linearGradient id={gradId} x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stopColor={color} stopOpacity={topA} />
+                  <stop offset="56%" stopColor={color} stopOpacity={midA} />
+                  <stop offset="100%" stopColor={color} stopOpacity={botA} />
+                </linearGradient>
+              </defs>
+              <text
+                x="50%"
+                y="78"
+                textAnchor="middle"
+                fill={`url(#${gradId})`}
+                fontSize="84"
+                fontWeight="700"
+                fontFamily='-apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, sans-serif'
+              >
+                {item.ch}
+              </text>
+            </svg>
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+function SingleEngineWatermark({
+  engine,
+  effectiveTheme
+}: {
+  engine: OpticalBackdropStageProps['currentEngine'];
+  effectiveTheme: EffectiveTheme;
+}) {
+  if (engine === 'google') {
+    return <GoogleWatermark effectiveTheme={effectiveTheme} />;
+  }
+
+  const meta = ENGINE_METADATA[engine];
+  const isDark = effectiveTheme === 'dark';
+  const topColor =
+    engine === 'grok'
+      ? isDark
+        ? '#f1f5f9'
+        : '#334155'
+      : isDark
+        ? meta.accentColorDark
+        : meta.accentColor;
+  const bottomColor =
+    engine === 'grok'
+      ? isDark
+        ? '#94a3b8'
+        : '#64748b'
+      : isDark
+        ? meta.accentColorDark
+        : meta.accentColor;
+  const topA = isDark ? 0.82 : 0.74;
+  const midA = isDark ? 0.5 : 0.44;
+  const botA = isDark ? 0.05 : 0.05;
+  const textGradId = `qipage-wordmark-${engine}-${effectiveTheme}`;
+
+  const viewWidth = AI_WORDMARK_WIDTH[engine];
+
+  return (
+    <div
+      data-glass-in=""
+      className="inline-flex items-center gap-3 sm:gap-3.5"
+    >
+      {meta.heroIcon && (
+        <BrandHeroSvgMark
+          icon={meta.heroIcon}
+          engineKey={engine}
+          effectiveTheme={effectiveTheme}
+        />
+      )}
+      <svg
+        viewBox={`0 0 ${viewWidth} 102`}
+        width={viewWidth}
+        height={102}
+        aria-hidden="true"
+        className="h-[66px] w-auto sm:h-[94px]"
+      >
+        <defs>
+          <linearGradient id={textGradId} x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor={topColor} stopOpacity={topA} />
+            <stop offset="56%" stopColor={topColor} stopOpacity={midA} />
+            <stop offset="100%" stopColor={bottomColor} stopOpacity={botA} />
+          </linearGradient>
+        </defs>
+        <text
+          x="50%"
+          y="78"
+          textAnchor="middle"
+          fill={`url(#${textGradId})`}
+          fontSize="76"
+          fontWeight="700"
+          letterSpacing="-0.03em"
+          fontFamily='-apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", system-ui, sans-serif'
+        >
+          {meta.name}
+        </text>
+      </svg>
+    </div>
+  );
+}
+
+/**
+ * 场景 0：纯净丝绸光学折射舞台（OpticalBackdropStage）
+ *
+ * - 彻底移除方格纸坐标网格，回归温润丝绸漫反射与品牌微环境光；
+ * - 朦胧品牌大字水平绝对居中于 5 引擎 GlassTabs 正上方，下缘自然沉入玻璃透镜背后约 12–16px 产生细腻折射；
+ * - 全真实 DOM 分层（零 ::before/::after、零 mask-image、零 conic-gradient、零 CSS filter），100% 兼容 dom-snapshot.ts。
+ */
+export function OpticalBackdropStage({
+  config,
+  effectiveTheme,
+  opticalGrid: _opticalGrid,
+  wallpaperUrl,
+  currentEngine,
+  multiEngineEnabled,
+  readingLayoutActive
+}: OpticalBackdropStageProps) {
+  const isDark = effectiveTheme === 'dark';
+
+  const baseColor = useMemo(() => {
+    if (config.bgType === 'browser') {
+      return 'Canvas';
+    }
+    return isDark
+      ? config.bgColorDark || DEFAULT_CONFIG.bgColorDark
+      : config.bgColorLight || DEFAULT_CONFIG.bgColorLight;
+  }, [config.bgType, config.bgColorDark, config.bgColorLight, isDark]);
+
+  const activeGradient = useMemo(() => {
+    return isDark
+      ? config.bgGradientDark || DEFAULT_GRADIENTS_DARK[0]
+      : config.bgGradientLight || DEFAULT_GRADIENTS_LIGHT[0];
+  }, [config.bgGradientDark, config.bgGradientLight, isDark]);
+
+  const silkOrbs = useMemo(() => {
+    if (config.bgType !== 'gradient') return null;
+    const presetIdx = resolveSilkPresetIndex(activeGradient, effectiveTheme);
+    return buildSilkOrbs(presetIdx);
+  }, [config.bgType, activeGradient, effectiveTheme]);
+
+  // 纯色/默认背景下叠加极柔的丝绸空气感漫反射，让透明玻璃边缘依然有细腻色泽层次
+  const softAirVeilStyle = useMemo<CSSProperties>(() => {
+    if (isDark) {
+      return {
+        backgroundImage:
+          'radial-gradient(ellipse 90% 70% at 12% 8%, rgba(56, 108, 176, 0.16) 0%, rgba(56, 108, 176, 0) 70%), radial-gradient(ellipse 85% 65% at 88% 92%, rgba(79, 70, 229, 0.12) 0%, rgba(79, 70, 229, 0) 68%)'
+      };
+    }
+    return {
+      backgroundImage:
+        'radial-gradient(ellipse 90% 70% at 14% 8%, rgba(191, 219, 254, 0.34) 0%, rgba(191, 219, 254, 0) 70%), radial-gradient(ellipse 85% 65% at 88% 92%, rgba(224, 231, 255, 0.28) 0%, rgba(224, 231, 255, 0) 68%)'
+    };
+  }, [isDark]);
+
+  // 引擎联动品牌环境柔光晕
+  const brandHaloStyle = useMemo<CSSProperties>(
+    () => ({
+      backgroundImage: buildBrandHaloBackground(
+        currentEngine,
+        multiEngineEnabled,
+        isDark
+      )
+    }),
+    [currentEngine, multiEngineEnabled, isDark]
+  );
+
+  const maskOpacity =
+    Math.max(0, Math.min(100, config.bgMaskOpacity ?? 0)) / 100;
+  const hasWallpaper = config.bgType === 'image' && Boolean(wallpaperUrl);
+
+  const watermarkKey = `${currentEngine}-${effectiveTheme}`;
+
+  return (
+    <div
+      aria-hidden="true"
+      data-qipage-stage=""
+      style={{ display: 'contents' }}
+    >
+      {/* 1. 基底色 / 丝绸渐变层 */}
+      <div
+        className="pointer-events-none fixed inset-0 -z-50 select-none"
+        style={
+          config.bgType === 'gradient'
+            ? { background: activeGradient }
+            : { backgroundColor: baseColor }
+        }
+      />
+
+      {/* 2. 实体壁纸层（零 CORS 风险，原生 <img> 可被 dom-snapshot 精准采样） */}
+      {hasWallpaper && wallpaperUrl && (
+        <img
+          src={wallpaperUrl}
+          alt=""
+          decoding="async"
+          className="pointer-events-none fixed inset-0 -z-40 size-full object-cover select-none"
+        />
+      )}
+
+      {/* 3. 壁纸独立实色遮罩层（零整页 CSS backdrop-filter 损耗） */}
+      {hasWallpaper && maskOpacity > 0 && (
+        <div
+          className="pointer-events-none fixed inset-0 -z-30 select-none"
+          style={{
+            backgroundColor: isDark
+              ? `rgba(9, 13, 24, ${maskOpacity})`
+              : `rgba(248, 250, 252, ${maskOpacity})`
+          }}
+        />
+      )}
+
+      {/* 4A. 丝绸渐变 3 枚低饱和柔和径向光球 */}
+      {silkOrbs && (
+        <div className="pointer-events-none fixed inset-0 -z-20 overflow-hidden select-none">
+          {silkOrbs.map((orb, idx) => (
+            <div
+              key={idx}
+              className="absolute rounded-full"
+              style={{
+                ...orb.style,
+                backgroundImage: buildRadialOrbBackground(
+                  isDark ? orb.colorDark : orb.colorLight,
+                  isDark ? orb.alphaDark : orb.alphaLight
+                )
+              }}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* 4B. 纯色/默认背景下的温润丝绸漫反射底光（取代方格纸网格） */}
+      {!hasWallpaper && config.bgType !== 'gradient' && (
+        <div
+          className="pointer-events-none fixed inset-0 -z-20 select-none"
+          style={softAirVeilStyle}
+        />
+      )}
+
+      {/* 5. 引擎联动品牌环境微光 */}
+      <div
+        className="pointer-events-none fixed inset-0 -z-20 select-none transition-opacity duration-500"
+        style={{
+          ...brandHaloStyle,
+          opacity: hasWallpaper ? 0.45 : readingLayoutActive ? 0.35 : 1
+        }}
+      />
+
+      {/* 6. 朦胧品牌大字景深层：水平绝对居中，下缘自然沉入下方 5 引擎 GlassTabs 背后约 12–16px */}
+      <div
+        className={`pointer-events-none fixed inset-x-0 top-[clamp(78px,calc(11vh+14px),118px)] -z-10 flex justify-center px-6 select-none transition-[opacity,transform] duration-400 ease-out sm:top-[clamp(118px,calc(14.5vh+10px),162px)] ${
+          readingLayoutActive
+            ? '-translate-y-4 opacity-0'
+            : 'translate-y-0 opacity-100'
+        }`}
+      >
+        <div key={watermarkKey} className="inline-flex items-center justify-center">
+          <SingleEngineWatermark
+            engine={currentEngine}
+            effectiveTheme={effectiveTheme}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default OpticalBackdropStage;
