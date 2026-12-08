@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { setGlassTempo } from '@/components/liquid-glass';
 import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast';
 import { useQipageStore } from './hooks/useQipageStore';
-import { OpticalBackdropStage } from './components/stage/OpticalBackdropStage';
+import {
+  BrandHeroTitle,
+  OpticalBackdropStage
+} from './components/stage/OpticalBackdropStage';
 import { TopHeaderBar } from './components/stage/TopHeaderBar';
 import { WeatherDialog } from './components/weather/WeatherDialog';
 import { OmniSearchHub } from './components/search/OmniSearchHub';
@@ -38,6 +41,16 @@ export function App() {
   });
 
   const notifiedBatchIdsRef = useRef<Set<string>>(new Set());
+  const mainRef = useRef<HTMLElement>(null);
+  const heroRef = useRef<HTMLDivElement>(null);
+  const [zenPaddingTop, setZenPaddingTop] = useState<number | null>(null);
+  const [heroMotionReady, setHeroMotionReady] = useState(false);
+
+  // 首屏完成同步测量后再开启丝滑过渡，避免在已隐藏快捷方式时新开标签页出现下滑抖动
+  useEffect(() => {
+    const raf = window.requestAnimationFrame(() => setHeroMotionReady(true));
+    return () => window.cancelAnimationFrame(raf);
+  }, []);
 
   // 首次挂载与偏好变更时同步 Liquid Glass 节拍
   useEffect(() => {
@@ -223,11 +236,44 @@ export function App() {
     [openWeatherDialog, openSettings, openCreateShortcut, store, showToast]
   );
 
-  const { readingLayoutActive } = store;
+  const { readingLayoutActive, shortcutsHidden } = store;
+  const zenCentered = !readingLayoutActive && shortcutsHidden;
+
+  // 精准计算居中顶距：将搜索框自身垂直中心对齐视口 50% 中线，商标与引擎切换条自然承托于其上方
+  useLayoutEffect(() => {
+    if (!zenCentered) return;
+    const computeZenPadding = () => {
+      const mainEl = mainRef.current;
+      const heroEl = heroRef.current;
+      if (!mainEl || !heroEl) return;
+      const mainTop = mainEl.getBoundingClientRect().top;
+      const heroRect = heroEl.getBoundingClientRect();
+      if (heroRect.height <= 0) return;
+      const cabinEl = heroEl.querySelector<HTMLElement>('[data-qipage-search-cabin]');
+      const cabinCenterOffset = cabinEl
+        ? cabinEl.getBoundingClientRect().top - heroRect.top + cabinEl.offsetHeight / 2
+        : heroRect.height / 2;
+      const targetHeroTop = window.innerHeight / 2 - cabinCenterOffset;
+      const nextPad = Math.max(16, Math.round(targetHeroTop - mainTop));
+      setZenPaddingTop(prev => (prev === nextPad ? prev : nextPad));
+    };
+
+    computeZenPadding();
+    window.addEventListener('resize', computeZenPadding);
+    const ro =
+      typeof ResizeObserver !== 'undefined' && heroRef.current
+        ? new ResizeObserver(computeZenPadding)
+        : null;
+    if (ro && heroRef.current) ro.observe(heroRef.current);
+    return () => {
+      window.removeEventListener('resize', computeZenPadding);
+      ro?.disconnect();
+    };
+  }, [zenCentered, store.currentEngine]);
 
   return (
     <div className="relative isolate flex min-h-dvh w-full flex-col overflow-x-hidden">
-      {/* 场景 0：纯净光学舞台与朦胧品牌景深层（默认关闭方格纸网格） */}
+      {/* 场景 0：纯净光学舞台与丝绸环境光（默认关闭方格纸网格） */}
       <OpticalBackdropStage
         config={store.config}
         effectiveTheme={store.effectiveTheme}
@@ -236,6 +282,7 @@ export function App() {
         currentEngine={store.currentEngine}
         multiEngineEnabled={store.multiEngineEnabled}
         readingLayoutActive={readingLayoutActive}
+        zenCentered={zenCentered}
       />
 
       {/* 场景 1：无框开放式气象时钟 + 右上角唯一对称三图标单胶囊 */}
@@ -257,46 +304,99 @@ export function App() {
         onOpenWeatherDialog={openWeatherDialog}
       />
 
-      {/* 核心垂直中轴主舞台：OmniSearchHub → CrystalShortcutDock → MultiEngineStudio */}
+      {/* 核心垂直中轴主舞台：BrandHeroTitle + OmniSearchHub → CrystalShortcutDock → MultiEngineStudio */}
       <main
-        className={`relative z-10 mx-auto flex w-full flex-1 flex-col items-center px-4 pb-10 transition-[padding,gap] duration-300 sm:px-6 ${
+        ref={mainRef}
+        data-zen-centered={zenCentered ? 'true' : undefined}
+        style={
+          zenCentered && zenPaddingTop !== null
+            ? { paddingTop: `${zenPaddingTop}px` }
+            : undefined
+        }
+        className={`relative z-10 mx-auto flex w-full flex-1 flex-col items-center px-4 pb-10 sm:px-6 ${
+          heroMotionReady
+            ? 'transition-[padding-top,gap] duration-[560ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none'
+            : ''
+        } ${
           readingLayoutActive
             ? 'gap-5 pt-2 sm:pt-3'
-            : 'gap-11 pt-[clamp(64px,11vh,104px)] sm:pt-[clamp(108px,14.5vh,152px)]'
+            : zenCentered
+              ? 'gap-0 pt-[clamp(140px,24vh,260px)]'
+              : 'gap-11 pt-[clamp(16px,3.2vh,38px)] sm:pt-[clamp(28px,5vh,56px)]'
         }`}
       >
-        {/* 场景 2：绝对居中双层极简搜索舱 */}
-        <OmniSearchHub
-          config={store.config}
-          effectiveTheme={store.effectiveTheme}
-          currentEngine={store.currentEngine}
-          multiEngineEnabled={store.multiEngineEnabled}
-          multiEngineTargets={store.multiEngineTargets}
-          shortcuts={store.config.shortcuts}
-          searchHistory={store.searchHistory}
-          readingLayoutActive={readingLayoutActive}
-          onSelectEngine={store.setCurrentEngine}
-          onSetMultiEngineEnabled={store.setMultiEngineEnabled}
-          onSetMultiEngineTargets={store.setMultiEngineTargets}
-          onRecordHistory={store.recordSearchHistory}
-          onBatchStarted={store.acceptResultBatch}
-          onExecuteCommand={handleExecuteCommand}
-          onClearHistoryRequest={handleClearHistoryInline}
-          onNotify={showToast}
-        />
+        {/* 场景 2：品牌商标大字（点击切换隐藏/显示快捷方式）+ 绝对居中双层极简搜索舱 */}
+        <div
+          ref={heroRef}
+          data-qipage-hero=""
+          className="flex w-full max-w-[720px] flex-col items-center"
+        >
+          {!readingLayoutActive && (
+            <BrandHeroTitle
+              currentEngine={store.currentEngine}
+              effectiveTheme={store.effectiveTheme}
+              shortcutsHidden={shortcutsHidden}
+              onToggleShortcuts={store.toggleShortcutsHidden}
+            />
+          )}
 
-        {/* 场景 3：居中悬浮晶体快捷阵列（稳居搜索框与结果工作台之间） */}
-        <CrystalShortcutDock
-          shortcuts={store.config.shortcuts}
-          layout={store.config.layout}
-          effectiveTheme={store.effectiveTheme}
-          readingLayoutActive={readingLayoutActive}
-          onReorderShortcuts={store.reorderShortcuts}
-          onEditShortcut={openEditShortcut}
-          onUpdateShortcutBg={handleUpdateShortcutBg}
-          onDeleteShortcut={handleDeleteShortcutItem}
-          onNotify={showToast}
-        />
+          <OmniSearchHub
+            config={store.config}
+            effectiveTheme={store.effectiveTheme}
+            currentEngine={store.currentEngine}
+            multiEngineEnabled={store.multiEngineEnabled}
+            multiEngineTargets={store.multiEngineTargets}
+            shortcuts={store.config.shortcuts}
+            searchHistory={store.searchHistory}
+            readingLayoutActive={readingLayoutActive}
+            onSelectEngine={store.setCurrentEngine}
+            onSetMultiEngineEnabled={store.setMultiEngineEnabled}
+            onSetMultiEngineTargets={store.setMultiEngineTargets}
+            onRecordHistory={store.recordSearchHistory}
+            onBatchStarted={store.acceptResultBatch}
+            onExecuteCommand={handleExecuteCommand}
+            onClearHistoryRequest={handleClearHistoryInline}
+            onNotify={showToast}
+          />
+        </div>
+
+        {/* 场景 3：居中悬浮晶体快捷阵列（离场轻快消融、入场略微滞后绽放，与 Hero 整体居中同频弹簧联动） */}
+        <div
+          data-qipage-shortcuts-collapse=""
+          data-hidden={shortcutsHidden ? 'true' : 'false'}
+          aria-hidden={shortcutsHidden || undefined}
+          inert={shortcutsHidden || undefined}
+          style={
+            heroMotionReady
+              ? {
+                  transition: shortcutsHidden
+                    ? 'grid-template-rows 480ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease-out, transform 360ms cubic-bezier(0.22, 1, 0.36, 1)'
+                    : 'grid-template-rows 520ms cubic-bezier(0.22, 1, 0.36, 1), opacity 360ms ease-out 80ms, transform 500ms cubic-bezier(0.22, 1, 0.36, 1) 40ms'
+                }
+              : undefined
+          }
+          className={`grid w-full motion-reduce:!transition-none ${
+            shortcutsHidden
+              ? 'pointer-events-none grid-rows-[0fr] translate-y-3.5 scale-[0.965] opacity-0'
+              : 'grid-rows-[1fr] translate-y-0 scale-100 opacity-100'
+          }`}
+        >
+          <div className="min-h-0 overflow-hidden">
+            <div className="pt-2 pb-4">
+              <CrystalShortcutDock
+                shortcuts={store.config.shortcuts}
+                layout={store.config.layout}
+                effectiveTheme={store.effectiveTheme}
+                readingLayoutActive={readingLayoutActive}
+                onReorderShortcuts={store.reorderShortcuts}
+                onEditShortcut={openEditShortcut}
+                onUpdateShortcutBg={handleUpdateShortcutBg}
+                onDeleteShortcut={handleDeleteShortcutItem}
+                onNotify={showToast}
+              />
+            </div>
+          </div>
+        </div>
 
         {/* 场景 4：多引擎并发结果工作区 */}
         {store.resultState.batch && (

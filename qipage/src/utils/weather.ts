@@ -524,6 +524,94 @@ export const POPULAR_CITIES: LocationResult[] = [
 ];
 
 const CUSTOM_LOCATION_KEY = 'qipage_custom_location_v1';
+const RECENT_CITIES_KEY = 'qipage_weather_cities_v1';
+const MAX_RECENT_CITIES = 8;
+
+function isValidLocationResult(value: unknown): value is LocationResult {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.lat === 'number' &&
+    Number.isFinite(candidate.lat) &&
+    typeof candidate.lon === 'number' &&
+    Number.isFinite(candidate.lon) &&
+    typeof candidate.city === 'string' &&
+    candidate.city.trim().length > 0
+  );
+}
+
+/**
+ * 获取用户保存过、使用过的城市历史列表（按最近使用倒序，绝不包含未使用的默认预设城市）
+ */
+export function getRecentCities(): LocationResult[] {
+  const list: LocationResult[] = [];
+  const seen = new Set<string>();
+
+  const pushUnique = (item: LocationResult) => {
+    const city = item.city.trim();
+    if (!city || city === '当前位置') return;
+    const key = city.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    list.push({ city, lat: item.lat, lon: item.lon });
+  };
+
+  let hasStoredKey = false;
+  try {
+    const raw = localStorage.getItem(RECENT_CITIES_KEY);
+    if (raw !== null) {
+      hasStoredKey = true;
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) {
+          if (isValidLocationResult(item)) {
+            pushUnique(item);
+          }
+        }
+      }
+    }
+  } catch {}
+
+  // 仅在首次升级尚未写入历史列表时，兼容带入旧版已存的单个自定义城市
+  if (!hasStoredKey) {
+    const saved = getSavedLocation();
+    if (saved) {
+      pushUnique(saved);
+    }
+  }
+
+  return list.slice(0, MAX_RECENT_CITIES);
+}
+
+/**
+ * 记录一次用户主动选择或定位成功的城市至已用城市列表
+ */
+export function recordRecentCity(loc: LocationResult): LocationResult[] {
+  const city = loc.city.trim();
+  if (!city || city === '当前位置' || !Number.isFinite(loc.lat) || !Number.isFinite(loc.lon)) {
+    return getRecentCities();
+  }
+  const existing = getRecentCities().filter(
+    item => item.city.trim().toLowerCase() !== city.toLowerCase()
+  );
+  const next = [{ city, lat: loc.lat, lon: loc.lon }, ...existing].slice(0, MAX_RECENT_CITIES);
+  try {
+    localStorage.setItem(RECENT_CITIES_KEY, JSON.stringify(next));
+  } catch {}
+  return next;
+}
+
+/**
+ * 从已用城市列表中移除指定城市
+ */
+export function removeRecentCity(cityName: string): LocationResult[] {
+  const key = cityName.trim().toLowerCase();
+  const next = getRecentCities().filter(item => item.city.trim().toLowerCase() !== key);
+  try {
+    localStorage.setItem(RECENT_CITIES_KEY, JSON.stringify(next));
+  } catch {}
+  return next;
+}
 
 /**
  * 获取用户手动设定的自定义城市位置
@@ -533,7 +621,7 @@ export function getSavedLocation(): LocationResult | null {
     const raw = localStorage.getItem(CUSTOM_LOCATION_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed.lat === 'number' && typeof parsed.lon === 'number' && parsed.city) {
+    if (isValidLocationResult(parsed)) {
       return parsed;
     }
   } catch {}
@@ -541,13 +629,14 @@ export function getSavedLocation(): LocationResult | null {
 }
 
 /**
- * 保存用户选定的自定义城市，并清除旧天气缓存以触发即时刷新
+ * 保存用户选定的自定义城市，同步记录到已用城市列表，并清除旧天气缓存以触发即时刷新
  */
 export function saveCustomLocation(loc: LocationResult): void {
   try {
     localStorage.setItem(CUSTOM_LOCATION_KEY, JSON.stringify(loc));
     localStorage.removeItem(WEATHER_CACHE_KEY);
   } catch {}
+  recordRecentCity(loc);
 }
 
 /**
@@ -575,16 +664,13 @@ export async function searchCityLocation(query: string): Promise<LocationResult[
     return localMatches;
   }
 
-  // 2. 查询 OpenStreetMap Nominatim 搜索服务（高精度支持中国区县）
+  // 2. 查询 OpenStreetMap Nominatim 搜索服务（高精度支持中国区县，不带自定义 User-Agent 避免 CORS 预检失败）
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4000);
+    const timer = setTimeout(() => controller.abort(), 5000);
     const res = await fetch(
       `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(trimmed)}&format=json&accept-language=zh`,
-      {
-        signal: controller.signal,
-        headers: { 'User-Agent': 'qipage-chrome-startpage/1.0' }
-      }
+      { signal: controller.signal }
     );
     clearTimeout(timer);
     if (res.ok) {
@@ -631,24 +717,87 @@ export async function searchCityLocation(query: string): Promise<LocationResult[
   return localMatches;
 }
 
-/**
- * 逆地理编码获取本地中文城市/区县名称
- */
-async function reverseGeocode(lat: number, lon: number): Promise<string> {
-  // 特别判断天河区范围
-  if (Math.abs(lat - 23.1271) < 0.12 && Math.abs(lon - 113.3564) < 0.12) {
-    return '广州天河';
+export interface LocateOptions {
+  /** 是否忽略本地手动保存的自定义城市与位置缓存，强制实时定位 */
+  forceLive?: boolean;
+  /** 严格模式（手动点击定位时开启）：失败直接抛出明确原因，不静默回退至默认城市 */
+  strict?: boolean;
+  /** 可选天气数据源配置：若已配置和风天气，优先使用其 Geo API 进行国内高精度逆地理编码 */
+  weatherOptions?: WeatherFetchOptions;
+}
+
+function findNearestKnownCity(lat: number, lon: number, maxDeg = 0.22): string | null {
+  const candidates = [...getRecentCities(), ...POPULAR_CITIES];
+  let bestCity: string | null = null;
+  let bestDist = maxDeg;
+  for (const item of candidates) {
+    const dist = Math.hypot(item.lat - lat, item.lon - lon);
+    if (dist < bestDist) {
+      bestDist = dist;
+      bestCity = item.city;
+    }
   }
+  return bestCity;
+}
+
+async function reverseGeocodeQWeather(
+  lat: number,
+  lon: number,
+  options?: WeatherFetchOptions
+): Promise<string | null> {
+  if (options?.provider !== 'qweather') return null;
+  const key = options.qweatherApiKey?.trim();
+  const cleanHost = (options.qweatherApiHost?.trim() || '').replace(/^https:\/\//, '').replace(/\/$/, '');
+  if (!key || !/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+qweatherapi\.com$/i.test(cleanHost)) {
+    return null;
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const loc = `${lon.toFixed(2)},${lat.toFixed(2)}`;
+    const res = await fetch(`https://${cleanHost}/geo/v2/city/lookup?location=${loc}&lang=zh`, {
+      signal: controller.signal,
+      headers: { 'X-QW-Api-Key': key },
+      redirect: 'error'
+    });
+    if (!res.ok) return null;
+    const json = await res.json();
+    const first = Array.isArray(json?.location) ? json.location[0] : null;
+    if (json?.code === '200' && first) {
+      const name = String(first.name || '').trim();
+      const adm2 = String(first.adm2 || '').trim();
+      if (adm2 && name && adm2 !== name && !name.includes(adm2)) {
+        return `${adm2}${name}`.replace(/(市|区|县|特别行政区)$/, '');
+      }
+      if (name || adm2) {
+        return (name || adm2).replace(/(市|区|县|特别行政区)$/, '') || name || adm2;
+      }
+    }
+  } catch {
+  } finally {
+    clearTimeout(timer);
+  }
+  return null;
+}
+
+/**
+ * 逆地理编码获取本地中文城市/区县名称（不带自定义 User-Agent 避免浏览器 CORS 预检失败，
+ * 失败时绝不错误写死为「广州天河」，优先匹配邻近城市否则返回「当前位置」）
+ */
+async function reverseGeocode(
+  lat: number,
+  lon: number,
+  weatherOptions?: WeatherFetchOptions
+): Promise<string> {
+  const qwCity = await reverseGeocodeQWeather(lat, lon, weatherOptions);
+  if (qwCity) return qwCity;
 
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4000);
+    const timer = setTimeout(() => controller.abort(), 6000);
     const res = await fetch(
       `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&accept-language=zh`,
-      {
-        signal: controller.signal,
-        headers: { 'User-Agent': 'qipage-chrome-startpage/1.0' }
-      }
+      { signal: controller.signal }
     );
     clearTimeout(timer);
     if (res.ok) {
@@ -658,45 +807,106 @@ async function reverseGeocode(lat: number, lon: number): Promise<string> {
       if (dn.includes('广州') && (dn.includes('天河') || addr.city === '天河区' || addr.suburb?.includes('天河'))) {
         return '广州天河';
       }
-      const rawCity = addr.city || addr.town || addr.county || addr.state || addr.district;
+      const rawCity =
+        addr.city ||
+        addr.municipality ||
+        addr.town ||
+        addr.county ||
+        addr.city_district ||
+        addr.district ||
+        addr.state;
       if (rawCity) {
-        return String(rawCity).replace(/(市|区|县|特别行政区)$/, '');
+        return String(rawCity).replace(/(市|区|县|特别行政区)$/, '') || String(rawCity);
       }
     }
   } catch {}
-  return '广州天河';
+
+  const nearest = findNearestKnownCity(lat, lon);
+  if (nearest) return nearest;
+
+  return '当前位置';
+}
+
+function getBrowserPosition(options: PositionOptions): Promise<GeolocationPosition> {
+  return new Promise<GeolocationPosition>((resolve, reject) => {
+    navigator.geolocation.getCurrentPosition(resolve, reject, options);
+  });
+}
+
+function formatGeolocationError(err: unknown): string {
+  const code = typeof err === 'object' && err !== null && 'code' in err ? Number((err as { code?: unknown }).code) : 0;
+  if (code === 1) {
+    return '定位权限未开启，请在系统设置与 Chrome 浏览器中允许位置访问';
+  }
+  if (code === 2) {
+    return '无法获取设备当前位置，请检查系统定位服务是否开启或手动搜索城市';
+  }
+  if (code === 3) {
+    return '定位超时，请稍后重试或手动搜索城市';
+  }
+  return '无法获取当前位置，请检查定位权限或手动搜索城市';
 }
 
 /**
- * 探测地理位置：优先用户设定 -> 原生高精度定位 -> 兜底默认广州天河
+ * 探测地理位置：
+ * - 普通加载：优先用户设定 -> 浏览器定位 -> 兜底默认广州天河；
+ * - 手动定位 (`forceLive: true, strict: true`)：强制实时探测（先走桌面友好的网络定位，超时/不可用再尝试高精度），
+ *   定位失败时直接抛出明确原因，绝不静默伪造为默认城市。
  */
-export async function detectLocation(): Promise<LocationResult> {
-  // 1. 优先使用用户已保存的手动城市设置
-  const saved = getSavedLocation();
-  if (saved) {
-    return saved;
-  }
+export async function detectLocation(options?: LocateOptions): Promise<LocationResult> {
+  const forceLive = Boolean(options?.forceLive);
+  const strict = Boolean(options?.strict);
 
-  // 2. 尝试浏览器原生高精度定位
-  if (typeof navigator !== 'undefined' && 'geolocation' in navigator) {
-    try {
-      const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
-        navigator.geolocation.getCurrentPosition(resolve, reject, {
-          timeout: 4500,
-          maximumAge: 600000,
-          enableHighAccuracy: true
-        });
-      });
-      const lat = pos.coords.latitude;
-      const lon = pos.coords.longitude;
-      const city = await reverseGeocode(lat, lon);
-      return { lat, lon, city };
-    } catch {
-      // 原生定位被拒或超时，降级进入兜底方案
+  // 1. 非强制实时定位时，优先使用用户已保存的手动城市设置
+  if (!forceLive) {
+    const saved = getSavedLocation();
+    if (saved) {
+      return saved;
     }
   }
 
-  // 3. 兜底默认：广州天河（避免代理/VPN造成的海外或异地漂移）
+  // 2. 尝试浏览器原生定位
+  if (typeof navigator !== 'undefined' && 'geolocation' in navigator) {
+    try {
+      let pos: GeolocationPosition;
+      try {
+        // 桌面端优先使用非高精度定位（Wi-Fi / 系统定位更快且不易因无 GPS 硬件超时）
+        pos = await getBrowserPosition({
+          timeout: forceLive ? 8000 : 6000,
+          maximumAge: forceLive ? 0 : 300000,
+          enableHighAccuracy: false
+        });
+      } catch (firstErr) {
+        const code =
+          typeof firstErr === 'object' && firstErr !== null && 'code' in firstErr
+            ? Number((firstErr as { code?: unknown }).code)
+            : 0;
+        // 权限被拒直接抛出，无需二次重试；仅在手动定位且位置不可用/超时时补一次高精度探测
+        if (!forceLive || code === 1) {
+          throw firstErr;
+        }
+        pos = await getBrowserPosition({
+          timeout: 10000,
+          maximumAge: 0,
+          enableHighAccuracy: true
+        });
+      }
+
+      const lat = pos.coords.latitude;
+      const lon = pos.coords.longitude;
+      const city = await reverseGeocode(lat, lon, options?.weatherOptions);
+      return { lat, lon, city };
+    } catch (err) {
+      if (strict) {
+        throw new Error(formatGeolocationError(err));
+      }
+      // 被动首屏加载时定位被拒或超时，降级进入兜底方案
+    }
+  } else if (strict) {
+    throw new Error('当前浏览器不支持地理定位，请手动搜索城市');
+  }
+
+  // 3. 被动启动兜底默认：广州天河（避免代理/VPN造成的海外或异地漂移）
   return DEFAULT_LOCATION;
 }
 

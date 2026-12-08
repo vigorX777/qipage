@@ -1,6 +1,6 @@
 {
   "name": "qipage",
-  "version": "3.0.1",
+  "version": "3.1.2",
   "private": true,
   "description": "启页 Chrome 自定义主页扩展",
   "type": "module",

@@ -21,8 +21,10 @@ import {
   buildForecastBarRows,
   buildWeatherMetrics,
   computeSunArcProgress,
-  getPopularCityChips,
+  getRecentCities,
+  getRecentCityChips,
   getWeatherIconDescriptor,
+  removeRecentCity,
   searchWeatherCities,
   type LocationResult
 } from '../../lib/weather-helpers';
@@ -189,18 +191,23 @@ export function WeatherDialog({
   const [refreshing, setRefreshing] = useState(false);
   const [relocating, setRelocating] = useState(false);
   const [selectingCity, setSelectingCity] = useState<string | null>(null);
+  const [recentCities, setRecentCities] = useState<LocationResult[]>(() =>
+    getRecentCities()
+  );
   const searchSeqRef = useRef(0);
 
-  // 关闭弹窗时复位折叠搜索态
+  // 打开弹窗或天气城市变化时同步已保存/使用过的城市列表；关闭时复位折叠搜索态
   useEffect(() => {
-    if (!open) {
+    if (open) {
+      setRecentCities(getRecentCities());
+    } else {
       setSearchOpen(false);
       setQuery('');
       setSearchResults([]);
       setSearchNotice(null);
       setSearching(false);
     }
-  }, [open]);
+  }, [open, weather.data?.city, weather.customLocation]);
 
   // 260ms 防抖城市搜索（防竞态乱序）
   useEffect(() => {
@@ -249,9 +256,13 @@ export function WeatherDialog({
     () => (data ? buildForecastBarRows(data) : []),
     [data]
   );
-  const popularChips = useMemo(
-    () => getPopularCityChips(data?.city || weather.customLocation?.city || ''),
-    [data?.city, weather.customLocation?.city]
+  const recentChips = useMemo(
+    () =>
+      getRecentCityChips(
+        data?.city || weather.customLocation?.city || '',
+        recentCities
+      ),
+    [data?.city, weather.customLocation?.city, recentCities]
   );
 
   const handleSelectLocation = async (location: LocationResult) => {
@@ -259,6 +270,7 @@ export function WeatherDialog({
     setSelectingCity(location.city);
     try {
       await onSelectCity(location);
+      setRecentCities(getRecentCities());
       setQuery('');
       setSearchResults([]);
       setSearchNotice(null);
@@ -277,6 +289,10 @@ export function WeatherDialog({
     }
   };
 
+  const handleRemoveRecentCity = (cityName: string) => {
+    setRecentCities(removeRecentCity(cityName));
+  };
+
   const handleRefresh = async () => {
     if (refreshing || weather.loading) return;
     setRefreshing(true);
@@ -291,14 +307,22 @@ export function WeatherDialog({
     if (relocating) return;
     setRelocating(true);
     try {
-      await onRelocate();
+      const located = await onRelocate();
+      setRecentCities(getRecentCities());
       setSearchOpen(false);
-      onNotify('已重新定位当前位置', {
-        variant: 'success',
-        gather: false
-      });
-    } catch {
-      onNotify('重新定位失败，请稍后重试', {
+      onNotify(
+        located?.city ? `已定位至 ${located.city}` : '已重新定位当前位置',
+        {
+          variant: 'success',
+          gather: false
+        }
+      );
+    } catch (err) {
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : '重新定位失败，请检查系统定位权限或手动搜索城市';
+      onNotify(message, {
         variant: 'error',
         gather: false
       });
@@ -463,26 +487,45 @@ export function WeatherDialog({
                   </div>
                 )}
               </div>
-            ) : (
-              <div className="flex flex-wrap items-center gap-1.5">
-                {popularChips.slice(0, 8).map(chip => (
-                  <button
+            ) : recentChips.length > 0 ? (
+              <div
+                className="flex flex-wrap items-center gap-1.5"
+                aria-label="已保存或使用过的城市"
+              >
+                {recentChips.map(chip => (
+                  <div
                     key={`${chip.location.city}-${chip.location.lat}`}
-                    type="button"
-                    disabled={Boolean(selectingCity)}
-                    onClick={() => void handleSelectLocation(chip.location)}
-                    data-glass-pick=""
-                    className={`cursor-pointer rounded-full px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-[#3291FF] disabled:opacity-50 ${
+                    className={`group/city inline-flex items-center rounded-full text-xs font-medium transition-colors ${
                       chip.active
                         ? 'bg-neutral-900 text-white group-data-[glass-tone=dark]/glass:bg-white group-data-[glass-tone=dark]/glass:text-neutral-900'
                         : 'bg-current/8 hover:bg-current/15'
                     }`}
                   >
-                    {chip.location.city}
-                  </button>
+                    <button
+                      type="button"
+                      disabled={Boolean(selectingCity)}
+                      onClick={() => void handleSelectLocation(chip.location)}
+                      data-glass-pick=""
+                      className="cursor-pointer py-1 pr-1.5 pl-2.5 focus-visible:outline-2 focus-visible:outline-[#3291FF] disabled:opacity-50"
+                    >
+                      {chip.location.city}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`移除常用城市 ${chip.location.city}`}
+                      title="移除"
+                      onClick={e => {
+                        e.stopPropagation();
+                        handleRemoveRecentCity(chip.location.city);
+                      }}
+                      className="mr-1 inline-flex size-4 cursor-pointer items-center justify-center rounded-full opacity-45 transition-opacity hover:bg-current/15 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-[#3291FF]"
+                    >
+                      <HugeiconsIcon icon={Cancel01Icon} className="size-2.5" />
+                    </button>
+                  </div>
                 ))}
               </div>
-            )}
+            ) : null}
           </div>
         )}
 

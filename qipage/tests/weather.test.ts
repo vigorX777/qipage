@@ -188,6 +188,90 @@ describe('weather utility module', () => {
       expect(results.length).toBeGreaterThan(0);
       expect(results.some(r => r.city.includes('广州'))).toBe(true);
     });
+
+    it('keeps only saved/used cities without default presets and supports removal', async () => {
+      const {
+        getRecentCities,
+        saveCustomLocation,
+        recordRecentCity,
+        removeRecentCity
+      } = await import('../src/utils/weather');
+
+      expect(getRecentCities()).toEqual([]);
+
+      saveCustomLocation({ city: '杭州', lat: 30.27, lon: 120.15 });
+      recordRecentCity({ city: '东京', lat: 35.68, lon: 139.69 });
+      recordRecentCity({ city: '杭州', lat: 30.27, lon: 120.15 });
+
+      expect(getRecentCities().map(c => c.city)).toEqual(['杭州', '东京']);
+
+      removeRecentCity('杭州');
+      expect(getRecentCities().map(c => c.city)).toEqual(['东京']);
+
+      removeRecentCity('东京');
+      expect(getRecentCities()).toEqual([]);
+    });
+
+    it('strict live geolocation resolves real coordinates and retries high accuracy on timeout', async () => {
+      const { detectLocation, saveCustomLocation } = await import('../src/utils/weather');
+      saveCustomLocation({ city: '北京', lat: 39.9, lon: 116.4 });
+
+      const getCurrentPosition = vi
+        .fn()
+        .mockImplementationOnce((_ok, err) => err({ code: 3, message: 'Timeout' }))
+        .mockImplementationOnce((ok) =>
+          ok({ coords: { latitude: 35.6895, longitude: 139.6917 } })
+        );
+      vi.stubGlobal('navigator', { geolocation: { getCurrentPosition } });
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue({
+          ok: true,
+          json: async () => ({ address: { city: '东京都' }, display_name: '东京都, 日本' })
+        })
+      );
+
+      const loc = await detectLocation({ forceLive: true, strict: true });
+      expect(getCurrentPosition).toHaveBeenCalledTimes(2);
+      expect(getCurrentPosition.mock.calls[0][2]).toMatchObject({
+        enableHighAccuracy: false,
+        maximumAge: 0
+      });
+      expect(getCurrentPosition.mock.calls[1][2]).toMatchObject({
+        enableHighAccuracy: true,
+        maximumAge: 0
+      });
+      expect(loc.city).toBe('东京都');
+      expect(loc.lat).toBeCloseTo(35.6895, 3);
+      vi.unstubAllGlobals();
+      vi.stubGlobal('localStorage', mockLocalStorage);
+    });
+
+    it('strict live geolocation throws clear error on permission denied instead of falling back to 广州天河', async () => {
+      const { detectLocation } = await import('../src/utils/weather');
+      const getCurrentPosition = vi.fn((_ok, err) => err({ code: 1, message: 'Denied' }));
+      vi.stubGlobal('navigator', { geolocation: { getCurrentPosition } });
+
+      await expect(detectLocation({ forceLive: true, strict: true })).rejects.toThrow('定位权限未开启');
+      expect(getCurrentPosition).toHaveBeenCalledTimes(1);
+      vi.unstubAllGlobals();
+      vi.stubGlobal('localStorage', mockLocalStorage);
+    });
+
+    it('strict live geolocation never lies with 广州天河 when reverse geocode fails on distant coordinates', async () => {
+      const { detectLocation } = await import('../src/utils/weather');
+      const getCurrentPosition = vi.fn((ok) =>
+        ok({ coords: { latitude: 47.6062, longitude: -122.3321 } })
+      );
+      vi.stubGlobal('navigator', { geolocation: { getCurrentPosition } });
+      vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('network down')));
+
+      const loc = await detectLocation({ forceLive: true, strict: true });
+      expect(loc.city).toBe('当前位置');
+      expect(loc.lat).toBeCloseTo(47.6062, 3);
+      vi.unstubAllGlobals();
+      vi.stubGlobal('localStorage', mockLocalStorage);
+    });
   });
 
   describe('cinematic card helpers', () => {

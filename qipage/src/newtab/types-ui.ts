@@ -121,6 +121,7 @@ export interface QipageStore {
   multiEngineEnabled: boolean;
   multiEngineTargets: SearchEngine[];
   readingLayoutActive: boolean;
+  shortcutsHidden: boolean;
 
   // --- 壁纸 ---
   wallpaper: WallpaperState;
@@ -152,6 +153,8 @@ export interface QipageStore {
   setMultiEngineEnabled: (enabled: boolean) => void;
   toggleMultiEngine: () => boolean;
   setMultiEngineTargets: (targets: SearchEngine[]) => void;
+  setShortcutsHidden: (hidden: boolean) => void;
+  toggleShortcutsHidden: () => boolean;
 
   // --- 快捷方式数据操作 ---
   addShortcut: (item: Omit<ShortcutItem, 'id' | 'createdAt'>) => Promise<ShortcutItem>;
@@ -210,6 +213,7 @@ export interface OpticalBackdropStageProps {
   currentEngine: SearchEngine;
   multiEngineEnabled: boolean;
   readingLayoutActive: boolean;
+  zenCentered?: boolean;
 }
 
 /** 场景 1：顶部 48px 黄金航线与全屏主题色浪切换 */
@@ -296,7 +300,7 @@ export interface WeatherDialogProps {
   weather: WeatherState;
   onRefresh: () => Promise<unknown> | void;
   onSelectCity: (location: LocationResult) => Promise<unknown> | void;
-  onRelocate: () => Promise<unknown> | void;
+  onRelocate: () => Promise<WeatherData | null | void> | void;
   onNotify: ShowToastFn;
 }
 

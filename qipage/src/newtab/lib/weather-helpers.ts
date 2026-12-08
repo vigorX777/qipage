@@ -9,8 +9,11 @@ import {
   detectLocation,
   fetchWeather,
   getCachedWeather,
+  getRecentCities,
   getSavedLocation,
   POPULAR_CITIES,
+  recordRecentCity,
+  removeRecentCity,
   saveCustomLocation,
   searchCityLocation,
   testWeatherProvider,
@@ -42,6 +45,9 @@ export {
   DEFAULT_LOCATION,
   getCachedWeather,
   clearWeatherCache,
+  getRecentCities,
+  recordRecentCity,
+  removeRecentCity,
   getSavedLocation,
   saveCustomLocation,
   clearCustomLocation,
@@ -57,14 +63,28 @@ export interface PopularCityChip {
 }
 
 /**
- * 生成快捷城市预设列表并按当前城市名计算激活态（完全保留原 index.ts 双向包含匹配逻辑）。
+ * 生成用户已保存/使用过的城市快捷列表并按当前城市名计算激活态（不混入默认预设城市）。
+ */
+export function getRecentCityChips(
+  activeCity: string,
+  cities: LocationResult[] = getRecentCities()
+): PopularCityChip[] {
+  const normalized = activeCity.trim();
+  return cities.map(location => ({
+    location,
+    active:
+      Boolean(normalized) &&
+      (normalized === location.city ||
+        normalized.includes(location.city) ||
+        location.city.includes(normalized))
+  }));
+}
+
+/**
+ * 保留兼容导出：旧辅助函数现统一返回用户已用城市列表。
  */
 export function getPopularCityChips(activeCity: string): PopularCityChip[] {
-  const normalized = activeCity.trim();
-  return POPULAR_CITIES.map(location => ({
-    location,
-    active: Boolean(normalized) && (normalized.includes(location.city) || location.city.includes(normalized))
-  }));
+  return getRecentCityChips(activeCity);
 }
 
 // ============================================================================
@@ -379,7 +399,13 @@ export async function loadCurrentWeather(
   }
 
   try {
-    const location = await detectLocation();
+    const location = await detectLocation({
+      weatherOptions: {
+        provider: config.weatherProvider,
+        qweatherApiKey: config.qweatherApiKey,
+        qweatherApiHost: config.qweatherApiHost
+      }
+    });
     const data = await fetchWeather(location.lat, location.lon, location.city, {
       provider: config.weatherProvider,
       qweatherApiKey: config.qweatherApiKey,
@@ -414,13 +440,43 @@ export async function selectWeatherCity(
 }
 
 /**
- * 清除手动城市覆盖，重新探测设备定位（失败自动兜底广州天河）并强制刷新天气。
+ * 实时探测设备当前位置（失败返回 error 而不清除用户已有城市），成功后再清除手动覆盖并刷新天气。
  */
 export async function relocateWeather(
   config: WeatherConfigSlice
 ): Promise<LoadWeatherOutcome> {
-  clearCustomLocation();
-  return loadCurrentWeather(config, { forceRefresh: true });
+  if (config.weatherEnabled === false) {
+    return { status: 'disabled', data: null, fromCache: false, fallbackNotice: null };
+  }
+  const weatherOptions = {
+    provider: config.weatherProvider,
+    qweatherApiKey: config.qweatherApiKey,
+    qweatherApiHost: config.qweatherApiHost
+  };
+  try {
+    const location = await detectLocation({
+      forceLive: true,
+      strict: true,
+      weatherOptions
+    });
+    clearCustomLocation();
+    recordRecentCity(location);
+    const data = await fetchWeather(location.lat, location.lon, location.city, weatherOptions);
+    return {
+      status: 'ok',
+      data,
+      fromCache: false,
+      fallbackNotice: data.fallbackNotice?.trim() || null
+    };
+  } catch (err) {
+    return {
+      status: 'error',
+      data: null,
+      fromCache: false,
+      fallbackNotice: null,
+      error: err instanceof Error ? err.message : String(err) || '重新定位失败'
+    };
+  }
 }
 
 export type CitySearchOutcome =

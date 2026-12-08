@@ -43,6 +43,7 @@ import {
   fetchWeather,
   getCachedWeather,
   getSavedLocation,
+  recordRecentCity,
   saveCustomLocation,
   testWeatherProvider,
   type LocationResult,
@@ -75,7 +76,30 @@ import {
 const USER_CONFIG_LOCAL_KEY = 'qipage_user_config';
 const APPEARANCE_CACHE_KEY = 'qipage_appearance_v1';
 const SEARCH_HISTORY_STORAGE_KEY = 'qipage_search_history';
+const SHORTCUTS_HIDDEN_STORAGE_KEY = 'qipage_shortcuts_hidden_v1';
 const RESULT_PULSE_TIMEOUT_MS = 10_000;
+
+function readShortcutsHiddenSync(): boolean {
+  if (typeof localStorage === 'undefined') return false;
+  try {
+    return localStorage.getItem(SHORTCUTS_HIDDEN_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeShortcutsHiddenSync(hidden: boolean): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    if (hidden) {
+      localStorage.setItem(SHORTCUTS_HIDDEN_STORAGE_KEY, '1');
+    } else {
+      localStorage.removeItem(SHORTCUTS_HIDDEN_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore quota or privacy mode errors.
+  }
+}
 
 function readInitialConfigSync(): UserConfig {
   if (typeof localStorage !== 'undefined') {
@@ -177,6 +201,9 @@ export function useQipageStore(): QipageStore {
   const [multiEngineTargets, setMultiEngineTargetsState] = useState<SearchEngine[]>(() => [
     ...RESULT_ENGINE_ORDER
   ]);
+  const [shortcutsHidden, setShortcutsHiddenState] = useState<boolean>(readShortcutsHiddenSync);
+  const shortcutsHiddenRef = useRef<boolean>(shortcutsHidden);
+  shortcutsHiddenRef.current = shortcutsHidden;
 
   const [wallpaper, setWallpaper] = useState<WallpaperState>({
     objectUrl: null,
@@ -389,6 +416,33 @@ export function useQipageStore(): QipageStore {
     setOpticalPrefs(prev => ({ ...prev, ...patch }));
   }, []);
 
+  const setShortcutsHidden = useCallback((hidden: boolean) => {
+    shortcutsHiddenRef.current = hidden;
+    setShortcutsHiddenState(hidden);
+    writeShortcutsHiddenSync(hidden);
+  }, []);
+
+  const toggleShortcutsHidden = useCallback((): boolean => {
+    const next = !shortcutsHiddenRef.current;
+    shortcutsHiddenRef.current = next;
+    setShortcutsHiddenState(next);
+    writeShortcutsHiddenSync(next);
+    return next;
+  }, []);
+
+  // 跨标签页同步快捷方式隐藏偏好
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== SHORTCUTS_HIDDEN_STORAGE_KEY) return;
+      const next = event.newValue === '1';
+      shortcutsHiddenRef.current = next;
+      setShortcutsHiddenState(next);
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
   // ==========================================================================
   // 4. 快捷方式 CRUD 与排序
   // ==========================================================================
@@ -402,8 +456,11 @@ export function useQipageStore(): QipageStore {
     };
     const nextShortcuts = [...configRef.current.shortcuts, created];
     await updateConfig({ shortcuts: nextShortcuts });
+    if (shortcutsHiddenRef.current) {
+      setShortcutsHidden(false);
+    }
     return created;
-  }, [updateConfig]);
+  }, [updateConfig, setShortcutsHidden]);
 
   const updateShortcut = useCallback(async (
     id: string,
@@ -891,14 +948,15 @@ export function useQipageStore(): QipageStore {
 
     try {
       if (forceRefresh) clearWeatherCache();
-      const loc = await detectLocation();
-      if (generation !== weatherGenRef.current) return null;
-
-      const data = await fetchWeather(loc.lat, loc.lon, loc.city, {
+      const weatherOptions = {
         provider: expectedProvider,
         qweatherApiKey: cur.qweatherApiKey,
         qweatherApiHost: cur.qweatherApiHost
-      });
+      };
+      const loc = await detectLocation({ weatherOptions });
+      if (generation !== weatherGenRef.current) return null;
+
+      const data = await fetchWeather(loc.lat, loc.lon, loc.city, weatherOptions);
       if (generation !== weatherGenRef.current) return null;
 
       setWeather({
@@ -950,10 +1008,51 @@ export function useQipageStore(): QipageStore {
   }, [loadWeather]);
 
   const relocateWeather = useCallback(async (): Promise<WeatherData | null> => {
-    clearCustomLocation();
-    setWeather(prev => ({ ...prev, customLocation: null }));
-    return loadWeather(true);
-  }, [loadWeather]);
+    const cur = configRef.current;
+    if (cur.weatherEnabled === false) return null;
+
+    const generation = ++weatherGenRef.current;
+    const expectedProvider = cur.weatherProvider || 'open-meteo';
+    const weatherOptions = {
+      provider: expectedProvider,
+      qweatherApiKey: cur.qweatherApiKey,
+      qweatherApiHost: cur.qweatherApiHost
+    };
+
+    setWeather(prev => ({ ...prev, loading: true, error: null }));
+
+    try {
+      // 先完成真实定位，成功后再清除手动城市覆盖，避免定位失败时破坏用户已有城市
+      const loc = await detectLocation({
+        forceLive: true,
+        strict: true,
+        weatherOptions
+      });
+      if (generation !== weatherGenRef.current) return null;
+
+      clearCustomLocation();
+      recordRecentCity(loc);
+
+      const data = await fetchWeather(loc.lat, loc.lon, loc.city, weatherOptions);
+      if (generation !== weatherGenRef.current) return null;
+
+      setWeather({
+        data,
+        loading: false,
+        error: null,
+        customLocation: null
+      });
+      return data;
+    } catch (err) {
+      if (generation !== weatherGenRef.current) return null;
+      setWeather(prev => ({
+        ...prev,
+        loading: false,
+        customLocation: getSavedLocation()
+      }));
+      throw err instanceof Error ? err : new Error('重新定位失败，请检查系统定位权限或手动搜索城市');
+    }
+  }, []);
 
   const testWeatherConnection = useCallback(async (
     provider: WeatherProviderType,
@@ -1099,6 +1198,7 @@ export function useQipageStore(): QipageStore {
     multiEngineEnabled,
     multiEngineTargets,
     readingLayoutActive,
+    shortcutsHidden,
 
     wallpaper,
     searchHistory,
@@ -1119,6 +1219,8 @@ export function useQipageStore(): QipageStore {
     setMultiEngineEnabled: setMultiEngineEnabledStable,
     toggleMultiEngine,
     setMultiEngineTargets,
+    setShortcutsHidden,
+    toggleShortcutsHidden,
 
     addShortcut,
     updateShortcut,

@@ -180,7 +180,7 @@ function buildRadialOrbBackground(
   return `radial-gradient(circle at center, rgba(${r}, ${g}, ${b}, ${alpha}) 0%, rgba(${r}, ${g}, ${b}, ${mid}) 38%, rgba(${r}, ${g}, ${b}, ${tail}) 62%, rgba(${r}, ${g}, ${b}, 0) 76%)`;
 }
 
-/** 参照朦胧品牌参考图构建的各引擎专属柔和背景环境光晕（纯真实 DOM radial-gradient，零 CSS filter） */
+/** 参照朦胧品牌参考图构建的各引擎专属柔和背景环境光晕（以中心为基准，配合容器 translateY 丝滑跟移） */
 function buildBrandHaloBackground(
   engine: SearchEngine,
   multiEngineEnabled: boolean,
@@ -190,7 +190,7 @@ function buildBrandHaloBackground(
     const [r, g, b] = hexToRgb(MULTI_ENGINE_ACCENT_COLOR) ?? [79, 70, 229];
     const a1 = isDark ? 0.24 : 0.14;
     const a2 = +(a1 * 0.44).toFixed(3);
-    return `radial-gradient(ellipse 46% 32% at 50% 21%, rgba(${r}, ${g}, ${b}, ${a1}) 0%, rgba(99, 102, 241, ${a2}) 45%, rgba(${r}, ${g}, ${b}, 0) 78%)`;
+    return `radial-gradient(ellipse 46% 36% at 50% 50%, rgba(${r}, ${g}, ${b}, ${a1}) 0%, rgba(99, 102, 241, ${a2}) 45%, rgba(${r}, ${g}, ${b}, 0) 78%)`;
   }
 
   if (engine === 'google') {
@@ -199,9 +199,9 @@ function buildBrandHaloBackground(
     const goldA = isDark ? 0.15 : 0.11;
     const coralA = isDark ? 0.17 : 0.12;
     return [
-      `radial-gradient(ellipse 30% 26% at 41% 20%, rgba(66, 133, 244, ${blueA}) 0%, rgba(66, 133, 244, 0) 72%)`,
-      `radial-gradient(ellipse 26% 24% at 50% 18%, rgba(251, 188, 5, ${goldA}) 0%, rgba(251, 188, 5, 0) 70%)`,
-      `radial-gradient(ellipse 30% 26% at 59% 21%, rgba(234, 67, 53, ${coralA}) 0%, rgba(234, 67, 53, 0) 72%)`
+      `radial-gradient(ellipse 30% 30% at 41% 50%, rgba(66, 133, 244, ${blueA}) 0%, rgba(66, 133, 244, 0) 72%)`,
+      `radial-gradient(ellipse 26% 28% at 50% 47%, rgba(251, 188, 5, ${goldA}) 0%, rgba(251, 188, 5, 0) 70%)`,
+      `radial-gradient(ellipse 30% 30% at 59% 51%, rgba(234, 67, 53, ${coralA}) 0%, rgba(234, 67, 53, 0) 72%)`
     ].join(', ');
   }
 
@@ -210,7 +210,7 @@ function buildBrandHaloBackground(
   const [r, g, b] = hexToRgb(hex) ?? [100, 116, 139];
   const peak = engine === 'grok' ? (isDark ? 0.18 : 0.11) : isDark ? 0.24 : 0.15;
   const mid = +(peak * 0.44).toFixed(3);
-  return `radial-gradient(ellipse 48% 32% at 50% 20%, rgba(${r}, ${g}, ${b}, ${peak}) 0%, rgba(${r}, ${g}, ${b}, ${mid}) 46%, rgba(${r}, ${g}, ${b}, 0) 78%)`;
+  return `radial-gradient(ellipse 48% 36% at 50% 50%, rgba(${r}, ${g}, ${b}, ${peak}) 0%, rgba(${r}, ${g}, ${b}, ${mid}) 46%, rgba(${r}, ${g}, ${b}, 0) 78%)`;
 }
 
 const GOOGLE_LETTERS: readonly { ch: string; colorLight: string; colorDark: string }[] = [
@@ -435,11 +435,51 @@ function SingleEngineWatermark({
   );
 }
 
+export interface BrandHeroTitleProps {
+  currentEngine: SearchEngine;
+  effectiveTheme: EffectiveTheme;
+  shortcutsHidden: boolean;
+  onToggleShortcuts: () => void;
+}
+
+/**
+ * 可点击的首页朦胧品牌商标大字（与下方 5 引擎 GlassTabs 自然叠合 ~14px 产生真实折射景深）：
+ * 点击即可快速隐藏下方快捷方式并整体居中聚焦搜索，再次点击恢复显示快捷方式。
+ */
+export function BrandHeroTitle({
+  currentEngine,
+  effectiveTheme,
+  shortcutsHidden,
+  onToggleShortcuts
+}: BrandHeroTitleProps) {
+  const watermarkKey = `${currentEngine}-${effectiveTheme}`;
+  const label = shortcutsHidden ? '点击恢复显示快捷方式' : '点击隐藏快捷方式并居中搜索栏';
+
+  return (
+    <button
+      type="button"
+      data-qipage-brand-toggle=""
+      aria-pressed={shortcutsHidden}
+      aria-label={label}
+      title={shortcutsHidden ? '点击显示快捷方式' : '点击隐藏快捷方式'}
+      onClick={onToggleShortcuts}
+      className="group relative z-0 -mb-[14px] inline-flex cursor-pointer items-center justify-center rounded-3xl px-4 select-none transition-transform duration-300 ease-out hover:scale-[1.018] active:scale-[0.985] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#3291FF] sm:-mb-[16px]"
+    >
+      <span key={watermarkKey} className="inline-flex items-center justify-center">
+        <SingleEngineWatermark
+          engine={currentEngine}
+          effectiveTheme={effectiveTheme}
+        />
+      </span>
+    </button>
+  );
+}
+
 /**
  * 场景 0：纯净丝绸光学折射舞台（OpticalBackdropStage）
  *
  * - 彻底移除方格纸坐标网格，回归温润丝绸漫反射与品牌微环境光；
- * - 朦胧品牌大字水平绝对居中于 5 引擎 GlassTabs 正上方，下缘自然沉入玻璃透镜背后约 12–16px 产生细腻折射；
+ * - 品牌环境微光随常规态/极简居中态平滑联动，与前景 BrandHeroTitle + GlassTabs 保持光学一体；
  * - 全真实 DOM 分层（零 ::before/::after、零 mask-image、零 conic-gradient、零 CSS filter），100% 兼容 dom-snapshot.ts。
  */
 export function OpticalBackdropStage({
@@ -449,7 +489,8 @@ export function OpticalBackdropStage({
   wallpaperUrl,
   currentEngine,
   multiEngineEnabled,
-  readingLayoutActive
+  readingLayoutActive,
+  zenCentered = false
 }: OpticalBackdropStageProps) {
   const isDark = effectiveTheme === 'dark';
 
@@ -488,23 +529,24 @@ export function OpticalBackdropStage({
     };
   }, [isDark]);
 
-  // 引擎联动品牌环境柔光晕
+  // 引擎联动品牌环境柔光晕（使用 GPU transform 随常规态 / 整体居中态 520ms 丝滑同步滑动）
   const brandHaloStyle = useMemo<CSSProperties>(
     () => ({
       backgroundImage: buildBrandHaloBackground(
         currentEngine,
         multiEngineEnabled,
         isDark
-      )
+      ),
+      transform: zenCentered
+        ? 'translate3d(0, -10vh, 0)'
+        : 'translate3d(0, -28vh, 0)'
     }),
-    [currentEngine, multiEngineEnabled, isDark]
+    [currentEngine, multiEngineEnabled, isDark, zenCentered]
   );
 
   const maskOpacity =
     Math.max(0, Math.min(100, config.bgMaskOpacity ?? 0)) / 100;
   const hasWallpaper = config.bgType === 'image' && Boolean(wallpaperUrl);
-
-  const watermarkKey = `${currentEngine}-${effectiveTheme}`;
 
   return (
     <div
@@ -571,30 +613,14 @@ export function OpticalBackdropStage({
         />
       )}
 
-      {/* 5. 引擎联动品牌环境微光 */}
+      {/* 5. 引擎联动品牌环境微光（GPU translate3d 与前景 Hero 整体居中动画严格同频） */}
       <div
-        className="pointer-events-none fixed inset-0 -z-20 select-none transition-opacity duration-500"
+        className="pointer-events-none fixed inset-0 -z-20 select-none transition-[transform,opacity] duration-[560ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
         style={{
           ...brandHaloStyle,
           opacity: hasWallpaper ? 0.45 : readingLayoutActive ? 0.35 : 1
         }}
       />
-
-      {/* 6. 朦胧品牌大字景深层：水平绝对居中，下缘自然沉入下方 5 引擎 GlassTabs 背后约 12–16px */}
-      <div
-        className={`pointer-events-none fixed inset-x-0 top-[clamp(78px,calc(11vh+14px),118px)] -z-10 flex justify-center px-6 select-none transition-[opacity,transform] duration-400 ease-out sm:top-[clamp(118px,calc(14.5vh+10px),162px)] ${
-          readingLayoutActive
-            ? '-translate-y-4 opacity-0'
-            : 'translate-y-0 opacity-100'
-        }`}
-      >
-        <div key={watermarkKey} className="inline-flex items-center justify-center">
-          <SingleEngineWatermark
-            engine={currentEngine}
-            effectiveTheme={effectiveTheme}
-          />
-        </div>
-      </div>
     </div>
   );
 }

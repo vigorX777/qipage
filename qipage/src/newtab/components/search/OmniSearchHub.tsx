@@ -731,7 +731,7 @@ export function OmniSearchHub({
       </div>
 
       {/* 下层 · 绝对居中的 720px 自适应弹性液态搜索舱（初始 58px 高，圆角 28px） */}
-      <div ref={cabinWrapRef} className="relative w-full">
+      <div ref={cabinWrapRef} data-qipage-search-cabin="" className="relative w-full">
         <div
           style={cabinStyle}
           data-qipage-shake={shaking ? 'true' : undefined}
