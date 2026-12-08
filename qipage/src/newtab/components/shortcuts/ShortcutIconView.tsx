@@ -187,7 +187,7 @@ export function ShortcutIconView({
           src={activeCandidate.src}
           alt=""
           draggable={false}
-          decoding="async"
+          decoding="sync"
           data-glass-skip={activeCandidate.glassSkip ? '' : undefined}
           onError={() => {
             setCandidateIndex((prev) => prev + 1);
