@@ -55,6 +55,12 @@ import {
 import { getWeatherProviderStatus } from '../../lib/weather-helpers';
 import { DENSITIES, selectedBackground } from '../../settings-options';
 import {
+  DEFAULT_SOFT_MIST_PRESET,
+  SOFT_MIST_PRESETS,
+  findSoftMistPresetById,
+  formatSoftMistChoice
+} from '../../soft-mist-presets';
+import {
   formatBinding,
   parseShortcut,
   stepFromEvent,
@@ -64,6 +70,21 @@ import {
 import type { SettingsInspectorProps, ShortcutDensityPreset } from '../../types-ui';
 
 const PRESET_GRADIENT_NAMES = ['霜白', '暖砂', '薄荷', '晴空', '暮霞', '极光', '星夜'] as const;
+
+type BackgroundCategory = 'mist' | 'silk' | 'solid' | 'image';
+const BACKGROUND_CATEGORY_OPTIONS: readonly GlassTabOption<BackgroundCategory>[] = [
+  { value: 'mist', label: '柔雾' },
+  { value: 'silk', label: '丝绸' },
+  { value: 'solid', label: '纯色' },
+  { value: 'image', label: '壁纸' }
+];
+
+function resolveBackgroundCategory(bgType: SettingsInspectorProps['config']['bgType']): BackgroundCategory {
+  if (bgType === 'mist') return 'mist';
+  if (bgType === 'gradient') return 'silk';
+  if (bgType === 'image') return 'image';
+  return 'solid';
+}
 
 const THEME_OPTIONS: readonly GlassTabOption<ThemeMode>[] = [
   { value: 'system', label: '自动外观' },
@@ -147,7 +168,7 @@ export function SettingsInspector({
   onOpenChange,
   config,
   effectiveTheme,
-  opticalPrefs: _opticalPrefs,
+  opticalPrefs,
   wallpaper,
   weather,
   searchHistoryCount,
@@ -156,7 +177,7 @@ export function SettingsInspector({
   onSetTheme,
   onSelectBackgroundChoice,
   onUpdateLayout,
-  onUpdateOpticalPrefs: _onUpdateOpticalPrefs,
+  onUpdateOpticalPrefs,
   onUploadWallpaper,
   onRemoveWallpaper,
   onOpenWeatherDialog,
@@ -173,8 +194,24 @@ export function SettingsInspector({
   const backupImportInputRef = useRef<HTMLInputElement>(null);
 
   const selectedBg = useMemo(() => selectedBackground(config), [config]);
-  const [customPanelOpen, setCustomPanelOpen] = useState(false);
-  const showCustomPanel = customPanelOpen || selectedBg === 'custom';
+  const [bgCategory, setBgCategory] = useState<BackgroundCategory>(() =>
+    resolveBackgroundCategory(config.bgType)
+  );
+  const [reducedMotion, setReducedMotion] = useState<boolean>(prefersReducedMotion);
+
+  useEffect(() => {
+    if (!open) return;
+    setBgCategory(resolveBackgroundCategory(config.bgType));
+  }, [open, config.bgType]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mql = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = (event: MediaQueryListEvent) => setReducedMotion(event.matches);
+    setReducedMotion(mql.matches);
+    mql.addEventListener('change', onChange);
+    return () => mql.removeEventListener('change', onChange);
+  }, []);
 
   // ---- 多引擎快捷键录制状态 ----
   const [isRecordingShortcut, setIsRecordingShortcut] = useState(false);
@@ -240,14 +277,9 @@ export function SettingsInspector({
 
   const handleBackgroundCardClick = useCallback(
     (choice: string) => {
-      if (choice === 'custom') {
-        setCustomPanelOpen(prev => (selectedBg === 'custom' ? true : !prev));
-        return;
-      }
-      setCustomPanelOpen(false);
       void onSelectBackgroundChoice(choice);
     },
-    [selectedBg, onSelectBackgroundChoice]
+    [onSelectBackgroundChoice]
   );
 
   const handleCustomColorChange = useCallback(
@@ -496,7 +528,21 @@ export function SettingsInspector({
 
   const gradients = effectiveTheme === 'dark' ? DEFAULT_GRADIENTS_DARK : DEFAULT_GRADIENTS_LIGHT;
   const currentSolidColor = effectiveTheme === 'dark' ? config.bgColorDark : config.bgColorLight;
-  const activeBgChoice = showCustomPanel ? 'custom' : selectedBg;
+  const activeMistPreset = useMemo(
+    () => findSoftMistPresetById(config.bgMistPreset ?? '') ?? DEFAULT_SOFT_MIST_PRESET,
+    [config.bgMistPreset]
+  );
+  const activeBgSummary = useMemo(() => {
+    if (config.bgType === 'mist') return `柔雾 · ${activeMistPreset.name}`;
+    if (config.bgType === 'image') return '本地壁纸';
+    if (config.bgType === 'gradient') {
+      const idx = Number(selectedBg);
+      return Number.isInteger(idx) && PRESET_GRADIENT_NAMES[idx]
+        ? `丝绸 · ${PRESET_GRADIENT_NAMES[idx]}`
+        : '自定义渐变';
+    }
+    return selectedBg === 'default' ? '默认纯色' : '自定义纯色';
+  }, [config.bgType, activeMistPreset.name, selectedBg]);
 
   const iconSizePreset = resolveIconSizePreset(config.layout.iconSize);
   const densityPreset = resolveDensityPreset(config.layout.rows, config.layout.columns);
@@ -571,109 +617,189 @@ export function SettingsInspector({
                 />
               </div>
 
-              {/* 3×3 背景画廊卡片（默认 + 7 套丝绸预设 + 自定义） */}
-              <div className="space-y-2">
+              {/* 四类背景风格：呼吸柔雾（新） / 丝绸渐变（经典保留） / 纯色 / 壁纸 */}
+              <div className="space-y-3">
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-sm font-medium">背景风格</span>
                   <span className="text-xs text-[var(--qipage-text-muted)]">
-                    {activeBgChoice === 'default'
-                      ? '默认'
-                      : activeBgChoice === 'custom'
-                        ? config.bgType === 'image'
-                          ? '本地壁纸'
-                          : '自定义纯色'
-                        : PRESET_GRADIENT_NAMES[Number(activeBgChoice)] ?? '丝绸渐变'}
+                    {activeBgSummary}
                   </span>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2.5" role="group" aria-label="背景画廊">
-                  {/* 默认卡片 */}
-                  <button
-                    type="button"
-                    aria-pressed={activeBgChoice === 'default'}
-                    onClick={() => handleBackgroundCardClick('default')}
-                    className={`group flex cursor-pointer flex-col items-center gap-1.5 rounded-2xl border p-1.5 transition-all outline-none focus-visible:ring-2 focus-visible:ring-[#3291FF] ${
-                      activeBgChoice === 'default'
-                        ? 'border-blue-500 bg-blue-500/[0.08] ring-1 ring-blue-500/40'
-                        : 'border-[var(--qipage-panel-border)] bg-[var(--qipage-surface-subtle)] hover:border-blue-400/50'
-                    }`}
-                  >
-                    <span
-                      className="block h-11 w-full rounded-xl border border-black/10 dark:border-white/10"
-                      style={{
-                        background:
-                          effectiveTheme === 'dark'
-                            ? DEFAULT_CONFIG.bgColorDark
-                            : DEFAULT_CONFIG.bgColorLight
-                      }}
-                    />
-                    <span className="text-xs font-medium">默认</span>
-                  </button>
+                <GlassTabs<BackgroundCategory>
+                  aria-label="背景类型"
+                  size="sm"
+                  value={bgCategory}
+                  onValueChange={setBgCategory}
+                  options={BACKGROUND_CATEGORY_OPTIONS}
+                  className="w-full justify-between"
+                />
 
-                  {/* 7 套丝绸预设 */}
-                  {PRESET_GRADIENT_NAMES.map((name, idx) => {
-                    const choice = String(idx);
-                    const active = activeBgChoice === choice;
-                    return (
-                      <button
-                        key={name}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => handleBackgroundCardClick(choice)}
-                        className={`group flex cursor-pointer flex-col items-center gap-1.5 rounded-2xl border p-1.5 transition-all outline-none focus-visible:ring-2 focus-visible:ring-[#3291FF] ${
-                          active
-                            ? 'border-blue-500 bg-blue-500/[0.08] ring-1 ring-blue-500/40'
-                            : 'border-[var(--qipage-panel-border)] bg-[var(--qipage-surface-subtle)] hover:border-blue-400/50'
-                        }`}
-                      >
-                        <span
-                          className="block h-11 w-full rounded-xl border border-black/10 dark:border-white/10"
-                          style={{ background: gradients[idx] }}
-                        />
-                        <span className="text-xs font-medium">{name}</span>
-                      </button>
-                    );
-                  })}
-
-                  {/* 自定义卡片 */}
-                  <button
-                    type="button"
-                    aria-pressed={activeBgChoice === 'custom'}
-                    aria-expanded={showCustomPanel}
-                    onClick={() => handleBackgroundCardClick('custom')}
-                    className={`group flex cursor-pointer flex-col items-center gap-1.5 rounded-2xl border p-1.5 transition-all outline-none focus-visible:ring-2 focus-visible:ring-[#3291FF] ${
-                      activeBgChoice === 'custom'
-                        ? 'border-blue-500 bg-blue-500/[0.08] ring-1 ring-blue-500/40'
-                        : 'border-[var(--qipage-panel-border)] bg-[var(--qipage-surface-subtle)] hover:border-blue-400/50'
-                    }`}
-                  >
-                    <span
-                      className="flex h-11 w-full items-center justify-center overflow-hidden rounded-xl border border-dashed border-black/20 dark:border-white/20"
-                      style={
-                        config.bgType === 'image' && wallpaper.objectUrl
-                          ? {
-                              backgroundImage: `url(${wallpaper.objectUrl})`,
-                              backgroundSize: 'cover',
-                              backgroundPosition: 'center'
-                            }
-                          : selectedBg === 'custom' && config.bgType === 'solid'
-                            ? { background: currentSolidColor }
-                            : undefined
-                      }
+                {/* 类型 1：呼吸柔雾（10 套 Air Bloom + 独立呼吸/鼠标跟随双开关） */}
+                {bgCategory === 'mist' && (
+                  <div className="space-y-3">
+                    <div
+                      className="grid grid-cols-2 gap-2"
+                      role="group"
+                      aria-label="柔雾背景画廊"
                     >
-                      {!(config.bgType === 'image' && wallpaper.objectUrl) && (
-                        <HugeiconsIcon icon={Image01Icon} className="size-4 opacity-65" />
-                      )}
-                    </span>
-                    <span className="text-xs font-medium">自定义</span>
-                  </button>
-                </div>
+                      {SOFT_MIST_PRESETS.map(preset => {
+                        const choice = formatSoftMistChoice(preset.id);
+                        const active = config.bgType === 'mist' && selectedBg === choice;
+                        return (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => handleBackgroundCardClick(choice)}
+                            className={`group flex cursor-pointer items-center gap-2.5 rounded-2xl border p-2 text-left transition-all outline-none focus-visible:ring-2 focus-visible:ring-[#3291FF] ${
+                              active
+                                ? 'border-blue-500 bg-blue-500/[0.08] ring-1 ring-blue-500/40'
+                                : 'border-[var(--qipage-panel-border)] bg-[var(--qipage-surface-subtle)] hover:border-blue-400/50'
+                            }`}
+                          >
+                            <span
+                              className="block h-9 w-12 shrink-0 rounded-xl border border-black/10 dark:border-white/10"
+                              style={{
+                                background:
+                                  effectiveTheme === 'dark'
+                                    ? preset.previewDark
+                                    : preset.previewLight
+                              }}
+                            />
+                            <span className="min-w-0 flex-1">
+                              <span className="flex items-center gap-1.5">
+                                <span className="truncate text-xs font-medium">{preset.name}</span>
+                                {preset.recommended && (
+                                  <span className="shrink-0 rounded-full bg-blue-500/12 px-1.5 py-0.5 text-[10px] leading-none font-medium text-blue-600 dark:bg-blue-400/18 dark:text-blue-300">
+                                    推荐
+                                  </span>
+                                )}
+                              </span>
+                              <span className="block truncate text-[10.5px] text-[var(--qipage-text-muted)]">
+                                {preset.englishName}
+                              </span>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
 
-                {/* 自定义背景面板：选色器 + 壁纸上传/复用/移除 + 遮罩浓度 RangeSlider */}
-                {showCustomPanel && (
+                    {/* 柔雾动态双独立开关 */}
+                    <div className="space-y-2.5 rounded-2xl border border-[var(--qipage-panel-border)] bg-[var(--qipage-surface-subtle)] p-3.5">
+                      <div
+                        data-mist-toggle="breathing"
+                        className="flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-medium">持续呼吸漂移</div>
+                          <p className="text-[11px] text-[var(--qipage-text-muted)]">
+                            柔雾全域缓慢流淌与呼吸，后台页自动休眠省电
+                          </p>
+                        </div>
+                        <Switch
+                          checked={opticalPrefs.mistBreathing}
+                          onChange={checked => onUpdateOpticalPrefs({ mistBreathing: checked })}
+                          label=""
+                          name="mist-breathing"
+                          size="sm"
+                          theme={effectiveTheme}
+                        />
+                      </div>
+
+                      <div
+                        data-mist-toggle="cursor-follow"
+                        className="flex items-center justify-between gap-3 border-t border-[var(--qipage-panel-border)] pt-2.5"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-medium">鼠标跟随微光</div>
+                          <p className="text-[11px] text-[var(--qipage-text-muted)]">
+                            光标牵引雾流、激荡涟漪并唤醒局部呼吸
+                          </p>
+                        </div>
+                        <Switch
+                          checked={opticalPrefs.mistCursorFollow}
+                          onChange={checked => onUpdateOpticalPrefs({ mistCursorFollow: checked })}
+                          label=""
+                          name="mist-cursor-follow"
+                          size="sm"
+                          theme={effectiveTheme}
+                        />
+                      </div>
+
+                      {reducedMotion && (
+                        <p className="border-t border-[var(--qipage-panel-border)] pt-2 text-[11px] text-amber-600 dark:text-amber-300">
+                          系统已开启「减弱动态效果」，柔雾当前以静态呈现
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* 类型 2：经典丝绸渐变（原有 7 套完整保留） */}
+                {bgCategory === 'silk' && (
+                  <div
+                    className="grid grid-cols-3 gap-2.5"
+                    role="group"
+                    aria-label="丝绸背景画廊"
+                  >
+                    {PRESET_GRADIENT_NAMES.map((name, idx) => {
+                      const choice = String(idx);
+                      const active = config.bgType === 'gradient' && selectedBg === choice;
+                      return (
+                        <button
+                          key={name}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => handleBackgroundCardClick(choice)}
+                          className={`group flex cursor-pointer flex-col items-center gap-1.5 rounded-2xl border p-1.5 transition-all outline-none focus-visible:ring-2 focus-visible:ring-[#3291FF] ${
+                            active
+                              ? 'border-blue-500 bg-blue-500/[0.08] ring-1 ring-blue-500/40'
+                              : 'border-[var(--qipage-panel-border)] bg-[var(--qipage-surface-subtle)] hover:border-blue-400/50'
+                          }`}
+                        >
+                          <span
+                            className="block h-11 w-full rounded-xl border border-black/10 dark:border-white/10"
+                            style={{ background: gradients[idx] }}
+                          />
+                          <span className="text-xs font-medium">{name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* 类型 3：纯色（默认极简底色 + 自定义深浅选色器） */}
+                {bgCategory === 'solid' && (
                   <div className="space-y-3.5 rounded-2xl border border-[var(--qipage-panel-border)] bg-[var(--qipage-surface-subtle)] p-3.5">
-                    {/* 纯色选色器 */}
-                    <div className="flex items-center justify-between gap-3">
+                    <button
+                      type="button"
+                      aria-pressed={selectedBg === 'default'}
+                      onClick={() => handleBackgroundCardClick('default')}
+                      className={`flex w-full cursor-pointer items-center gap-3 rounded-xl border p-2 text-left transition-all outline-none focus-visible:ring-2 focus-visible:ring-[#3291FF] ${
+                        selectedBg === 'default'
+                          ? 'border-blue-500 bg-blue-500/[0.08] ring-1 ring-blue-500/40'
+                          : 'border-[var(--qipage-panel-border)] bg-[var(--qipage-panel-bg)] hover:border-blue-400/50'
+                      }`}
+                    >
+                      <span
+                        className="block h-9 w-12 shrink-0 rounded-lg border border-black/10 dark:border-white/10"
+                        style={{
+                          background:
+                            effectiveTheme === 'dark'
+                              ? DEFAULT_CONFIG.bgColorDark
+                              : DEFAULT_CONFIG.bgColorLight
+                        }}
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-xs font-medium">默认纯色</span>
+                        <span className="block text-[11px] text-[var(--qipage-text-muted)]">
+                          纯净极简底色，自动外观下跟随浏览器原色
+                        </span>
+                      </span>
+                    </button>
+
+                    <div className="flex items-center justify-between gap-3 border-t border-[var(--qipage-panel-border)] pt-3">
                       <label htmlFor="qipage-custom-color" className="text-xs font-medium">
                         自定义纯色（{effectiveTheme === 'dark' ? '深色' : '浅色'}）
                       </label>
@@ -690,9 +816,13 @@ export function SettingsInspector({
                         />
                       </div>
                     </div>
+                  </div>
+                )}
 
-                    {/* 本地壁纸上传 / 复用 / 移除 */}
-                    <div className="space-y-2.5 border-t border-[var(--qipage-panel-border)] pt-3">
+                {/* 类型 4：本地壁纸（上传 / 复用 / 移除 / 遮罩浓度） */}
+                {bgCategory === 'image' && (
+                  <div className="space-y-3 rounded-2xl border border-[var(--qipage-panel-border)] bg-[var(--qipage-surface-subtle)] p-3.5">
+                    <div className="space-y-2.5">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-medium">本地壁纸</span>
                         <span className="text-[11px] text-[var(--qipage-text-muted)]">
@@ -719,6 +849,13 @@ export function SettingsInspector({
                               opacity: (config.bgMaskOpacity ?? 0) / 100
                             }}
                           />
+                        </div>
+                      )}
+
+                      {!wallpaper.objectUrl && (
+                        <div className="flex h-20 w-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-black/15 text-[var(--qipage-text-muted)] dark:border-white/15">
+                          <HugeiconsIcon icon={Image01Icon} className="size-5 opacity-60" />
+                          <span className="text-[11px]">支持 JPG / PNG / WebP，本地离线存储</span>
                         </div>
                       )}
 

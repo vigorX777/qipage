@@ -1,0 +1,10 @@
+{
+  "extName": {
+    "message": "QiPage - New Tab, AI Search & Startpage",
+    "description": "Extension name displayed in Chrome Web Store and browser UI"
+  },
+  "extDescription": {
+    "message": "Liquid glass new tab with 10 breathing mist gradients, multi-AI search (ChatGPT, Gemini, Grok, DeepSeek), icons & weather.",
+    "description": "Short summary displayed in Chrome Web Store search results"
+  }
+}

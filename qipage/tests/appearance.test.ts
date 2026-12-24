@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { describe, it, expect } from 'vitest';
+import { DEFAULT_SOFT_MIST_PRESET } from '../src/newtab/soft-mist-presets';
 const script = readFileSync(new URL('../public/appearance.js', import.meta.url), 'utf8');
 function boot(cache: string | null, dark = false) {
   const root = { dataset: {} as Record<string, string>, style: { setProperty() {}, background: '', colorScheme: '' } };
@@ -25,8 +26,25 @@ describe('synchronous first paint', () => {
       expect(root.style.background).toBe('Canvas');
     }
   });
+  it('restores cached soft-mist CSS synchronously for both light and dark themes', () => {
+    const cache = JSON.stringify({
+      theme: 'system',
+      bgType: 'mist',
+      bgMistPreset: 'coral-dawn',
+      bgMistCssLight: 'linear-gradient(145deg, #fdfdfe 0%, #ffb0ba 100%)',
+      bgMistCssDark: 'linear-gradient(145deg, #13111a 0%, #cc6b7d 100%)'
+    });
+    const lightBoot = boot(cache, false);
+    expect(lightBoot.root.dataset.bgType).toBe('mist');
+    expect(lightBoot.root.style.background).toBe('linear-gradient(145deg, #fdfdfe 0%, #ffb0ba 100%)');
+    const darkBoot = boot(cache, true);
+    expect(darkBoot.root.dataset.bgType).toBe('mist');
+    expect(darkBoot.root.style.background).toBe('linear-gradient(145deg, #13111a 0%, #cc6b7d 100%)');
+  });
   it('survives malformed and missing cache', () => {
     expect(boot('{', true).root.dataset.theme).toBe('dark');
-    expect(boot(null).root.style.background).toBe('#f8fafc');
+    expect(boot(null).root.dataset.bgType).toBe('mist');
+    expect(boot(null).root.style.background).toBe(DEFAULT_SOFT_MIST_PRESET.cssLight);
+    expect(boot(null, true).root.style.background).toBe(DEFAULT_SOFT_MIST_PRESET.cssDark);
   });
 });

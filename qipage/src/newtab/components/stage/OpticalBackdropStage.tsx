@@ -1,4 +1,4 @@
-import { useMemo, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import {
   DEFAULT_CONFIG,
   DEFAULT_GRADIENTS_DARK,
@@ -9,6 +9,11 @@ import {
   MULTI_ENGINE_ACCENT_COLOR,
   type EngineSvgData
 } from '../../lib/search-actions';
+import {
+  DEFAULT_SOFT_MIST_PRESET,
+  findSoftMistPresetById
+} from '../../soft-mist-presets';
+import { SoftMistCanvas } from './SoftMistCanvas';
 import type { SearchEngine } from '../../../types';
 import type { EffectiveTheme, OpticalBackdropStageProps } from '../../types-ui';
 
@@ -486,6 +491,8 @@ export function OpticalBackdropStage({
   config,
   effectiveTheme,
   opticalGrid: _opticalGrid,
+  mistBreathing,
+  mistCursorFollow,
   wallpaperUrl,
   currentEngine,
   multiEngineEnabled,
@@ -493,6 +500,29 @@ export function OpticalBackdropStage({
   zenCentered = false
 }: OpticalBackdropStageProps) {
   const isDark = effectiveTheme === 'dark';
+  const [reducedMotion, setReducedMotion] = useState<boolean>(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mql = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = (event: MediaQueryListEvent) => setReducedMotion(event.matches);
+    setReducedMotion(mql.matches);
+    mql.addEventListener('change', onChange);
+    return () => mql.removeEventListener('change', onChange);
+  }, []);
+
+  const activeMistPreset = useMemo(() => {
+    if (config.bgType !== 'mist') return null;
+    return findSoftMistPresetById(config.bgMistPreset ?? '') ?? DEFAULT_SOFT_MIST_PRESET;
+  }, [config.bgType, config.bgMistPreset]);
+
+  const showDynamicMist = Boolean(
+    activeMistPreset && !reducedMotion && (mistBreathing || mistCursorFollow)
+  );
 
   const baseColor = useMemo(() => {
     if (config.bgType === 'browser') {
@@ -547,6 +577,16 @@ export function OpticalBackdropStage({
   const maskOpacity =
     Math.max(0, Math.min(100, config.bgMaskOpacity ?? 0)) / 100;
   const hasWallpaper = config.bgType === 'image' && Boolean(wallpaperUrl);
+  const isMist = Boolean(activeMistPreset);
+  const baseStageStyle = useMemo<CSSProperties>(() => {
+    if (activeMistPreset) {
+      return { background: isDark ? activeMistPreset.cssDark : activeMistPreset.cssLight };
+    }
+    if (config.bgType === 'gradient') {
+      return { background: activeGradient };
+    }
+    return { backgroundColor: baseColor };
+  }, [activeMistPreset, activeGradient, baseColor, config.bgType, isDark]);
 
   return (
     <div
@@ -554,15 +594,22 @@ export function OpticalBackdropStage({
       data-qipage-stage=""
       style={{ display: 'contents' }}
     >
-      {/* 1. 基底色 / 丝绸渐变层 */}
+      {/* 1. 基底色 / 静态柔雾 / 丝绸渐变层（首屏零闪烁锚点 & 静态降级层） */}
       <div
         className="pointer-events-none fixed inset-0 -z-50 select-none"
-        style={
-          config.bgType === 'gradient'
-            ? { background: activeGradient }
-            : { backgroundColor: baseColor }
-        }
+        style={baseStageStyle}
       />
+
+      {/* 1B. 动态呼吸柔雾画布（仅在柔雾模式且至少开启一项动态开关时挂载；关闭即彻底卸载释放内存） */}
+      {showDynamicMist && activeMistPreset && (
+        <SoftMistCanvas
+          preset={activeMistPreset}
+          effectiveTheme={effectiveTheme}
+          breathing={mistBreathing}
+          pointerFollow={mistCursorFollow}
+          readingLayoutActive={readingLayoutActive}
+        />
+      )}
 
       {/* 2. 实体壁纸层（零 CORS 风险，原生 <img> 可被 dom-snapshot 精准采样） */}
       {hasWallpaper && wallpaperUrl && (
@@ -606,7 +653,7 @@ export function OpticalBackdropStage({
       )}
 
       {/* 4B. 纯色/默认背景下的温润丝绸漫反射底光（取代方格纸网格） */}
-      {!hasWallpaper && config.bgType !== 'gradient' && (
+      {!hasWallpaper && !isMist && config.bgType !== 'gradient' && (
         <div
           className="pointer-events-none fixed inset-0 -z-20 select-none"
           style={softAirVeilStyle}
@@ -618,7 +665,15 @@ export function OpticalBackdropStage({
         className="pointer-events-none fixed inset-0 -z-20 select-none transition-[transform,opacity] duration-[560ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
         style={{
           ...brandHaloStyle,
-          opacity: hasWallpaper ? 0.45 : readingLayoutActive ? 0.35 : 1
+          opacity: hasWallpaper
+            ? 0.45
+            : isMist
+              ? readingLayoutActive
+                ? 0.25
+                : 0.48
+              : readingLayoutActive
+                ? 0.35
+                : 1
         }}
       />
     </div>

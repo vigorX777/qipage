@@ -240,7 +240,7 @@ export interface ShortcutItem {
 }
 
 export type ThemeMode = 'light' | 'dark' | 'system';
-export type BackgroundType = 'solid' | 'gradient' | 'image' | 'browser';
+export type BackgroundType = 'solid' | 'gradient' | 'mist' | 'image' | 'browser';
 
 export type WeatherProviderType = 'open-meteo' | 'qweather';
 export type MultiEngineShortcut = string;
@@ -256,6 +256,7 @@ export interface UserConfig {
   bgGradientLight: string;
   bgGradientDark: string;
   bgGradient?: string;
+  bgMistPreset?: string;
   bgMaskOpacity?: number; // 0 ~ 100，自定义壁纸遮罩不透明度，0 为全透明
   multiEngineShortcut?: MultiEngineShortcut;
   searchHistoryEnabled?: boolean;

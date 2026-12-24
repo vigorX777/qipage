@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeConfig } from '../src/storage/config';
 import { themePatch, backgroundPatch, selectedBackground } from '../src/newtab/settings-options';
+import { DEFAULT_SOFT_MIST_ID, SOFT_MIST_PRESETS, formatSoftMistChoice } from '../src/newtab/soft-mist-presets';
 
 describe('settings preserve existing choices until explicitly replaced', () => {
   it('automates default appearance but retains a custom image', () => {
-    const config = normalizeConfig({ theme: 'light' });
-    expect(themePatch(config, 'system')).toEqual({ theme: 'system', bgType: 'browser' });
+    const solidDefault = normalizeConfig({ theme: 'light', bgType: 'solid' });
+    expect(themePatch(solidDefault, 'system')).toEqual({ theme: 'system', bgType: 'browser' });
+    const mistDefault = normalizeConfig({ theme: 'light' });
+    expect(selectedBackground(mistDefault)).toBe(formatSoftMistChoice(DEFAULT_SOFT_MIST_ID));
+    expect(themePatch(mistDefault, 'system')).toEqual({ theme: 'system' });
     expect(themePatch(normalizeConfig({ bgType: 'image' }), 'system')).toEqual({ theme: 'system' });
     expect(themePatch(normalizeConfig({ bgType: 'browser' }), 'dark')).toEqual({ theme: 'dark', bgType: 'solid' });
   });
@@ -28,6 +32,16 @@ describe('settings preserve existing choices until explicitly replaced', () => {
     }
     expect(backgroundPatch(config, '7')).toEqual({});
     expect(backgroundPatch(config, '-1')).toEqual({});
+  });
+  it('supports all 10 Air Bloom soft-mist presets and ignores invalid mist ids', () => {
+    const config = normalizeConfig();
+    for (const preset of SOFT_MIST_PRESETS) {
+      const choice = formatSoftMistChoice(preset.id);
+      const patch = backgroundPatch(config, choice);
+      expect(patch).toEqual({ bgType: 'mist', bgMistPreset: preset.id });
+      expect(selectedBackground(normalizeConfig({ ...config, ...patch }))).toBe(choice);
+    }
+    expect(backgroundPatch(config, 'mist:nonexistent')).toEqual({});
   });
   it('defaults multiEngineShortcut to Tab + Tab and normalizes legacy and allowed values', () => {
     expect(normalizeConfig().multiEngineShortcut).toBe('Tab + Tab');

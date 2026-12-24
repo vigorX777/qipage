@@ -29,6 +29,7 @@ import {
   type ParsedBackupImport
 } from '../../storage/backup';
 import { backgroundPatch, themePatch } from '../settings-options';
+import { DEFAULT_SOFT_MIST_PRESET, findSoftMistPresetById } from '../soft-mist-presets';
 import { RESULT_PULSE_MAX_MS, resultBatchNeedsPulse } from '../result-pulse';
 import {
   buildDiagnosticsReport,
@@ -128,7 +129,13 @@ function readOpticalPrefsSync(): OpticalPrefs {
         : DEFAULT_OPTICAL_PREFS.opticalGrid,
       tempo: parsed.tempo === 'default' || parsed.tempo === 'quick'
         ? parsed.tempo
-        : DEFAULT_OPTICAL_PREFS.tempo
+        : DEFAULT_OPTICAL_PREFS.tempo,
+      mistBreathing: typeof parsed.mistBreathing === 'boolean'
+        ? parsed.mistBreathing
+        : DEFAULT_OPTICAL_PREFS.mistBreathing,
+      mistCursorFollow: typeof parsed.mistCursorFollow === 'boolean'
+        ? parsed.mistCursorFollow
+        : DEFAULT_OPTICAL_PREFS.mistCursorFollow
     };
   } catch {
     return { ...DEFAULT_OPTICAL_PREFS };
@@ -154,15 +161,24 @@ function resolveAppearanceSafe(config: UserConfig, systemDark: boolean): {
   color: string;
   background: string;
 } {
-  if (typeof window !== 'undefined' && typeof window.QipageAppearance?.resolve === 'function') {
-    return window.QipageAppearance.resolve(config, systemDark);
-  }
   const dark = config.bgType === 'browser'
     ? systemDark
     : config.theme === 'dark' || (config.theme !== 'light' && systemDark);
   const theme: EffectiveTheme = dark ? 'dark' : 'light';
   if (config.bgType === 'browser') {
     return { theme, color: 'Canvas', background: 'Canvas' };
+  }
+  if (config.bgType === 'mist') {
+    const mistPreset = findSoftMistPresetById(config.bgMistPreset ?? '') ?? DEFAULT_SOFT_MIST_PRESET;
+    const color = dark ? mistPreset.baseDark : mistPreset.baseLight;
+    return {
+      theme,
+      color,
+      background: dark ? mistPreset.cssDark : mistPreset.cssLight
+    };
+  }
+  if (typeof window !== 'undefined' && typeof window.QipageAppearance?.resolve === 'function') {
+    return window.QipageAppearance.resolve(config, systemDark);
   }
   const color = dark ? config.bgColorDark : config.bgColorLight;
   const background = config.bgType === 'gradient'
@@ -284,6 +300,17 @@ export function useQipageStore(): QipageStore {
     writeOpticalPrefsSync(opticalPrefs);
   }, [opticalPrefs]);
 
+  // 跨标签实时同步本机光学/柔雾动态偏好
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== OPTICAL_PREFS_STORAGE_KEY) return;
+      setOpticalPrefs(readOpticalPrefsSync());
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
   // ==========================================================================
   // 2. 系统深浅色监听 + 首屏零闪烁缓存同步 (QipageAppearance)
   // ==========================================================================
@@ -311,7 +338,11 @@ export function useQipageStore(): QipageStore {
       typeof window !== 'undefined' &&
       typeof window.QipageAppearance?.cache === 'function'
     ) {
-      window.QipageAppearance.cache(config);
+      const mistPreset = findSoftMistPresetById(config.bgMistPreset ?? '') ?? DEFAULT_SOFT_MIST_PRESET;
+      window.QipageAppearance.cache(config, {
+        light: mistPreset.cssLight,
+        dark: mistPreset.cssDark
+      });
     }
   }, [config, configLoaded, systemDark]);
 

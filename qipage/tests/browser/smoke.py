@@ -303,7 +303,7 @@ with TemporaryDirectory(prefix='qipage-qa-') as profile, FixtureServer() as site
         settle(page, 400)
         passed('direct 1-click 440px WeatherDialog, collapsed city search & contained sun arc')
 
-        # 4. SettingsInspector: pure title, silk/wallpaper, QWeather header auth, layout & legacy 1x2 pagination
+        # 4. SettingsInspector: pure title, soft-mist (10 presets + dual switches), legacy silk (7), solid, wallpaper, QWeather & layout
         page.get_by_role('button', name='打开完整设置').click()
         settle(page, 450)
         inspector = page.locator('aside[aria-label="设置检查器"]')
@@ -311,17 +311,53 @@ with TemporaryDirectory(prefix='qipage-qa-') as profile, FixtureServer() as site
         assert round(inspector.bounding_box()['width']) == 420
         assert inspector.locator('h2').inner_text().strip() == '启页设置'
         assert '光学工作台' not in inspector.inner_text() and '光学舞台网格' not in inspector.inner_text()
-        assert inspector.locator('[role="group"][aria-label="背景画廊"] button').count() == 9
+        assert inspector.locator('[role="group"][aria-label="柔雾背景画廊"] button').count() == 10
+        mist_canvas = page.locator('canvas[data-qipage-soft-mist]')
+        expect(mist_canvas).to_be_visible()
+        mist_dims = mist_canvas.evaluate('el => ({ w: el.width, h: el.height, preset: el.dataset.mistPreset, breathing: el.dataset.mistBreathing, pointer: el.dataset.mistPointer })')
+        assert max(mist_dims['w'], mist_dims['h']) <= 240, mist_dims
+        assert mist_dims['preset'] == 'glacier-mist' and mist_dims['breathing'] == 'on' and mist_dims['pointer'] == 'on', mist_dims
 
+        inspector.get_by_role('button', name='珊瑚晓').click()
+        settle(page, 250)
+        assert stored(page)['bgType'] == 'mist' and stored(page)['bgMistPreset'] == 'coral-dawn'
+        assert mist_canvas.get_attribute('data-mist-preset') == 'coral-dawn'
+
+        # Independent switches: turn off breathing -> stays mounted for cursor follow; turn off both -> canvas fully unmounted
+        breathing_switch = inspector.locator('[data-mist-toggle="breathing"] [role="switch"]')
+        cursor_switch = inspector.locator('[data-mist-toggle="cursor-follow"] [role="switch"]')
+        breathing_switch.click()
+        settle(page, 200)
+        assert mist_canvas.get_attribute('data-mist-breathing') == 'off'
+        assert mist_canvas.get_attribute('data-mist-pointer') == 'on'
+        cursor_switch.click()
+        settle(page, 200)
+        assert page.locator('canvas[data-qipage-soft-mist]').count() == 0
+        breathing_switch.click()
+        cursor_switch.click()
+        settle(page, 220)
+        expect(page.locator('canvas[data-qipage-soft-mist]')).to_be_visible()
+
+        # Legacy 7 silk gradients preserved under「丝绸」category
+        bg_tabs = inspector.locator('[aria-label="背景类型"]')
+        bg_tabs.get_by_role('radio', name='丝绸').click()
+        settle(page, 200)
+        assert inspector.locator('[role="group"][aria-label="丝绸背景画廊"] button').count() == 7
         inspector.get_by_role('button', name='极光').click()
         settle(page, 250)
         assert stored(page)['bgType'] == 'gradient'
+        assert page.locator('canvas[data-qipage-soft-mist]').count() == 0
 
-        inspector.get_by_role('button', name='自定义').click()
+        # Solid category (custom color + default solid)
+        bg_tabs.get_by_role('radio', name='纯色').click()
         settle(page, 200)
         inspector.locator('#qipage-custom-color').fill('#020617')
         inspector.locator('#qipage-custom-color').dispatch_event('input')
         settle(page, 250)
+
+        # Wallpaper category (upload, reuse after switching away)
+        bg_tabs.get_by_role('radio', name='壁纸').click()
+        settle(page, 200)
         inspector.locator('input[type="file"][accept*="image"]').set_input_files({
             'name': 'wallpaper.png',
             'mimeType': 'image/png',
@@ -330,14 +366,18 @@ with TemporaryDirectory(prefix='qipage-qa-') as profile, FixtureServer() as site
         wait_js(page, "Boolean(document.querySelector('[data-qipage-stage] img')?.src?.startsWith('blob:'))")
         revision = stored(page)['wallpaperRevision']
         assert revision and page.evaluate("Boolean(localStorage.getItem('qipage_wallpaper_preview_v1'))")
-        inspector.get_by_role('button', name='默认').click()
+        bg_tabs.get_by_role('radio', name='纯色').click()
+        settle(page, 180)
+        inspector.get_by_role('button', name='默认纯色').click()
         settle(page, 200)
-        inspector.get_by_role('button', name='自定义').click()
-        settle(page, 200)
+        bg_tabs.get_by_role('radio', name='壁纸').click()
+        settle(page, 180)
         inspector.get_by_role('button', name='复用已存壁纸').click()
         wait_js(page, "Boolean(document.querySelector('[data-qipage-stage] img')?.src?.startsWith('blob:'))")
         assert stored(page)['wallpaperRevision'] == revision
-        inspector.get_by_role('button', name='默认').click()
+        bg_tabs.get_by_role('radio', name='柔雾').click()
+        settle(page, 180)
+        inspector.get_by_role('button', name='冰川雾').click()
         settle(page, 200)
 
         adv = inspector.get_by_text('高级数据源配置')
@@ -576,7 +616,9 @@ with TemporaryDirectory(prefix='qipage-qa-') as profile, FixtureServer() as site
             page.get_by_role('button', name='打开完整设置').click()
             settle(page, 350)
             inspector = page.locator('aside[aria-label="设置检查器"]')
-            inspector.get_by_role('button', name='默认').click()
+            inspector.locator('[aria-label="背景类型"]').get_by_role('radio', name='柔雾').click()
+            settle(page, 180)
+            inspector.get_by_role('button', name='冰川雾').click()
             settle(page, 180)
             inspector.locator('[aria-label="主题模式"]').get_by_role('radio', name=label).click()
             wait_theme(page, theme)

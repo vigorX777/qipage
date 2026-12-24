@@ -1,4 +1,9 @@
 import { DEFAULT_LAYOUT, normalizeLayout } from '../utils/layout';
+import {
+  DEFAULT_SOFT_MIST_ID,
+  DEFAULT_SOFT_MIST_PRESET,
+  findSoftMistPresetById
+} from '../newtab/soft-mist-presets';
 import type { UserConfig, ShortcutItem } from '../types';
 
 export const DEFAULT_SHORTCUTS: ShortcutItem[] = [
@@ -69,11 +74,12 @@ export const DEFAULT_GRADIENTS_DARK = [
 export const DEFAULT_CONFIG: UserConfig = {
   layout: DEFAULT_LAYOUT,
   theme: 'system',
-  bgType: 'solid',
+  bgType: 'mist',
   bgColorLight: '#f8fafc',
   bgColorDark: '#0f172a',
   bgGradientLight: DEFAULT_GRADIENTS_LIGHT[0],
   bgGradientDark: DEFAULT_GRADIENTS_DARK[0],
+  bgMistPreset: DEFAULT_SOFT_MIST_ID,
   bgMaskOpacity: 0,
   multiEngineShortcut: 'Tab + Tab',
   searchHistoryEnabled: true,
@@ -103,8 +109,19 @@ export function normalizeConfig(stored: Partial<UserConfig> | null = {}): UserCo
   stored ??= {};
   const { amapApiKey: _retiredKey, ...supported } = stored as Partial<UserConfig> & { amapApiKey?: string };
   stored = supported;
+  const validBgTypes = new Set(['solid', 'gradient', 'mist', 'image', 'browser']);
+  const normalizedBgType = typeof stored.bgType === 'string' && validBgTypes.has(stored.bgType)
+    ? stored.bgType
+    : (stored.bgColor || stored.bgColorLight || stored.bgColorDark)
+      ? 'solid'
+      : DEFAULT_CONFIG.bgType;
+  const normalizedMistPreset = typeof stored.bgMistPreset === 'string' && findSoftMistPresetById(stored.bgMistPreset)
+    ? stored.bgMistPreset
+    : DEFAULT_SOFT_MIST_ID;
   return {
     ...DEFAULT_CONFIG, ...stored,
+    bgType: normalizedBgType,
+    bgMistPreset: normalizedMistPreset,
     theme: stored.bgType === 'browser' ? 'system' : stored.theme || DEFAULT_CONFIG.theme,
     layout: normalizeLayout(stored.layout),
     bgColorLight: stored.bgColorLight || (stored.bgColor && !isDarkColor(stored.bgColor) ? stored.bgColor : DEFAULT_CONFIG.bgColorLight),
@@ -178,7 +195,11 @@ async function persistConfig(updated: UserConfig): Promise<UserConfig> {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
       if (typeof (window as any)?.QipageAppearance?.cache === 'function') {
-        (window as any).QipageAppearance.cache(updated);
+        const mistPreset = findSoftMistPresetById(updated.bgMistPreset ?? '') ?? DEFAULT_SOFT_MIST_PRESET;
+        (window as any).QipageAppearance.cache(updated, {
+          light: mistPreset.cssLight,
+          dark: mistPreset.cssDark
+        });
       }
     } catch (e) {
       console.warn('[qipage] 写入 localStorage 异常:', e);

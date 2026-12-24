@@ -1,5 +1,12 @@
 import type { ThemeMode, UserConfig } from '../types';
 import { DEFAULT_CONFIG, DEFAULT_GRADIENTS_LIGHT, DEFAULT_GRADIENTS_DARK } from '../storage/config';
+import {
+  DEFAULT_SOFT_MIST_ID,
+  findSoftMistPresetById,
+  formatSoftMistChoice,
+  isSoftMistChoice,
+  parseSoftMistChoice
+} from './soft-mist-presets';
 
 export const DENSITIES = {
   relaxed: { rows: 2, columns: 4 },
@@ -8,6 +15,10 @@ export const DENSITIES = {
 } as const;
 
 export function selectedBackground(config: UserConfig): string {
+  if (config.bgType === 'mist') {
+    const preset = findSoftMistPresetById(config.bgMistPreset ?? '')?.id ?? DEFAULT_SOFT_MIST_ID;
+    return formatSoftMistChoice(preset);
+  }
   if (config.bgType === 'browser') return 'default';
   const dark = config.theme === 'dark' || (config.theme === 'system' && typeof matchMedia !== 'undefined' && matchMedia('(prefers-color-scheme: dark)').matches);
   if (config.bgType === 'solid' && (dark ? config.bgColorDark === DEFAULT_CONFIG.bgColorDark : config.bgColorLight === DEFAULT_CONFIG.bgColorLight)) return 'default';
@@ -25,6 +36,11 @@ export function themePatch(config: UserConfig, theme: ThemeMode): Partial<UserCo
 }
 
 export function backgroundPatch(config: UserConfig, choice: string): Partial<UserConfig> {
+  if (isSoftMistChoice(choice)) {
+    const preset = parseSoftMistChoice(choice);
+    if (!preset) return {};
+    return { bgType: 'mist', bgMistPreset: preset.id };
+  }
   if (choice === 'default') return {
     bgType: config.theme === 'system' ? 'browser' : 'solid',
     bgColorLight: DEFAULT_CONFIG.bgColorLight, bgColorDark: DEFAULT_CONFIG.bgColorDark

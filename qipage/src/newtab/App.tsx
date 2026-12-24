@@ -278,6 +278,8 @@ export function App() {
         config={store.config}
         effectiveTheme={store.effectiveTheme}
         opticalGrid={false}
+        mistBreathing={store.opticalPrefs.mistBreathing}
+        mistCursorFollow={store.opticalPrefs.mistCursorFollow}
         wallpaperUrl={store.wallpaper.objectUrl}
         currentEngine={store.currentEngine}
         multiEngineEnabled={store.multiEngineEnabled}

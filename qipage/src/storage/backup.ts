@@ -4,6 +4,11 @@ import {
   DEFAULT_GRADIENTS_LIGHT,
   normalizeConfig
 } from './config';
+import {
+  DEFAULT_SOFT_MIST_ID,
+  DEFAULT_SOFT_MIST_PRESET,
+  findSoftMistPresetById
+} from '../newtab/soft-mist-presets';
 import { normalizeLayout } from '../utils/layout';
 import { isValidUrl, normalizeUrl } from '../utils/url';
 import { formatBinding, parseShortcut } from '../newtab/shortcut-binding';
@@ -34,7 +39,7 @@ const MAX_GRADIENT_LENGTH = 2000;
 const MAX_RESULT_WIDTH = 4000;
 
 const VALID_THEMES: ReadonlySet<string> = new Set<ThemeMode>(['light', 'dark', 'system']);
-const VALID_BG_TYPES: ReadonlySet<string> = new Set<BackgroundType>(['solid', 'gradient', 'image', 'browser']);
+const VALID_BG_TYPES: ReadonlySet<string> = new Set<BackgroundType>(['solid', 'gradient', 'mist', 'image', 'browser']);
 const VALID_WEATHER_PROVIDERS: ReadonlySet<string> = new Set<WeatherProviderType>(['open-meteo', 'qweather']);
 const VALID_ICON_COLLECTIONS: ReadonlySet<string> = new Set([
   'lucide',
@@ -241,6 +246,10 @@ function describeTheme(theme: ThemeMode): string {
 function describeBackground(config: UserConfig): string {
   if (config.bgType === 'browser') return '默认';
   if (config.bgType === 'image') return '本地自定义壁纸';
+  if (config.bgType === 'mist') {
+    const preset = findSoftMistPresetById(config.bgMistPreset ?? '') ?? DEFAULT_SOFT_MIST_PRESET;
+    return `柔雾 · ${preset.name}`;
+  }
   if (config.bgType === 'gradient') {
     const idx = DEFAULT_GRADIENTS_LIGHT.indexOf(config.bgGradientLight);
     if (idx >= 0 && PRESET_GRADIENT_NAMES[idx]) return `渐变 · ${PRESET_GRADIENT_NAMES[idx]}`;
@@ -278,6 +287,7 @@ export function createBackupPayload(params: {
     bgColorDark: normalized.bgColorDark,
     bgGradientLight: normalized.bgGradientLight,
     bgGradientDark: normalized.bgGradientDark,
+    bgMistPreset: normalized.bgMistPreset,
     bgMaskOpacity: normalized.bgMaskOpacity,
     multiEngineShortcut: normalized.multiEngineShortcut,
     searchHistoryEnabled: normalized.searchHistoryEnabled,
@@ -429,6 +439,12 @@ export function parseBackupJson(rawText: string, options: ParseBackupOptions = {
   const bgColorDark = sanitizeHexColor(rawConfig.bgColorDark, DEFAULT_CONFIG.bgColorDark);
   const bgGradientLight = sanitizeGradient(rawConfig.bgGradientLight, DEFAULT_GRADIENTS_LIGHT[0]);
   const bgGradientDark = sanitizeGradient(rawConfig.bgGradientDark, DEFAULT_GRADIENTS_DARK[0]);
+  const rawMistPreset = typeof rawConfig.bgMistPreset === 'string' ? rawConfig.bgMistPreset.trim() : '';
+  const validMistPreset = rawMistPreset ? findSoftMistPresetById(rawMistPreset) : null;
+  const bgMistPreset = validMistPreset ? validMistPreset.id : DEFAULT_SOFT_MIST_ID;
+  if (bgType === 'mist' && rawMistPreset && !validMistPreset) {
+    warnings.push(`柔雾背景预设无效，已恢复为默认「${DEFAULT_SOFT_MIST_PRESET.name}」。`);
+  }
   const bgMaskOpacity = typeof rawConfig.bgMaskOpacity === 'number' && Number.isFinite(rawConfig.bgMaskOpacity)
     ? Math.max(0, Math.min(100, Math.round(rawConfig.bgMaskOpacity)))
     : DEFAULT_CONFIG.bgMaskOpacity;
@@ -467,6 +483,7 @@ export function parseBackupJson(rawText: string, options: ParseBackupOptions = {
     bgColorDark,
     bgGradientLight,
     bgGradientDark,
+    bgMistPreset,
     bgMaskOpacity,
     multiEngineShortcut: shortcutResult.value,
     searchHistoryEnabled: rawConfig.searchHistoryEnabled !== false,

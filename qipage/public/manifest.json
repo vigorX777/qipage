@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "启页",
-  "version": "3.1.2",
-  "description": "Chrome 自定义主页：多源搜索、网站快捷方式与主题背景",
+  "default_locale": "zh_CN",
+  "name": "__MSG_extName__",
+  "version": "3.2.0",
+  "description": "__MSG_extDescription__",
   "chrome_url_overrides": {
     "newtab": "src/newtab/index.html"
   },

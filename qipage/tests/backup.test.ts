@@ -191,6 +191,34 @@ describe('config backup export & import', () => {
     expect(parsed.config.bgColorLight).toBe(DEFAULT_CONFIG.bgColorLight);
   });
 
+  it('round-trips soft-mist background type and sanitizes unknown mist preset ids', () => {
+    const mistJson = serializeBackup(createBackupPayload({
+      config: sampleConfig({ bgType: 'mist', bgMistPreset: 'coral-dawn' }),
+      customLocation: null,
+      resultViewPreferences: {},
+      appVersion: '3.2.0'
+    }));
+    const restored = parseBackupJson(mistJson);
+    expect(restored.config.bgType).toBe('mist');
+    expect(restored.config.bgMistPreset).toBe('coral-dawn');
+    expect(restored.summary.backgroundLabel).toBe('柔雾 · 珊瑚晓');
+    expect(restored.summary.warnings).toEqual([]);
+
+    const badMistJson = serializeBackup({
+      app: BACKUP_APP,
+      schemaVersion: 1,
+      appVersion: '3.2.0',
+      exportedAt: new Date().toISOString(),
+      config: sampleConfig({ bgType: 'mist', bgMistPreset: 'unknown-mist' }),
+      customLocation: null,
+      resultViewPreferences: {}
+    });
+    const sanitized = parseBackupJson(badMistJson);
+    expect(sanitized.config.bgType).toBe('mist');
+    expect(sanitized.config.bgMistPreset).toBe('glacier-mist');
+    expect(sanitized.summary.warnings.some(w => w.includes('柔雾背景预设无效'))).toBe(true);
+  });
+
   it('sanitizes malicious shortcut URLs, unsafe custom icons, duplicate IDs and invalid location/prefs', () => {
     const raw = JSON.stringify({
       app: BACKUP_APP,

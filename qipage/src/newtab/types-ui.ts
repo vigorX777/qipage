@@ -20,13 +20,19 @@ export type OpticalTempo = 'quick' | 'default';
 export interface OpticalPrefs {
   opticalGrid: boolean;
   tempo: OpticalTempo;
+  /** 呼吸柔雾持续动态漂移（默认开启） */
+  mistBreathing: boolean;
+  /** 呼吸柔雾鼠标跟随效果（默认开启） */
+  mistCursorFollow: boolean;
 }
 
 export const OPTICAL_PREFS_STORAGE_KEY = 'qipage_optical_prefs_v1';
 
 export const DEFAULT_OPTICAL_PREFS: OpticalPrefs = {
   opticalGrid: false,
-  tempo: 'quick'
+  tempo: 'quick',
+  mistBreathing: true,
+  mistCursorFollow: true
 };
 
 /** 实际生效的深浅主题 */
@@ -209,6 +215,8 @@ export interface OpticalBackdropStageProps {
   config: UserConfig;
   effectiveTheme: EffectiveTheme;
   opticalGrid: boolean;
+  mistBreathing: boolean;
+  mistCursorFollow: boolean;
   wallpaperUrl: string | null;
   currentEngine: SearchEngine;
   multiEngineEnabled: boolean;
