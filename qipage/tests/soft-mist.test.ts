@@ -12,8 +12,12 @@ import {
   ACTIVE_POINTER_INTERVAL_MS,
   BLURRED_INTERVAL_MS,
   BREATH_INTERVAL_MS,
+  MIST_FALLBACK_MAX_BUFFER_EDGE,
+  MIST_FRAGMENT_SHADER_SOURCE,
   MIST_MAX_BUFFER_EDGE,
   MIST_MIN_BUFFER_EDGE,
+  MIST_VERTEX_SHADER_SOURCE,
+  MIST_WAKE_TRAIL_LENGTH,
   READING_INTERVAL_MS,
   READING_POINTER_INTERVAL_MS,
   computeMistBufferSize,
@@ -61,7 +65,7 @@ describe('Air Bloom soft-mist presets and memory bounds', () => {
     expect(legacySilk.bgType).toBe('gradient');
   });
 
-  it('caps fluid mist backing buffer and dither LUT memory under 150 KB across all viewports', () => {
+  it('caps WebGL2 and Canvas 2D fallback buffer memory under 150 KB across all viewports', () => {
     const viewports: Array<[number, number]> = [
       [1280, 800],
       [1440, 900],
@@ -72,12 +76,35 @@ describe('Air Bloom soft-mist presets and memory bounds', () => {
       [0, 0]
     ];
     for (const [vw, vh] of viewports) {
-      const [bw, bh] = computeMistBufferSize(vw, vh);
-      expect(Math.max(bw, bh)).toBeLessThanOrEqual(MIST_MAX_BUFFER_EDGE);
-      expect(Math.min(bw, bh)).toBeGreaterThanOrEqual(MIST_MIN_BUFFER_EDGE);
-      // RGBA ImageData (4 B/px) + Float32 dither LUT (4 B/px)
-      const totalBufferBytes = bw * bh * 8;
-      expect(totalBufferBytes).toBeLessThan(150_000);
+      const [glW, glH] = computeMistBufferSize(vw, vh);
+      expect(Math.max(glW, glH)).toBeLessThanOrEqual(MIST_MAX_BUFFER_EDGE);
+      expect(Math.min(glW, glH)).toBeGreaterThanOrEqual(MIST_MIN_BUFFER_EDGE);
+      // WebGL2 single-attachment RGBA framebuffer (4 B/px, zero textures/FBOs/VBOs)
+      const glFrameBytes = glW * glH * 4;
+      expect(glFrameBytes).toBeLessThan(150_000);
+
+      const [fallbackW, fallbackH] = computeMistBufferSize(vw, vh, MIST_FALLBACK_MAX_BUFFER_EDGE);
+      expect(Math.max(fallbackW, fallbackH)).toBeLessThanOrEqual(MIST_FALLBACK_MAX_BUFFER_EDGE);
+      expect(Math.min(fallbackW, fallbackH)).toBeGreaterThanOrEqual(MIST_MIN_BUFFER_EDGE);
+      // Canvas 2D fallback: RGBA ImageData (4 B/px) + Float32 dither LUT (4 B/px)
+      const fallbackBytes = fallbackW * fallbackH * 8;
+      expect(fallbackBytes).toBeLessThan(150_000);
+    }
+  });
+
+  it('keeps Air Bloom perimeter breathing margins, slow breath cadence, and WebGL2 dipole wake shader', () => {
+    expect(MIST_WAKE_TRAIL_LENGTH).toBe(6);
+    expect(MIST_VERTEX_SHADER_SOURCE).toContain('#version 300 es');
+    expect(MIST_FRAGMENT_SHADER_SOURCE).toContain('snoise');
+    expect(MIST_FRAGMENT_SHADER_SOURCE).toContain('edgeMargin');
+    expect(MIST_FRAGMENT_SHADER_SOURCE).toContain('uWakePos[6]');
+    for (const preset of SOFT_MIST_PRESETS) {
+      for (const lobe of preset.lobes) {
+        expect(lobe.rx).toBeLessThanOrEqual(0.4);
+        expect(lobe.ry).toBeLessThanOrEqual(0.42);
+        expect(lobe.freqX).toBeLessThanOrEqual(0.18);
+        expect(lobe.freqY).toBeLessThanOrEqual(0.18);
+      }
     }
   });
 
@@ -96,6 +123,7 @@ describe('Air Bloom soft-mist presets and memory bounds', () => {
     expect(computeMistFrameIntervalMs({ ...base, hidden: true, pointerSettling: true })).toBeNull();
     expect(computeMistFrameIntervalMs({ ...base, breathing: false, pointerSettling: false })).toBeNull();
     expect(computeMistFrameIntervalMs(base)).toBe(BREATH_INTERVAL_MS);
+    expect(BREATH_INTERVAL_MS).toBe(16);
     expect(computeMistFrameIntervalMs({ ...base, pointerSettling: true })).toBe(ACTIVE_POINTER_INTERVAL_MS);
     expect(computeMistFrameIntervalMs({ ...base, pointerBoostActive: true })).toBe(ACTIVE_POINTER_INTERVAL_MS);
     expect(

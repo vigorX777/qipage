@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "default_locale": "zh_CN",
   "name": "__MSG_extName__",
-  "version": "3.2.0",
+  "version": "3.2.1",
   "description": "__MSG_extDescription__",
   "chrome_url_overrides": {
     "newtab": "src/newtab/index.html"

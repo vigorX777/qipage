@@ -7,6 +7,18 @@
 
 ---
 
+## [v3.2.1] - 2026-12-25
+
+### 优化与修复 (Changed)
+- **柔雾渲染重构为 WebGL2 GPU 片元着色器 (`SoftMistCanvas.tsx`)**：从主线程 `128×80` 逐像素 JS 绘制 + `33ms setTimeout` 拍频循环改为 WebGL2 单 Pass 片元着色器（长边上限 `240px`，`1440×900` 单帧缓冲约 `144 KB`，保留 Canvas 2D 同构兜底与 `preserveDrawingBuffer` 液态玻璃采样兼容）；前台改用纯 `rAF` 锁 60fps（120Hz 屏隔帧稳 60fps），切后台与纯鼠标静止收敛完全停表。
+- **四周 Air Bloom 留白与慢呼吸节奏 (`soft-mist-presets.ts` / `OpticalBackdropStage.tsx` / `appearance.js`)**：收拢 10 套预设的 4 瓣云团并叠加柔羽化边缘留白包络，压低柔雾模式品牌环境光晕（`0.48 → 0.32`，阅读态 `0.25 → 0.18`），同步首屏默认冰川雾 CSS 构图；主呼吸周期放慢至约 23 秒，改用 Ashima 2D Simplex Noise 二阶域扭曲、线性光混色与 IGN 抖动消色带。
+- **「手指轻拨薄雾」气流交互 (`SoftMistCanvas.tsx`)**：移除鼠标加速全局时钟与同心圆水波纹，改为 6 节点扩散惯性尾迹 + 无散度 Kelvin 偶极推开气流，划过时柔雾向两侧顺滑让开并拖出微亮边缘气流，停手自然回拢收敛；同步更新 `soft-mist.test.ts`。
+
+### 验证 (Validation)
+- 28 个单元测试文件、226 项测试全通过；生产构建与 `qipage/tests/browser/smoke.py` 12/12 通过；无头 Chromium 1440×900 实测命中 `webgl2`（`240×150`）、稳定隔帧 `61 fps`（中位帧间隔 `16.7 ms`）、浅/深四角留白准确、切后台 `0` 帧、`prefers-reduced-motion` 自动卸载、堆内存 `9.8–12.8 MB`。
+
+---
+
 ## [v3.2.0] - 2026-12-24
 
 ### 新增功能 (Added)

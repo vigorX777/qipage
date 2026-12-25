@@ -669,8 +669,8 @@ export function OpticalBackdropStage({
             ? 0.45
             : isMist
               ? readingLayoutActive
-                ? 0.25
-                : 0.48
+                ? 0.18
+                : 0.32
               : readingLayoutActive
                 ? 0.35
                 : 1
