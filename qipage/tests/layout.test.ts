@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { normalizeLayout, pageMetrics, gridMinHeight, insertShortcut, sameShortcuts } from '../src/utils/layout';
+import {
+  normalizeLayout,
+  pageMetrics,
+  gridMinHeight,
+  insertShortcut,
+  sameShortcuts,
+  computeStageVerticalLayout
+} from '../src/utils/layout';
 const list = Array.from({ length: 20 }, (_, i) => ({ id: String(i), name: String(i), url: 'https://example.com', createdAt: i }));
 describe('shortcut layout and insertion', () => {
   it('migrates missing layout and clamps invalid values', () => {
@@ -36,5 +43,41 @@ describe('shortcut layout and insertion', () => {
     const bgChanged = list.map((item, idx) => (idx === 0 ? { ...item, bgColor: '#ffffff' } : item));
     expect(sameShortcuts(list, bgChanged)).toBe(false);
     expect(normalizeLayout(null)).toEqual(normalizeLayout());
+  });
+});
+
+describe('adaptive stage vertical layout', () => {
+  const base = {
+    mainTop: 104,
+    heroHeight: 196,
+    cabinCenterOffset: 167,
+    brandCenterOffset: 49,
+    gap: 44
+  };
+
+  it('scales paddingTop with viewport height on high-resolution screens', () => {
+    const laptop = computeStageVerticalLayout({ ...base, viewportHeight: 900, shortcutsHeight: 120, zenCentered: false });
+    const qhd = computeStageVerticalLayout({ ...base, viewportHeight: 1440, shortcutsHeight: 120, zenCentered: false });
+    const uhd = computeStageVerticalLayout({ ...base, viewportHeight: 2160, shortcutsHeight: 120, zenCentered: false });
+    expect(laptop.paddingTop).toBe(166);
+    expect(qhd.paddingTop).toBe(393);
+    expect(uhd.paddingTop).toBe(696);
+    expect(qhd.brandHaloOffsetY).toBe(Math.round(104 + 393 + 49 - 720));
+  });
+
+  it('adjusts spacing by actual shortcut rows and respects minPaddingTop on tight viewports', () => {
+    const oneRow = computeStageVerticalLayout({ ...base, viewportHeight: 900, shortcutsHeight: 120, zenCentered: false });
+    const threeRows = computeStageVerticalLayout({ ...base, viewportHeight: 900, shortcutsHeight: 344, zenCentered: false });
+    const cramped = computeStageVerticalLayout({ ...base, viewportHeight: 620, shortcutsHeight: 344, zenCentered: false, minPaddingTop: 24 });
+    expect(oneRow.paddingTop).toBeGreaterThan(threeRows.paddingTop);
+    expect(cramped.paddingTop).toBe(24);
+  });
+
+  it('centers the search cabin when shortcuts are hidden or empty', () => {
+    const zen = computeStageVerticalLayout({ ...base, viewportHeight: 1440, shortcutsHeight: 120, zenCentered: true });
+    const empty = computeStageVerticalLayout({ ...base, viewportHeight: 1440, shortcutsHeight: 0, zenCentered: false });
+    expect(zen).toEqual(empty);
+    expect(104 + zen.paddingTop + 167).toBe(720);
+    expect(zen.brandHaloOffsetY).toBe(Math.round(104 + zen.paddingTop + 49 - 720));
   });
 });

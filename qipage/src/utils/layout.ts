@@ -1,7 +1,44 @@
 import type { ShortcutItem } from '../types';
 
 export interface ShortcutLayout { iconSize: number; iconRadius: number; rows: number; columns: number }
+export interface StageVerticalLayoutInput {
+  viewportHeight: number;
+  mainTop: number;
+  heroHeight: number;
+  cabinCenterOffset: number;
+  brandCenterOffset: number;
+  shortcutsHeight: number;
+  gap: number;
+  zenCentered: boolean;
+  bottomReserve?: number;
+  minPaddingTop?: number;
+  opticalBias?: number;
+}
+export interface StageVerticalLayout {
+  paddingTop: number;
+  brandHaloOffsetY: number;
+}
 export const DEFAULT_LAYOUT: ShortcutLayout = { iconSize: 52, iconRadius: 33, rows: 3, columns: 6 };
+export function computeStageVerticalLayout(input: StageVerticalLayoutInput): StageVerticalLayout {
+  const bottomReserve = input.bottomReserve ?? 40;
+  const minPaddingTop = input.minPaddingTop ?? 24;
+  const opticalBias = input.opticalBias ?? 0.42;
+  const useCabinCenter = input.zenCentered || input.shortcutsHeight <= 0;
+
+  let paddingTop: number;
+  if (useCabinCenter) {
+    const targetHeroTop = input.viewportHeight / 2 - input.cabinCenterOffset;
+    paddingTop = Math.max(minPaddingTop, Math.round(targetHeroTop - input.mainTop));
+  } else {
+    const blockHeight = input.heroHeight + input.gap + input.shortcutsHeight;
+    const freeSpace = Math.max(0, input.viewportHeight - input.mainTop - blockHeight - bottomReserve);
+    paddingTop = Math.max(minPaddingTop, Math.round(freeSpace * opticalBias));
+  }
+
+  const brandCenterY = input.mainTop + paddingTop + input.brandCenterOffset;
+  const brandHaloOffsetY = Math.round(brandCenterY - input.viewportHeight / 2);
+  return { paddingTop, brandHaloOffsetY };
+}
 export function normalizeLayout(value: Partial<ShortcutLayout> | null = {}): ShortcutLayout {
   value ??= {};
   const clamp = (n: unknown, fallback: number, min: number, max: number) =>

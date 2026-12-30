@@ -222,6 +222,7 @@ export interface OpticalBackdropStageProps {
   multiEngineEnabled: boolean;
   readingLayoutActive: boolean;
   zenCentered?: boolean;
+  brandHaloOffsetY?: number | null;
 }
 
 /** 场景 1：顶部 48px 黄金航线与全屏主题色浪切换 */

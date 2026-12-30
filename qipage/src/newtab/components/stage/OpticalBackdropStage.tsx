@@ -497,7 +497,8 @@ export function OpticalBackdropStage({
   currentEngine,
   multiEngineEnabled,
   readingLayoutActive,
-  zenCentered = false
+  zenCentered = false,
+  brandHaloOffsetY = null
 }: OpticalBackdropStageProps) {
   const isDark = effectiveTheme === 'dark';
   const [reducedMotion, setReducedMotion] = useState<boolean>(() =>
@@ -567,11 +568,14 @@ export function OpticalBackdropStage({
         multiEngineEnabled,
         isDark
       ),
-      transform: zenCentered
-        ? 'translate3d(0, -10vh, 0)'
-        : 'translate3d(0, -28vh, 0)'
+      transform:
+        !readingLayoutActive && brandHaloOffsetY !== null
+          ? `translate3d(0, ${brandHaloOffsetY}px, 0)`
+          : zenCentered
+            ? 'translate3d(0, -10vh, 0)'
+            : 'translate3d(0, -28vh, 0)'
     }),
-    [currentEngine, multiEngineEnabled, isDark, zenCentered]
+    [currentEngine, multiEngineEnabled, isDark, zenCentered, readingLayoutActive, brandHaloOffsetY]
   );
 
   const maskOpacity =

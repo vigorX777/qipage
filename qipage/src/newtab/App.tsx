@@ -14,6 +14,7 @@ import { ShortcutEditorDialog } from './components/shortcuts/ShortcutEditorDialo
 import { MultiEngineStudio } from './components/studio/MultiEngineStudio';
 import { SettingsInspector } from './components/settings/SettingsInspector';
 import { summarizeBatchProgress } from './lib/markdown-parser';
+import { computeStageVerticalLayout, type StageVerticalLayout } from '../utils/layout';
 import type { QipageToastOptions, ShortcutEditorState, ShowToastFn } from './types-ui';
 import type { ShortcutItem } from '../types';
 
@@ -43,7 +44,8 @@ export function App() {
   const notifiedBatchIdsRef = useRef<Set<string>>(new Set());
   const mainRef = useRef<HTMLElement>(null);
   const heroRef = useRef<HTMLDivElement>(null);
-  const [zenPaddingTop, setZenPaddingTop] = useState<number | null>(null);
+  const shortcutsContentRef = useRef<HTMLDivElement>(null);
+  const [stageLayout, setStageLayout] = useState<StageVerticalLayout | null>(null);
   const [heroMotionReady, setHeroMotionReady] = useState(false);
 
   // 首屏完成同步测量后再开启丝滑过渡，避免在已隐藏快捷方式时新开标签页出现下滑抖动
@@ -238,38 +240,77 @@ export function App() {
 
   const { readingLayoutActive, shortcutsHidden } = store;
   const zenCentered = !readingLayoutActive && shortcutsHidden;
+  const hasShortcuts = store.config.shortcuts.length > 0;
 
-  // 精准计算居中顶距：将搜索框自身垂直中心对齐视口 50% 中线，商标与引擎切换条自然承托于其上方
+  // 自适应主舞台垂直定位：常规态按视口与快捷方式实际高度做光学居中，居中态/无快捷方式时对齐搜索舱中线
   useLayoutEffect(() => {
-    if (!zenCentered) return;
-    const computeZenPadding = () => {
+    if (readingLayoutActive) return;
+    const computeLayout = () => {
       const mainEl = mainRef.current;
       const heroEl = heroRef.current;
       if (!mainEl || !heroEl) return;
-      const mainTop = mainEl.getBoundingClientRect().top;
+      const mainTop = mainEl.getBoundingClientRect().top + window.scrollY;
       const heroRect = heroEl.getBoundingClientRect();
       if (heroRect.height <= 0) return;
       const cabinEl = heroEl.querySelector<HTMLElement>('[data-qipage-search-cabin]');
+      const brandEl = heroEl.querySelector<HTMLElement>('[data-qipage-brand-toggle]');
+      const baselineCabinHeight = 58;
+      const cabinTopOffset = cabinEl
+        ? cabinEl.getBoundingClientRect().top - heroRect.top
+        : Math.max(0, heroRect.height - baselineCabinHeight);
+      const baselineHeroHeight = cabinEl
+        ? cabinTopOffset + baselineCabinHeight
+        : heroRect.height;
       const cabinCenterOffset = cabinEl
-        ? cabinEl.getBoundingClientRect().top - heroRect.top + cabinEl.offsetHeight / 2
-        : heroRect.height / 2;
-      const targetHeroTop = window.innerHeight / 2 - cabinCenterOffset;
-      const nextPad = Math.max(16, Math.round(targetHeroTop - mainTop));
-      setZenPaddingTop(prev => (prev === nextPad ? prev : nextPad));
+        ? cabinTopOffset + baselineCabinHeight / 2
+        : baselineHeroHeight / 2;
+      const brandCenterOffset = brandEl
+        ? brandEl.getBoundingClientRect().top - heroRect.top + brandEl.offsetHeight / 2
+        : 48;
+      const shortcutsHeight = hasShortcuts ? (shortcutsContentRef.current?.offsetHeight ?? 0) : 0;
+      const minPaddingTop = window.innerWidth < 640 ? 16 : 24;
+      const next = computeStageVerticalLayout({
+        viewportHeight: window.innerHeight,
+        mainTop,
+        heroHeight: baselineHeroHeight,
+        cabinCenterOffset,
+        brandCenterOffset,
+        shortcutsHeight,
+        gap: 44,
+        zenCentered,
+        bottomReserve: 40,
+        minPaddingTop
+      });
+      setStageLayout(prev =>
+        prev &&
+        prev.paddingTop === next.paddingTop &&
+        prev.brandHaloOffsetY === next.brandHaloOffsetY
+          ? prev
+          : next
+      );
     };
 
-    computeZenPadding();
-    window.addEventListener('resize', computeZenPadding);
-    const ro =
-      typeof ResizeObserver !== 'undefined' && heroRef.current
-        ? new ResizeObserver(computeZenPadding)
-        : null;
-    if (ro && heroRef.current) ro.observe(heroRef.current);
+    computeLayout();
+    window.addEventListener('resize', computeLayout);
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(computeLayout) : null;
+    const brandEl = heroRef.current?.querySelector<HTMLElement>('[data-qipage-brand-toggle]');
+    if (ro && brandEl) ro.observe(brandEl);
+    if (ro && shortcutsContentRef.current) ro.observe(shortcutsContentRef.current);
     return () => {
-      window.removeEventListener('resize', computeZenPadding);
+      window.removeEventListener('resize', computeLayout);
       ro?.disconnect();
     };
-  }, [zenCentered, store.currentEngine]);
+  }, [
+    readingLayoutActive,
+    zenCentered,
+    hasShortcuts,
+    store.currentEngine,
+    store.config.shortcuts.length,
+    store.config.layout.rows,
+    store.config.layout.columns,
+    store.config.layout.iconSize,
+    store.config.weatherEnabled
+  ]);
 
   return (
     <div className="relative isolate flex min-h-dvh w-full flex-col overflow-x-hidden">
@@ -285,6 +326,7 @@ export function App() {
         multiEngineEnabled={store.multiEngineEnabled}
         readingLayoutActive={readingLayoutActive}
         zenCentered={zenCentered}
+        brandHaloOffsetY={stageLayout?.brandHaloOffsetY ?? null}
       />
 
       {/* 场景 1：无框开放式气象时钟 + 右上角唯一对称三图标单胶囊 */}
@@ -311,8 +353,8 @@ export function App() {
         ref={mainRef}
         data-zen-centered={zenCentered ? 'true' : undefined}
         style={
-          zenCentered && zenPaddingTop !== null
-            ? { paddingTop: `${zenPaddingTop}px` }
+          !readingLayoutActive && stageLayout !== null
+            ? { paddingTop: `${stageLayout.paddingTop}px` }
             : undefined
         }
         className={`relative z-10 mx-auto flex w-full flex-1 flex-col items-center px-4 pb-10 sm:px-6 ${
@@ -324,7 +366,7 @@ export function App() {
             ? 'gap-5 pt-2 sm:pt-3'
             : zenCentered
               ? 'gap-0 pt-[clamp(140px,24vh,260px)]'
-              : 'gap-11 pt-[clamp(16px,3.2vh,38px)] sm:pt-[clamp(28px,5vh,56px)]'
+              : 'gap-11 pt-[clamp(24px,12vh,220px)] sm:pt-[clamp(28px,16vh,360px)]'
         }`}
       >
         {/* 场景 2：品牌商标大字（点击切换隐藏/显示快捷方式）+ 绝对居中双层极简搜索舱 */}
@@ -384,7 +426,7 @@ export function App() {
           }`}
         >
           <div className="min-h-0 overflow-hidden">
-            <div className="pt-2 pb-4">
+            <div ref={shortcutsContentRef} className="pt-2 pb-4">
               <CrystalShortcutDock
                 shortcuts={store.config.shortcuts}
                 layout={store.config.layout}
