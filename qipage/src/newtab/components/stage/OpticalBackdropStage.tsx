@@ -373,15 +373,13 @@ function QiWatermark({ effectiveTheme }: { effectiveTheme: EffectiveTheme }) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const isDark = effectiveTheme === 'dark';
   const arcStops = isDark ? ['#e0f2fe', '#7dd3fc', '#818cf8'] : ['#38bdf8', '#6366f1', '#7c8db5'];
-  const arcOpacity = isDark ? 0.92 : 0.9;
-  const arcEndOpacity = isDark ? 0.78 : 0.77;
   const seedStops = isDark ? ['#fef3c7', '#fcd34d', '#fb923c'] : ['#fde68a', '#fb923c', '#f59e0b'];
   const haloColor = isDark ? '#fbbf24' : '#fb923c';
   const haloOpacity = isDark ? 0.42 : 0.34;
   const wordStops = isDark ? ['#e0f2fe', '#93c5fd', '#a5b4fc'] : ['#3b82f6', '#6366f1', '#64748b'];
-  const wordTopOpacity = isDark ? 0.9 : 0.84;
-  const wordMidOpacity = isDark ? 0.76 : 0.71;
-  const wordBotOpacity = isDark ? 0.5 : 0.47;
+  const wordTopOpacity = isDark ? 0.92 : 0.86;
+  const wordMidOpacity = isDark ? 0.62 : 0.56;
+  const wordBotOpacity = isDark ? 0.16 : 0.14;
   const arcGradId = `qi-dawn-arc-${uid}`;
   const seedGradId = `qi-dawn-seed-${uid}`;
   const haloGradId = `qi-dawn-halo-${uid}`;
@@ -406,9 +404,9 @@ function QiWatermark({ effectiveTheme }: { effectiveTheme: EffectiveTheme }) {
       >
         <defs>
           <linearGradient id={arcGradId} x1="16" y1="86" x2="82" y2="20" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor={arcStops[0]} stopOpacity={arcOpacity} />
-            <stop offset="54%" stopColor={arcStops[1]} stopOpacity={arcOpacity} />
-            <stop offset="100%" stopColor={arcStops[2]} stopOpacity={arcEndOpacity} />
+            <stop offset="0%" stopColor={arcStops[0]} stopOpacity={1} />
+            <stop offset="54%" stopColor={arcStops[1]} stopOpacity={1} />
+            <stop offset="100%" stopColor={arcStops[2]} stopOpacity={0.92} />
           </linearGradient>
           <radialGradient
             id={seedGradId}
@@ -437,23 +435,23 @@ function QiWatermark({ effectiveTheme }: { effectiveTheme: EffectiveTheme }) {
             <stop offset="55%" stopColor={wordStops[1]} />
             <stop offset="100%" stopColor={wordStops[2]} />
           </linearGradient>
-          <linearGradient id={fadeId} x1="0" y1="20" x2="0" y2="88" gradientUnits="userSpaceOnUse">
+          <linearGradient id={fadeId} x1="0" y1="24" x2="0" y2="88" gradientUnits="userSpaceOnUse">
             <stop offset="0%" stopColor="#ffffff" stopOpacity={wordTopOpacity} />
-            <stop offset="68%" stopColor="#ffffff" stopOpacity={wordMidOpacity} />
+            <stop offset="52%" stopColor="#ffffff" stopOpacity={wordMidOpacity} />
             <stop offset="100%" stopColor="#ffffff" stopOpacity={wordBotOpacity} />
           </linearGradient>
           <mask id={maskId}>
-            <rect x="96" y="0" width="112" height="104" fill={`url(#${fadeId})`} />
+            <rect x="0" y="0" width="204" height="104" fill={`url(#${fadeId})`} />
           </mask>
         </defs>
         <circle cx={QI_DAWN_SEED_CX} cy={QI_DAWN_SEED_CY} r="20.25" fill={`url(#${haloGradId})`} />
-        <path d={QI_DAWN_ARC_PATH} fill={`url(#${arcGradId})`} />
-        <circle cx={QI_DAWN_SEED_CX} cy={QI_DAWN_SEED_CY} r="8.1" fill={`url(#${seedGradId})`} />
         <g mask={`url(#${maskId})`}>
+          <path d={QI_DAWN_ARC_PATH} fill={`url(#${arcGradId})`} />
           <path d={QI_DAWN_Q_RING_PATH} fill={`url(#${wordGradId})`} />
           <path d={QI_DAWN_Q_TAIL_PATH} fill={`url(#${wordGradId})`} />
           <rect x="176.2" y="43.4" width="10.2" height="37.2" rx="3.2" fill={`url(#${wordGradId})`} />
         </g>
+        <circle cx={QI_DAWN_SEED_CX} cy={QI_DAWN_SEED_CY} r="8.1" fill={`url(#${seedGradId})`} />
         <circle cx="181.3" cy="31.3" r="5.4" fill={`url(#${seedGradId})`} />
       </svg>
     </div>
