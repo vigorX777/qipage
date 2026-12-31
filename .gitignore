@@ -8,3 +8,14 @@ dist-zip
 
 qipage/artifacts/
 __pycache__/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.crx
+qipage-config-*.json
+AGENTS.local.md
+coverage/
+.venv/

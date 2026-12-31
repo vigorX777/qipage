@@ -18,8 +18,6 @@ import {
   MIST_MIN_BUFFER_EDGE,
   MIST_VERTEX_SHADER_SOURCE,
   MIST_WAKE_TRAIL_LENGTH,
-  READING_INTERVAL_MS,
-  READING_POINTER_INTERVAL_MS,
   computeMistBufferSize,
   computeMistFrameIntervalMs
 } from '../src/newtab/components/stage/SoftMistCanvas';
@@ -115,8 +113,7 @@ describe('Air Bloom soft-mist presets and memory bounds', () => {
       pointerFollow: true,
       pointerSettling: false,
       pointerBoostActive: false,
-      windowFocused: true,
-      readingLayoutActive: false
+      windowFocused: true
     };
 
     expect(computeMistFrameIntervalMs({ ...base, hidden: true })).toBeNull();
@@ -126,10 +123,6 @@ describe('Air Bloom soft-mist presets and memory bounds', () => {
     expect(BREATH_INTERVAL_MS).toBe(16);
     expect(computeMistFrameIntervalMs({ ...base, pointerSettling: true })).toBe(ACTIVE_POINTER_INTERVAL_MS);
     expect(computeMistFrameIntervalMs({ ...base, pointerBoostActive: true })).toBe(ACTIVE_POINTER_INTERVAL_MS);
-    expect(
-      computeMistFrameIntervalMs({ ...base, pointerSettling: true, readingLayoutActive: true })
-    ).toBe(READING_POINTER_INTERVAL_MS);
-    expect(computeMistFrameIntervalMs({ ...base, readingLayoutActive: true })).toBe(READING_INTERVAL_MS);
     expect(computeMistFrameIntervalMs({ ...base, windowFocused: false })).toBe(BLURRED_INTERVAL_MS);
     expect(
       computeMistFrameIntervalMs({ ...base, breathing: false, pointerSettling: true })

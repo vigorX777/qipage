@@ -9,7 +9,6 @@
 :root {
   --qipage-font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
   --qipage-font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Segoe UI", system-ui, sans-serif;
-  --qipage-font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
 
   --qipage-text: #0f172a;
   --qipage-text-secondary: #475569;
@@ -21,12 +20,9 @@
   --qipage-glass-border: rgba(15, 23, 42, 0.075);
   --qipage-glass-shadow: 0 4px 18px rgba(15, 23, 42, 0.045), 0 1px 2px rgba(15, 23, 42, 0.035);
   --qipage-surface-subtle: rgba(15, 23, 42, 0.04);
-  --qipage-code-bg: rgba(15, 23, 42, 0.055);
-  --qipage-code-header-bg: rgba(15, 23, 42, 0.04);
   --qipage-scrollbar-thumb: rgba(15, 23, 42, 0.18);
   --qipage-scrollbar-thumb-hover: rgba(15, 23, 42, 0.34);
   --qipage-accent: #2563eb;
-  --result-font-size: 14px;
 }
 
 html[data-theme="dark"] {
@@ -40,8 +36,6 @@ html[data-theme="dark"] {
   --qipage-glass-border: rgba(226, 232, 240, 0.13);
   --qipage-glass-shadow: 0 6px 24px rgba(2, 6, 23, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   --qipage-surface-subtle: rgba(226, 232, 240, 0.07);
-  --qipage-code-bg: rgba(2, 6, 23, 0.56);
-  --qipage-code-header-bg: rgba(255, 255, 255, 0.05);
   --qipage-scrollbar-thumb: rgba(255, 255, 255, 0.2);
   --qipage-scrollbar-thumb-hover: rgba(255, 255, 255, 0.36);
   --qipage-accent: #60a5fa;
@@ -70,6 +64,38 @@ html[data-theme="dark"] {
   textarea,
   select {
     font: inherit;
+  }
+}
+
+.qi-glint {
+  opacity: 0;
+  transform-origin: 72px 56px;
+  transform: rotate(42deg);
+}
+
+@keyframes qi-sunrise {
+  from { transform: translateX(0); }
+  to { transform: translateX(240px); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .qi-sweep {
+    animation: qi-sunrise 1050ms cubic-bezier(.35, .15, .3, 1) 100ms 1;
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .qi-crystal, .qi-glint {
+    transition: transform 260ms ease-out, opacity 260ms ease-out;
+  }
+
+  [data-qipage-brand-toggle]:hover .qi-crystal {
+    transform: perspective(500px) translateY(-2px) rotateX(calc(var(--qi-y, 0) * -5deg)) rotateY(calc(var(--qi-x, 0) * 6deg));
+  }
+
+  [data-qipage-brand-toggle]:hover .qi-glint {
+    opacity: .5;
+    transform: translateX(calc(var(--qi-x, 0) * 56px)) rotate(calc(42deg + var(--qi-y, 0) * 19deg));
   }
 }
 
@@ -192,212 +218,6 @@ html[data-theme="dark"] .qipage-optical-grid-line-v {
 }
 
 /* ============================================================================
- * 4. 多引擎 5-AI 对比视图宽幅平滑过渡（悬停 / 聚焦扩宽至 ~55%）
- * ============================================================================ */
-
-.qipage-compare-grid {
-  display: flex;
-  gap: 10px;
-  align-items: stretch;
-  min-height: 0;
-  width: 100%;
-}
-
-.qipage-compare-card {
-  flex: 1 1 0%;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  transition:
-    flex-grow 360ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 200ms ease,
-    background-color 200ms ease;
-}
-
-@media (min-width: 1024px) {
-  .qipage-compare-grid:hover .qipage-compare-card,
-  .qipage-compare-grid:focus-within .qipage-compare-card {
-    flex-grow: 0.72;
-  }
-
-  .qipage-compare-grid .qipage-compare-card:hover,
-  .qipage-compare-grid .qipage-compare-card:focus-within,
-  .qipage-compare-grid .qipage-compare-card[data-expanded="true"] {
-    flex-grow: 3.5;
-  }
-}
-
-@media (max-width: 1023px) {
-  .qipage-compare-grid {
-    flex-direction: column;
-  }
-}
-
-/* ============================================================================
- * 5. 多引擎结果区 Markdown 与代码块阅读排版
- * ============================================================================ */
-
-.qipage-markdown {
-  font-size: var(--result-font-size, 14px);
-  line-height: 1.68;
-  color: var(--qipage-text);
-  word-break: break-word;
-  overflow-wrap: anywhere;
-}
-
-.qipage-markdown > *:first-child {
-  margin-top: 0;
-}
-
-.qipage-markdown > *:last-child {
-  margin-bottom: 0;
-}
-
-.qipage-markdown h1,
-.qipage-markdown h2,
-.qipage-markdown h3,
-.qipage-markdown h4 {
-  font-family: var(--qipage-font-display);
-  font-weight: 650;
-  line-height: 1.35;
-  margin-top: 1.15em;
-  margin-bottom: 0.45em;
-  color: var(--qipage-text);
-}
-
-.qipage-markdown h1 {
-  font-size: 1.28em;
-}
-
-.qipage-markdown h2 {
-  font-size: 1.16em;
-}
-
-.qipage-markdown h3 {
-  font-size: 1.06em;
-}
-
-.qipage-markdown h4 {
-  font-size: 1em;
-}
-
-.qipage-markdown p {
-  margin: 0.55em 0;
-}
-
-.qipage-markdown ul,
-.qipage-markdown ol {
-  margin: 0.5em 0;
-  padding-left: 1.4em;
-}
-
-.qipage-markdown ul {
-  list-style-type: disc;
-}
-
-.qipage-markdown ol {
-  list-style-type: decimal;
-}
-
-.qipage-markdown li {
-  margin: 0.25em 0;
-}
-
-.qipage-markdown li > ul,
-.qipage-markdown li > ol {
-  margin: 0.2em 0;
-}
-
-.qipage-markdown blockquote {
-  margin: 0.7em 0;
-  padding: 0.4em 0.85em;
-  border-left: 3px solid var(--qipage-accent);
-  background: var(--qipage-surface-subtle);
-  border-radius: 0 8px 8px 0;
-  color: var(--qipage-text-secondary);
-}
-
-.qipage-markdown code:not(pre code) {
-  font-family: var(--qipage-font-mono);
-  font-size: 0.88em;
-  padding: 0.12em 0.4em;
-  border-radius: 6px;
-  background: var(--qipage-code-bg);
-  border: 1px solid var(--qipage-panel-border);
-}
-
-.qipage-code-block {
-  margin: 0.75em 0;
-  border-radius: 12px;
-  border: 1px solid var(--qipage-panel-border);
-  background: var(--qipage-code-bg);
-  overflow: hidden;
-}
-
-.qipage-code-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 6px 10px 6px 12px;
-  font-size: 12px;
-  color: var(--qipage-text-muted);
-  background: var(--qipage-code-header-bg);
-  border-bottom: 1px solid var(--qipage-panel-border);
-}
-
-.qipage-code-block pre {
-  margin: 0;
-  padding: 10px 12px;
-  overflow-x: auto;
-  font-family: var(--qipage-font-mono);
-  font-size: 0.88em;
-  line-height: 1.55;
-}
-
-.qipage-markdown table {
-  width: 100%;
-  margin: 0.75em 0;
-  border-collapse: collapse;
-  font-size: 0.92em;
-  display: block;
-  overflow-x: auto;
-}
-
-.qipage-markdown th,
-.qipage-markdown td {
-  padding: 6px 10px;
-  border: 1px solid var(--qipage-panel-border);
-  text-align: left;
-  vertical-align: top;
-}
-
-.qipage-markdown th {
-  font-weight: 600;
-  background: var(--qipage-surface-subtle);
-}
-
-.qipage-markdown hr {
-  margin: 1em 0;
-  border: 0;
-  border-top: 1px solid var(--qipage-panel-border);
-}
-
-.qipage-markdown a {
-  color: var(--qipage-accent);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.qipage-markdown a:hover {
-  opacity: 0.85;
-}
-
-.qipage-markdown del {
-  opacity: 0.68;
-}
-
-/* ============================================================================
  * 6. 悬浮晶体快捷阵列动效辅助
  * ============================================================================ */
 
@@ -420,22 +240,6 @@ html[data-theme="dark"] .qipage-optical-grid-line-v {
 .qipage-shortcut-dragging {
   opacity: 0.42;
   transform: scale(0.95);
-}
-
-@keyframes qipage-pulse-dot {
-  0%,
-  100% {
-    opacity: 0.45;
-    transform: scale(0.88);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.12);
-  }
-}
-
-.qipage-pulse-dot {
-  animation: qipage-pulse-dot 1.4s ease-in-out infinite;
 }
 
 /* ============================================================================
@@ -506,13 +310,11 @@ html[data-theme="dark"] [data-glass-host]:not([data-glass-tone="light"]) input:n
 
 @media (prefers-reduced-motion: reduce) {
   .qipage-clock-track,
-  .qipage-compare-card,
   .qipage-shortcut-tile {
     transition: none !important;
   }
 
-  .qipage-silk-orb-live,
-  .qipage-pulse-dot {
+  .qipage-silk-orb-live {
     animation: none !important;
   }
 }

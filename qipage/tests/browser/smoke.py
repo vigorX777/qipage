@@ -1,7 +1,7 @@
-"""Actual unpacked MV3 extension acceptance for QiPage v3.0.0 Liquid Glass.
-Permission UI branches use explicit doubles; zero real AI or external network traffic.
+"""Actual unpacked MV3 extension acceptance for Qi v3.3.0.
+Uses deterministic local fixtures and explicit Chrome API doubles where native UI
+dialogs or external AI sites would otherwise be hit; zero real AI or external network traffic.
 Run after npm run build: python3 tests/browser/smoke.py
-Requires Playwright Chromium and Pillow; QIPAGE_CHROMIUM optionally selects an executable.
 """
 import json
 import os
@@ -9,12 +9,15 @@ import time
 from datetime import date, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from urllib.parse import parse_qs, quote, urlsplit
 from playwright.sync_api import sync_playwright, expect
-from fixtures import FixtureServer, png
+from fixtures import FixtureServer
 
 ROOT = Path(__file__).resolve().parents[2]
-ARTIFACTS = ROOT / 'artifacts' / 'browser'
-ARTIFACTS.mkdir(parents=True, exist_ok=True)
+ARTIFACTS_ENV = os.environ.get('QIPAGE_SMOKE_ARTIFACTS_DIR')
+ARTIFACTS = Path(ARTIFACTS_ENV) if ARTIFACTS_ENV else None
+if ARTIFACTS:
+    ARTIFACTS.mkdir(parents=True, exist_ok=True)
 results = []
 
 
@@ -24,7 +27,9 @@ def passed(name):
 
 
 def stored(page):
-    return page.evaluate("async () => (await chrome.storage.local.get('qipage_user_config')).qipage_user_config")
+    return page.evaluate(
+        "async () => (await chrome.storage.local.get('qipage_user_config')).qipage_user_config"
+    )
 
 
 def settle(page, ms=160):
@@ -49,107 +54,444 @@ def wait_theme(page, target_theme, timeout=10):
     settle(page, 250)
 
 
-def build_weather_fixture():
+def verify_background_tabs(page, initial_ids, count):
+    tabs = page.evaluate("async () => (await chrome.tabs.query({})).map(({id, active}) => ({id, active}))")
+    opened = [tab for tab in tabs if tab['id'] not in initial_ids]
+    assert len(opened) == count and all(not tab['active'] for tab in opened), opened
+    deadline = time.monotonic() + 5
+    while len(page.context.pages) < len(tabs) and time.monotonic() < deadline:
+        page.wait_for_timeout(50)
+    assert len(page.context.pages) == len(tabs) == len(initial_ids) + count, (len(page.context.pages), len(tabs), count)
+
+
+def verify_settings_nav(page):
+    nav = page.get_by_test_id('settings-nav')
+    scroll = page.get_by_test_id('settings-scroll')
+    expect(nav).to_be_in_viewport()
+    expect(nav.get_by_role('button')).to_have_count(4)
+    assert nav.evaluate("""nav => [...nav.querySelectorAll('button')].every(button =>
+        button.scrollWidth <= button.clientWidth && button.getBoundingClientRect().right <= innerWidth &&
+        button.offsetTop === nav.querySelector('button').offsetTop)""")
+    assert scroll.evaluate("el => el.scrollWidth <= el.clientWidth")
+    expect(scroll.locator(':scope > section')).to_have_count(4)
+    for old in ['跟随系统（当前', '柔雾 ·', '推荐', '点击重新录入', '本机最多保留', '高级数据源配置', '导出与导入配置备份']:
+        expect(scroll).not_to_contain_text(old)
+    expect(page.get_by_test_id('settings-version')).to_have_text('v3.3.0')
+    expect(page.get_by_test_id('settings-mist-gallery').get_by_role('button')).to_have_count(10)
+    expect(page.get_by_test_id('settings-nav-appearance')).to_have_attribute('aria-current', 'location')
+    for key in ['search', 'home', 'data', 'appearance']:
+        anchor = page.get_by_test_id(f'settings-nav-{key}')
+        anchor.click()
+        page.wait_for_function("""key => {
+            const section = document.querySelector(`[data-testid="settings-section-${key}"]`);
+            const scroll = section.parentElement;
+            return Math.abs(section.getBoundingClientRect().top - scroll.getBoundingClientRect().top) <= 1;
+        }""", arg=key)
+        expect(anchor).to_have_attribute('aria-current', 'location')
+        expect(nav).to_be_in_viewport()
+    scroll.evaluate("root => root.scrollTop = root.scrollHeight")
+    expect(page.get_by_test_id('settings-nav-data')).to_have_attribute('aria-current', 'location')
+    scroll.evaluate("root => root.scrollTop = 0")
+    expect(page.get_by_test_id('settings-nav-appearance')).to_have_attribute('aria-current', 'location')
+
+
+def verify_web_providers(page):
+    hub = page.locator('[data-web-provider]')
+    textarea = hub.locator('textarea')
+    trigger = hub.locator('[aria-label^="切换网页搜索引擎"]')
+    menu = page.get_by_role('menu', name='网页搜索引擎')
+    history = hub.get_by_role('button', name='搜索历史', exact=True)
+    recent = hub.locator('[aria-label="最近搜索历史"]')
+    brand = page.locator('[data-qipage-brand-toggle]')
+    qi = brand.locator('[data-qipage-brand-wordmark="qi"]')
+    halo = page.locator('[data-qipage-brand-halo]')
+
+    def ambient():
+        return halo.evaluate('el => getComputedStyle(el).backgroundImage')
+
+    def geometry():
+        return [round(brand.bounding_box()['height']), round(hub.bounding_box()['y'])]
+
+    expect(qi).to_have_text('启')
+    assert qi.locator('.qi-sweep').evaluate("""el => {
+        const style = getComputedStyle(el);
+        return style.animationName === 'qi-sunrise' && style.animationIterationCount === '1';
+    }""")
+    page.emulate_media(reduced_motion='reduce')
+    brand.hover()
+    assert qi.locator('.qi-sweep').evaluate("el => getComputedStyle(el).animationName === 'none'")
+    assert qi.evaluate("el => getComputedStyle(el).transform === 'none'")
+    page.mouse.move(10, 10)
+    page.emulate_media(reduced_motion='no-preference')
+    passed('Qi glyph, single entrance sweep and static reduced-motion hover')
+    expect(hub).to_have_attribute('data-web-provider', 'default')
+    expect(textarea).to_have_attribute('placeholder', '搜索网页或输入网址...')
+    page.evaluate("""() => {
+        window.__webTabs = [];
+        window.__browserCalls = [];
+        chrome.tabs.create = async opts => window.__webTabs.push(opts);
+        chrome.search.query = async opts => window.__browserCalls.push(opts);
+    }""")
+    textarea.fill('保留输入')
+    trigger.click()
+    expect(menu).to_contain_text('跟随浏览器设置')
+    page.keyboard.press('Escape')
+    expect(menu).not_to_be_visible()
+    expect(textarea).to_have_value('保留输入')
+    history.click()
+    expect(recent).to_be_visible()
+    trigger.click()
+    expect(menu).to_be_visible()
+    expect(recent).not_to_be_visible()
+    history.click()
+    expect(menu).not_to_be_visible()
+    expect(recent).to_be_visible()
+    page.keyboard.press('Escape')
+    expect(recent).not_to_be_visible()
+    expect(textarea).to_have_value('保留输入')
+    trigger.click()
+    expect(menu).to_be_visible()
+    page.mouse.click(100, 150)
+    expect(menu).not_to_be_visible()
+    passed('provider/history exclusion, outside click and Escape preserve input')
+
+    for width, height, theme in [(390, 844, 'dark'), (320, 568, 'light')]:
+        page.emulate_media(color_scheme=theme)
+        page.set_viewport_size({'width': width, 'height': height})
+        wait_theme(page, theme)
+        settle(page, 600)
+        trigger.click()
+        expect(menu).to_be_visible()
+        settle(page, 400)
+        bounds = menu.bounding_box()
+        assert bounds['x'] >= 0 and bounds['x'] + bounds['width'] <= width, bounds
+        assert bounds['y'] >= 0 and bounds['y'] + bounds['height'] <= height, bounds
+        assert hub.evaluate("""hub => {
+            const controls = [...hub.querySelectorAll('[data-qipage-search-cabin] button, textarea')]
+                .filter(el => !el.closest('[role=menu]')).map(el => el.getBoundingClientRect());
+            return document.documentElement.scrollWidth <= innerWidth &&
+                [...hub.querySelectorAll('[role=radio]')].every(el => {
+                    const rect = el.getBoundingClientRect();
+                    return rect.left >= 0 && rect.right <= innerWidth;
+                }) && controls.every((rect, index) => rect.width >= 30 && rect.left >= 0 &&
+                    rect.right <= innerWidth && (!index || rect.left >= controls[index-1].right - 1));
+        }"""), width
+        page.keyboard.press('Escape')
+        expect(menu).not_to_be_visible()
+        page.get_by_role('button', name='打开完整设置').click()
+        verify_settings_nav(page)
+        checklist = page.get_by_role('group', name='显示的 AI 标签')
+        checklist.scroll_into_view_if_needed()
+        expect(checklist.get_by_role('checkbox')).to_have_count(4)
+        assert checklist.evaluate("""group => [...group.querySelectorAll('[role=checkbox]')].every(el => {
+            const label = el.getBoundingClientRect();
+            const toggle = el.parentElement.querySelector('[role=switch]').getBoundingClientRect();
+            const canvas = el.parentElement.querySelector('canvas').getBoundingClientRect();
+            return el.scrollWidth <= el.clientWidth && label.left >= 0 && label.right <= toggle.left &&
+                toggle.right <= innerWidth && canvas.left >= 0 && canvas.right <= innerWidth;
+        })""")
+        page.keyboard.press('Escape')
+        expect(checklist).not_to_be_visible()
+    page.set_viewport_size({'width': 1440, 'height': 900})
+    settle(page, 650)
+    passed('390px dark and 320px light: menu, AI rows, four settings anchors and manual scrollspy fit')
+
+    inspector = page.locator('aside[aria-label="设置检查器"]')
+
+    def switch_theme(target, label):
+        page.get_by_role('button', name='打开完整设置').click()
+        expect(inspector).to_be_visible()
+        inspector.locator('[aria-label="主题模式"]').get_by_role('radio', name=label).click()
+        wait_theme(page, target)
+        panel = inspector.evaluate("el => getComputedStyle(el).backgroundColor")
+        assert (color_lightness(panel) >= 0.85 if target == 'light' else color_lightness(panel) <= 0.35), panel
+        page.keyboard.press('Escape')
+        expect(inspector).not_to_be_visible()
+        settle(page, 260)
+
+    def color_lightness(css_color):
+        import re
+        nums = [float(x) for x in re.findall(r'[\d.]+', css_color)[:3]]
+        if css_color.startswith(('oklab(', 'oklch(')) and nums:
+            return nums[0]
+        if len(nums) == 3:
+            return (nums[0] * 0.299 + nums[1] * 0.587 + nums[2] * 0.114) / 255
+        return 0
+
+    samples = []
+    for theme, label in [('light', '浅色'), ('dark', '深色'), ('light', '浅色')]:
+        switch_theme(theme, label)
+        samples.append((ambient(), qi.evaluate("""el => ['qi-body', 'qi-core', 'qi-rim'].map(id =>
+            [...el.querySelectorAll(`#${id} stop`)].map(stop => getComputedStyle(stop).stopColor))"""),
+            trigger.evaluate("el => getComputedStyle(el).color")))
+    assert samples[0] == samples[2] and samples[0][0] != samples[1][0], samples
+    assert all(samples[0][1][index] != samples[1][1][index] for index in [0, 1]), samples
+    passed('same-page light -> dark -> light Qi fill, core, rim, ambient and drawer theme')
+
+    for step_theme, step_label, pick_label, expected_provider in [
+        ('light', '浅色', 'DuckDuckGo', 'duckduckgo'),
+        ('dark', '深色', '必应', 'bing'),
+        ('light', '浅色', '默认搜索', 'default'),
+    ]:
+        switch_theme(step_theme, step_label)
+        state = trigger.evaluate("""el => {
+            const style = getComputedStyle(el);
+            return {
+                hasGlassHost: el.hasAttribute('data-glass-host'),
+                glassTone: el.getAttribute('data-glass-tone'),
+                hasCanvas: Boolean(el.querySelector('canvas')),
+                bg: style.backgroundColor,
+                color: style.color,
+            };
+        }""")
+        assert not state['hasGlassHost'] and state['glassTone'] is None, state
+        assert not state['hasCanvas'], state
+        assert state['bg'] in ('rgba(0, 0, 0, 0)', 'transparent'), state
+        trigger.click()
+        expect(menu).to_be_visible()
+        settle(page, 220)
+        menu_bg = menu.evaluate("el => getComputedStyle(el).backgroundColor")
+        menu_lum = color_lightness(menu_bg)
+        if step_theme == 'light':
+            assert menu_lum >= 0.85, (step_theme, menu_bg, menu_lum)
+        else:
+            assert menu_lum <= 0.35, (step_theme, menu_bg, menu_lum)
+        menu.get_by_role('menuitem', name=pick_label).click()
+        expect(menu).not_to_be_visible()
+        expect(hub).to_have_attribute('data-web-provider', expected_provider)
+        mark = 'qi' if expected_provider == 'default' else expected_provider
+        expect(brand.locator(f'[data-qipage-brand-wordmark="{mark}"]')).to_be_visible()
+    page.emulate_media(color_scheme='light')
+    passed('same-page light -> dark -> light switch keeps provider trigger transparent without dark tone lag')
+
+    search_text = '启 & #1'
+    expected_tabs = []
+    initial_geometry = geometry()
+    assert initial_geometry[0] == 122
+    backgrounds = {ambient()}
+    for provider, label, prefix in [
+        ('bing', '必应', 'https://www.bing.com/search?q='),
+        ('baidu', '百度', 'https://www.baidu.com/s?wd='),
+        ('google', 'Google', 'https://www.google.com/search?q='),
+        ('duckduckgo', 'DuckDuckGo', 'https://duckduckgo.com/?q='),
+    ]:
+        trigger.click()
+        menu.get_by_role('menuitem', name=label).click()
+        expect(menu).not_to_be_visible()
+        expect(hub).to_have_attribute('data-web-provider', provider)
+        expect(textarea).to_have_attribute('placeholder', f'使用 {label} 搜索或输入网址...')
+        expect(brand.locator(f'[data-qipage-brand-wordmark="{provider}"] svg')).to_be_visible()
+        assert geometry() == initial_geometry, (provider, geometry(), initial_geometry)
+        assert ambient() not in backgrounds
+        backgrounds.add(ambient())
+        textarea.fill(search_text)
+        textarea.press('Enter')
+        expect(textarea).to_have_value('')
+        expected_tabs.append({'url': prefix + quote(search_text), 'active': True})
+        assert page.evaluate('window.__webTabs') == expected_tabs
+        textarea.fill('example.org/path')
+        textarea.press('Enter')
+        expect(textarea).to_have_value('')
+        expected_tabs.append({'url': 'https://example.org/path', 'active': True})
+        assert page.evaluate('window.__webTabs') == expected_tabs
+        if provider == 'bing':
+            trigger.click()
+            menu.get_by_role('menuitem', name='默认搜索').click()
+            expect(hub).to_have_attribute('data-web-provider', 'default')
+            expect(qi).to_have_text('启')
+    assert not page.evaluate('window.__browserCalls')
+    assert 'webSearchProvider' not in (stored(page) or {})
+    page.reload(wait_until='domcontentloaded')
+    expect(hub).to_have_attribute('data-web-provider', 'default')
+    expect(qi).to_have_text('启')
+    expect(textarea).to_have_attribute('placeholder', '搜索网页或输入网址...')
+    assert page.evaluate('window.__geoCalls') == 0
+    passed('Bing/Baidu/Google/DuckDuckGo encoded searches, direct URLs and ephemeral selection')
+
+
+def verify_ai_tabs(page):
+    hub = page.locator('[data-web-provider]')
+    tabs = hub.locator('[aria-label="选择搜索引擎或 AI 助手"]')
+    multi = hub.locator('[data-multi-engine-toggle]')
+    textarea = hub.locator('textarea')
+    cabin = hub.locator('[data-qipage-search-cabin]')
+    brand = page.locator('[data-qipage-brand-toggle]')
+    inspector = page.locator('aside[aria-label="设置检查器"]')
+    toggle = inspector.get_by_role('switch', name='显示搜索栏 AI 标签')
+    shortcut = inspector.locator('[aria-label="多 AI 并发快捷键录入框"]')
+
+    def settings():
+        page.get_by_role('button', name='打开完整设置').click()
+        expect(inspector).to_be_visible()
+        page.get_by_test_id('settings-nav-search').click()
+        expect(page.get_by_test_id('settings-nav-search')).to_have_attribute('aria-current', 'location')
+        expect(toggle).to_be_in_viewport()
+
+    def close():
+        page.keyboard.press('Escape')
+        expect(inspector).not_to_be_visible()
+
+    def flip(name):
+        inspector.get_by_role('checkbox', name=name, exact=True).click()
+
+    def assert_web_only():
+        expect(tabs).to_have_count(0)
+        expect(multi).to_have_count(0)
+        expect(hub).to_have_attribute('data-engine', 'default')
+        expect(hub).to_have_attribute('data-multi-engine', 'false')
+        expect(textarea).to_have_attribute('placeholder', '搜索网页或输入网址...')
+
+    def assert_centered():
+        settle(page, 700)
+        rect = cabin.bounding_box()
+        assert abs(rect['y'] + rect['height'] / 2 - page.viewport_size['height'] / 2) <= 1, rect
+
+    brand.click()
+    assert_centered()
+    tabs.get_by_role('radio', name='DeepSeek').click()
+    expect(hub).to_have_attribute('data-engine', 'deepseek')
+    expect(brand.locator('[data-qipage-brand-wordmark="deepseek"]')).to_be_visible()
+    settings()
+    toggle.click()
+    assert_web_only()
+    expect(shortcut).to_have_count(0)
+    expect(inspector.get_by_role('checkbox')).to_have_count(0)
+    assert_centered()
+    close()
+    wait_js(page, "async () => (await chrome.storage.local.get('qipage_user_config')).qipage_user_config.searchTabsEnabled === false")
+    page.reload(wait_until='domcontentloaded')
+    expect(textarea).to_be_visible()
+    assert_web_only()
+    assert_centered()
+    assert stored(page)['enabledAiServices'] == ['chatgpt', 'grok', 'gemini', 'deepseek']
+    settings()
+    toggle.click()
+    expect(tabs.get_by_role('radio')).to_have_count(5)
+    expect(hub).to_have_attribute('data-engine', 'default')
+    assert_centered()
+    checklist = inspector.get_by_test_id('settings-ai-list')
+    expect(checklist.locator('[data-testid^="settings-ai-row-"]')).to_have_count(4)
+    expect(checklist.get_by_role('checkbox')).to_have_count(4)
+    expect(checklist.get_by_role('switch')).to_have_count(4)
+    flip('DeepSeek')
+    expect(checklist.get_by_role('switch', name='DeepSeek 参与多 AI 并发')).to_be_disabled()
+    flip('Grok')
+    expect(tabs.get_by_role('radio')).to_have_count(3)
+    expect(shortcut).to_be_visible()
+    shortcut.focus()
+    expect(inspector).to_contain_text('请按下组合键或连按两键，按 Esc 取消')
+    page.keyboard.press('Escape')
+    expect(inspector).not_to_contain_text('请按下组合键')
+    chat = checklist.get_by_role('switch', name='ChatGPT 参与多 AI 并发')
+    gemini = checklist.get_by_role('switch', name='Gemini 参与多 AI 并发')
+    gemini.click()
+    wait_js(page, """async () => (await chrome.storage.local.get('qipage_user_config'))
+        .qipage_user_config.multiEngineTargets.join() === 'chatgpt,deepseek'""")
+    expect(chat).to_be_disabled()
+    expect(gemini).to_have_attribute('aria-checked', 'false')
+    assert stored(page)['enabledAiServices'] == ['chatgpt', 'gemini']
+    gemini.click()
+    wait_js(page, """async () => (await chrome.storage.local.get('qipage_user_config'))
+        .qipage_user_config.multiEngineTargets.join() === 'chatgpt,gemini,deepseek'""")
+    expect(chat).to_be_enabled()
+    passed('merged AI rows: hidden switch disabled, independent persisted targets, last-visible protection and shortcut Escape')
+    close()
+    brand.click()
+    settle(page, 700)
+    passed('AI tabs off/on, disabled active AI fallback, reload and zen optical centering')
+
+    textarea.focus()
+    page.keyboard.press('Tab')
+    page.keyboard.press('Tab')
+    expect(multi).to_have_attribute('aria-checked', 'true')
+    expect(brand.locator('[data-qipage-brand-wordmark="qi"]')).to_have_text('启')
+    expect(hub.locator('[data-multi-ai-targets] button')).to_have_text(['ChatGPT', 'Gemini'])
+    expect(textarea).to_have_attribute('placeholder', '同时向 2 个已选 AI 平台并发提问...')
+    settings()
+    flip('Gemini')
+    expect(tabs.get_by_role('radio')).to_have_count(2)
+    expect(multi).to_have_count(0)
+    expect(hub.locator('[data-multi-ai-targets]')).to_have_count(0)
+    expect(hub).to_have_attribute('data-multi-engine', 'false')
+    expect(shortcut).to_have_count(0)
+    expect(inspector).to_contain_text('启用至少 2 个 AI 后可用')
+    expect(chat).to_be_disabled()
+    close()
+    textarea.focus()
+    page.keyboard.press('Tab')
+    page.keyboard.press('Tab')
+    expect(hub).to_have_attribute('data-multi-engine', 'false')
+    page.evaluate("""async () => {
+        const {qipage_search_history} = await chrome.storage.local.get('qipage_search_history');
+        await chrome.storage.local.set({qipage_search_history: [
+            {id: 'hidden', query: 'hidden AI', engine: 'deepseek', multiEngine: false, searchedAt: Date.now()},
+            {id: 'multi', query: 'old multi', engine: 'chatgpt', multiEngine: true, searchedAt: Date.now()},
+            ...qipage_search_history
+        ]});
+    }""")
+    for query in ['hidden AI', 'old multi']:
+        hub.locator('[aria-label^="切换网页搜索引擎"]').click()
+        page.get_by_role('menuitem', name='Google').click()
+        expect(brand.locator('[data-qipage-brand-wordmark="google"]')).to_be_visible()
+        tabs.get_by_role('radio', name='ChatGPT').click()
+        expect(brand.locator('[data-qipage-brand-wordmark="chatgpt"]')).to_be_visible()
+        hub.get_by_role('button', name='搜索历史', exact=True).click()
+        hub.get_by_role('option', name=query).click()
+        expect(textarea).to_have_value(query)
+        expect(hub).to_have_attribute('data-engine', 'default')
+        expect(hub).to_have_attribute('data-multi-engine', 'false')
+        expect(hub).to_have_attribute('data-web-provider', 'default')
+        expect(brand.locator('[data-qipage-brand-wordmark="qi"]')).to_have_text('启')
+    settings()
+    flip('ChatGPT')
+    expect(inspector).to_contain_text('未启用 AI 时仅保留网页搜索')
+    expect(textarea).to_have_value('old multi')
+    expect(tabs).to_have_count(0)
+    close()
+    wait_js(page, "async () => (await chrome.storage.local.get('qipage_user_config')).qipage_user_config.enabledAiServices.length === 0")
+    page.reload(wait_until='domcontentloaded')
+    expect(textarea).to_be_visible()
+    assert_web_only()
+    assert stored(page)['searchTabsEnabled'] and stored(page)['enabledAiServices'] == []
+    settings()
+    for name in ['Gemini', 'DeepSeek', 'Grok', 'ChatGPT']:
+        flip(name)
+    expect(tabs.get_by_role('radio')).to_have_count(5)
+    expect(multi).to_have_attribute('aria-checked', 'false')
+    close()
+    wait_js(page, "async () => (await chrome.storage.local.get('qipage_user_config')).qipage_user_config.enabledAiServices.length === 4")
+    assert stored(page)['multiEngineTargets'] == ['chatgpt', 'gemini', 'deepseek']
+    passed('2/1/0 AI tabs, target intersection, shortcut gating, history fallback and persisted empty selection')
+
+
+def build_open_meteo_payload():
     today = date.today()
-    weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
-    daily = []
-    for i in range(7):
-        d = today + timedelta(days=i)
-        label = '今天' if i == 0 else ('明天' if i == 1 else weekdays[d.weekday()])
-        daily.append({
-            'date': f'{label} · {d.strftime("%m-%d")}',
-            'weatherCode': 2,
-            'conditionText': '多云',
-            'conditionType': 'cloudy',
-            'tempMax': 28 - (i % 3),
-            'tempMin': 21 - (i % 2),
-            'rainProb': 15 if i % 2 == 0 else 40,
-        })
+    times = [(today + timedelta(days=i)).isoformat() for i in range(7)]
     return {
-        'city': '广州天河',
-        'lat': 23.1,
-        'lon': 113.3,
-        'temperature': 26,
-        'apparentTemperature': 27,
-        'humidity': 60,
-        'windSpeed': 8,
-        'pressure': 1013,
-        'uvIndex': 2,
-        'precipitationProb': 10,
-        'weatherCode': 2,
-        'conditionText': '多云',
-        'conditionType': 'cloudy',
-        'isDay': True,
-        'tempMax': 28,
-        'tempMin': 22,
-        'sunrise': '06:00',
-        'sunset': '18:00',
-        'hourly': [],
-        'daily': daily,
-        'updatedAt': int(time.time() * 1000),
-        'providerId': 'open-meteo',
-        'providerName': 'Open-Meteo',
-    }
-
-
-def build_mock_batch(source_tab_id):
-    now_ms = int(time.time() * 1000)
-    created_ms = now_ms - 12 * 60 * 1000
-    return {
-        'batchId': f'batch_smoke_{now_ms}',
-        'query': 'WebGL2 折射着色器如何实现静止零功耗？',
-        'sourceTabId': source_tab_id,
-        'createdAt': created_ms,
-        'updatedAt': now_ms,
-        'createdVersion': '3.0.0',
-        'items': {
-            'google': {
-                'engine': 'google',
-                'status': 'complete',
-                'tabId': 99001,
-                'content': '',
-                'links': [
-                    {
-                        'title': 'WebGL2 Rendering Context',
-                        'url': 'https://developer.mozilla.org/en-US/docs/Web/API/WebGL2RenderingContext',
-                        'snippet': '按需帧调度与共享上下文可将闲置 GPU 占用降至 0%。',
-                    }
-                ],
-                'updatedAt': now_ms,
-            },
-            'chatgpt': {
-                'engine': 'chatgpt',
-                'status': 'complete',
-                'tabId': 99002,
-                'content': '### 要点\n\n```ts\nexport const idle = true;\n```\n',
-                'links': [],
-                'updatedAt': now_ms,
-            },
-            'grok': {
-                'engine': 'grok',
-                'status': 'complete',
-                'tabId': 99003,
-                'content': '收敛后停止 `requestAnimationFrame`。',
-                'links': [],
-                'updatedAt': now_ms,
-            },
-            'gemini': {
-                'engine': 'gemini',
-                'status': 'submitted_unconfirmed',
-                'tabId': 99004,
-                'content': '',
-                'links': [],
-                'error': '已尝试发送问题，但未能观察到回复。',
-                'updatedAt': now_ms,
-            },
-            'deepseek': {
-                'engine': 'deepseek',
-                'status': 'complete',
-                'tabId': 99005,
-                'content': '使用解析 SDF 完成单 Pass 折射。',
-                'links': [],
-                'updatedAt': now_ms,
-            },
+        'current': {
+            'temperature_2m': 24.2,
+            'apparent_temperature': 25.0,
+            'relative_humidity_2m': 58,
+            'weather_code': 2,
+            'wind_speed_10m': 9.5,
+            'surface_pressure': 1014,
+            'is_day': 1,
+        },
+        'hourly': {
+            'time': [f'{today.isoformat()}T{h:02d}:00' for h in range(24)],
+            'temperature_2m': [20 + (h % 8) for h in range(24)],
+            'weather_code': [2] * 24,
+            'precipitation_probability': [15] * 24,
+        },
+        'daily': {
+            'time': times,
+            'weather_code': [2, 1, 3, 61, 0, 2, 1],
+            'temperature_2m_max': [26, 27, 25, 22, 24, 26, 27],
+            'temperature_2m_min': [18, 19, 17, 16, 17, 18, 19],
+            'sunrise': [f'{t}T06:05' for t in times],
+            'sunset': [f'{t}T18:15' for t in times],
+            'uv_index_max': [5] * 7,
+            'precipitation_probability_max': [15, 10, 20, 60, 5, 15, 10],
         },
     }
 
@@ -167,20 +509,60 @@ with TemporaryDirectory(prefix='qipage-qa-') as profile, FixtureServer() as site
         viewport={'width': 1440, 'height': 900},
     )
     context = p.chromium.launch_persistent_context(profile, **launch)
-    weather_fixture = build_weather_fixture()
-    context.add_init_script(f"""
-        if (!localStorage.getItem('qipage_weather_data_v1')) {{
-            localStorage.setItem('qipage_weather_data_v1', {json.dumps(json.dumps(weather_fixture))});
-        }}
-        localStorage.setItem('qipage_custom_location_v1', JSON.stringify({{city:'广州天河',lat:23.1,lon:113.3}}));
-    """)
+    geo_stub = """
+        window.__geoCalls = 0;
+        if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition = (ok, err) => {
+                window.__geoCalls += 1;
+                if (window.__mockGeoPosition) {
+                    ok({ coords: window.__mockGeoPosition });
+                    return;
+                }
+                err({code: 1, message: 'Denied'});
+            };
+        }
+    """
+    context.add_init_script(geo_stub)
 
     q_requests = []
+    open_meteo_geo_requests = []
+    open_meteo_forecast_requests = []
+    nominatim_requests = []
 
     def route_handler(route):
         req_url = route.request.url
-        if req_url.startswith(('chrome-extension://', 'data:', 'blob:', site.origin, 'http://127.0.0.1:', 'http://localhost:')):
+        if req_url.startswith((
+            'chrome-extension://',
+            'data:',
+            'blob:',
+            site.origin,
+            'http://127.0.0.1:',
+            'http://localhost:',
+        )):
             route.continue_()
+            return
+        if 'nominatim.openstreetmap.org' in req_url:
+            nominatim_requests.append(req_url)
+            route.abort('blockedbyclient')
+            return
+        if 'geocoding-api.open-meteo.com' in req_url:
+            open_meteo_geo_requests.append(req_url)
+            route.fulfill(
+                content_type='application/json',
+                body=json.dumps({
+                    'results': [
+                        {'name': '杭州', 'admin1': '浙江省', 'latitude': 30.2741, 'longitude': 120.1551},
+                        {'name': '杭锦后旗', 'admin1': '内蒙古', 'latitude': 40.8886, 'longitude': 107.1513},
+                    ]
+                }),
+            )
+            return
+        if 'api.open-meteo.com' in req_url:
+            open_meteo_forecast_requests.append(req_url)
+            route.fulfill(
+                content_type='application/json',
+                body=json.dumps(build_open_meteo_payload()),
+            )
             return
         if 'qweatherapi.com' in req_url:
             q_requests.append(req_url)
@@ -189,7 +571,14 @@ with TemporaryDirectory(prefix='qipage-qa-') as profile, FixtureServer() as site
                 content_type='application/json',
                 body=json.dumps({
                     'code': '200',
-                    'now': {'temp': '25', 'feelsLike': '26', 'humidity': '50', 'pressure': '1010', 'windSpeed': '5', 'icon': '100'},
+                    'now': {
+                        'temp': '25',
+                        'feelsLike': '26',
+                        'humidity': '50',
+                        'pressure': '1010',
+                        'windSpeed': '5',
+                        'icon': '100',
+                    },
                     'daily': [],
                     'hourly': [],
                 }),
@@ -223,7 +612,20 @@ with TemporaryDirectory(prefix='qipage-qa-') as profile, FixtureServer() as site
         page.wait_for_selector('[data-shortcut-id]')
         settle(page, 600)
 
-        # 1. Centerline symmetry, grid-free stage, single 3-icon top-right capsule & theme switch
+        # 1. Fresh install: Qi brand, zero silent geolocation, no 广州天河, centerline symmetry
+        assert page.evaluate("document.documentElement.dataset.engine") == 'default'
+        brand_btn = page.locator('[data-qipage-brand-toggle]')
+        expect(brand_btn.locator('[data-qipage-brand-wordmark="qi"]')).to_be_visible()
+        brand_text = brand_btn.inner_text()
+        assert brand_text.strip() == '启', brand_text
+        for obsolete in ['QiPage', '启页', 'Google']:
+            assert obsolete not in page.locator('body').inner_text()
+        assert page.evaluate('window.__geoCalls') == 0, 'Fresh install must never call geolocation silently'
+        weather_trigger = page.locator('[data-qipage-weather-trigger]')
+        expect(weather_trigger).to_contain_text('选择城市')
+        assert '广州天河' not in page.locator('body').inner_text()
+        assert len(open_meteo_forecast_requests) == 0 and len(nominatim_requests) == 0
+
         assert page.locator('[data-shortcut-id]').count() == 5
         assert page.locator('[data-qipage-stage]').count() == 1
         assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')
@@ -244,388 +646,292 @@ with TemporaryDirectory(prefix='qipage-qa-') as profile, FixtureServer() as site
         }""")
         assert sym['tabsErr'] <= 2 and sym['capErr'] <= 2 and sym['scErr'] <= 2, sym
         assert sym['topRightBtns'] == 3 and not sym['hasGrid'], sym
-        page.screenshot(path=str(ARTIFACTS / 'light.png'))
+        passed('fresh install 启 brand, zero silent geolocation, no Guangzhou fallback & centerline symmetry')
+        verify_web_providers(page)
 
-        page.locator('[data-qipage-theme-toggle]').click()
-        wait_theme(page, 'dark')
-        assert stored(page)['theme'] == 'dark'
-        page.locator('[data-qipage-theme-toggle]').click()
-        wait_theme(page, 'light')
-        assert stored(page)['theme'] == 'light'
-        passed('centerline symmetry, grid-free stage, 3-icon top bar and light/dark switch')
+        # 2. Default search calls chrome.search.query & AI Scheme A single + multi-AI dispatch (zero permissions)
+        page.evaluate("""() => {
+            window.__searchQueries = [];
+            window.__openedTabs = [];
+            window.__multiCalls = [];
+            window.__permRequests = 0;
+            window.__copiedTexts = [];
+            if (typeof chrome.search?.query !== 'function') throw new Error('Missing search permission');
+            chrome.search.query = async (opts) => { window.__searchQueries.push(opts); };
+            chrome.tabs.create = async (opts) => { window.__openedTabs.push(opts); return { id: 700 + window.__openedTabs.length }; };
+            chrome.permissions.request = async (req) => { window.__permRequests += 1; return false; };
+            const origSend = chrome.runtime.sendMessage.bind(chrome.runtime);
+            chrome.runtime.sendMessage = async (msg) => {
+                if (msg && msg.type === 'OPEN_MULTI_AI_TABS') {
+                    window.__multiCalls.push(msg);
+                }
+                return origSend(msg);
+            };
+            Object.defineProperty(navigator, 'clipboard', {
+                configurable: true,
+                value: {
+                    writeText: async (text) => {
+                        if (window.__denyCopy) throw new Error('Clipboard denied');
+                        window.__copiedTexts.push(text);
+                    }
+                }
+            });
+        }""")
 
-        # 2. Adaptive single/multiline search capsule, inline history dropdown & multi-engine switch
+        ta = page.locator('section[aria-label="液态多维指令中枢"] textarea').first
+        ta.click()
+        ta.fill('Qi browser default search')
+        page.keyboard.press('Enter')
+        wait_js(page, 'window.__searchQueries.length === 1')
+        assert page.evaluate('window.__searchQueries') == [
+            {'text': 'Qi browser default search', 'disposition': 'NEW_TAB'}
+        ]
+        assert page.evaluate('window.__openedTabs.length') == 0
+
+        # Direct URL still navigates directly without chrome.search.query
+        ta.fill('example.com')
+        page.keyboard.press('Enter')
+        wait_js(page, 'window.__openedTabs.length === 1')
+        assert page.evaluate('window.__openedTabs[0].url') == 'https://example.com'
+        assert page.evaluate('window.__searchQueries.length') == 1
+
+        # Single AI (DeepSeek): opens entry page + copies prompt + toast
+        page.locator('[aria-label="选择搜索引擎或 AI 助手"]').get_by_role('radio', name='DeepSeek').click()
+        settle(page, 180)
+        ta.fill('DeepSeek 方案 A 测试')
+        page.keyboard.press('Enter')
+        wait_js(page, 'window.__openedTabs.length === 2')
+        assert page.evaluate('window.__openedTabs[1].url') == 'https://chat.deepseek.com/'
+        assert 'DeepSeek 方案 A 测试' in page.evaluate('window.__copiedTexts')
+        expect(page.locator('body')).to_contain_text('已打开 DeepSeek 并复制问题')
+        page.evaluate('window.__denyCopy = true')
+        page.get_by_role('radio', name='Gemini').click()
+        ta.fill('clipboard fallback')
+        ta.press('Enter')
+        retry = page.get_by_role('button', name='复制问题', exact=True)
+        expect(retry).to_be_visible()
+        expect(ta).to_have_value('clipboard fallback')
+        assert page.evaluate('window.__openedTabs[2]') == {'url': 'https://gemini.google.com/app', 'active': False}
+        page.evaluate('window.__denyCopy = false')
+        retry.click()
+        wait_js(page, "window.__copiedTexts.includes('clipboard fallback')")
+
+        # Multi-AI concurrent dispatch: pure 4 AIs, zero host permission prompts
+        multi_sw = page.locator('[data-multi-engine-toggle]')
+        multi_sw.click()
+        expect(multi_sw).to_have_attribute('aria-checked', 'true')
+        expect(page.locator('[data-multi-ai-targets] button')).to_have_count(4)
+        worker.evaluate("""() => {
+            self.requestedTabs = [];
+            const create = chrome.tabs.create.bind(chrome.tabs);
+            chrome.tabs.create = async options => {
+                self.requestedTabs.push(options);
+                return create({...options, url: 'about:blank'});
+            };
+        }""")
+        initial_ids = page.evaluate("async () => (await chrome.tabs.query({})).map(tab => tab.id)")
+        ta.fill('四个 AI 并发提问测试')
+        page.keyboard.press('Enter')
+        wait_js(page, 'window.__multiCalls.length === 1')
+        multi_msg = page.evaluate('window.__multiCalls[0]')
+        assert multi_msg['targets'] == ['chatgpt', 'grok', 'gemini', 'deepseek'], multi_msg
+        assert page.evaluate('window.__permRequests') == 0
+        assert '四个 AI 并发提问测试' in page.evaluate('window.__copiedTexts')
+        expect(page.locator('body')).to_contain_text('已向 4 个 AI 平台打开页面')
+        requested = worker.evaluate('self.requestedTabs')
+        encoded = quote('四个 AI 并发提问测试')
+        assert [tab['url'] for tab in requested] == [
+            f'https://chatgpt.com/?q={encoded}', f'https://grok.com/?q={encoded}',
+            'https://gemini.google.com/app', 'https://chat.deepseek.com/'
+        ]
+        assert all(not tab['active'] for tab in requested)
+        verify_background_tabs(page, initial_ids, 4)
+        page.locator('[data-multi-ai-targets]').get_by_role('button', name='Grok').click()
+        wait_js(page, """async () => (await chrome.storage.local.get('qipage_user_config'))
+            .qipage_user_config?.multiEngineTargets?.join() === 'chatgpt,gemini,deepseek'""")
+        ta.fill('subset')
+        ta.press('Enter')
+        expect(page.locator('body')).to_contain_text('已向 3 个 AI 平台打开页面')
+        assert page.evaluate('window.__multiCalls[1].targets') == ['chatgpt', 'gemini', 'deepseek']
+        verify_background_tabs(page, initial_ids, 7)
+        assert page.evaluate('window.__permRequests') == 0
+
+        multi_sw.click()
+        expect(multi_sw).to_have_attribute('aria-checked', 'false')
+        page.locator('[aria-label="选择搜索引擎或 AI 助手"]').get_by_role('radio', name='默认搜索').click()
+        settle(page, 180)
+
+        # Legacy google search history compatibility
         page.evaluate("""async () => {
             await chrome.storage.local.set({
                 qipage_search_history: [
-                    { id: 'h1', query: 'Liquid Glass WebGL2', engine: 'chatgpt', multiEngine: true, searchedAt: Date.now() - 60000 },
-                    { id: 'h2', query: 'Chrome MV3', engine: 'google', multiEngine: false, searchedAt: Date.now() - 120000 }
+                    { id: 'h1', query: 'Legacy Google History', engine: 'google', multiEngine: false, searchedAt: Date.now() - 60000 }
                 ]
             });
         }""")
         settle(page, 250)
-        ta = page.locator('section[aria-label="液态多维指令中枢"] textarea').first
-        h0 = ta.bounding_box()['height']
-        ta.click()
-        ta.fill('第一行问题\n第二行补充说明\n第三行要求')
-        settle(page, 200)
-        assert ta.bounding_box()['height'] > h0 + 20
-        multi_sw = page.locator('[role="switch"][aria-label="多引擎并发搜索"]')
-        multi_sw.click()
-        expect(multi_sw).to_have_attribute('aria-checked', 'true')
         page.locator('button[aria-label="搜索历史"]').click()
         expect(page.locator('[aria-label="最近搜索历史"]')).to_be_visible()
-        assert page.locator('[aria-label="搜索历史列表"] [role="option"]').count() == 2
-        page.locator('button[aria-label="清空输入"]').click()
-        assert ta.input_value() == ''
-        multi_sw.click()
-        expect(multi_sw).to_have_attribute('aria-checked', 'false')
-        page.keyboard.press('Escape')
+        expect(page.locator('[aria-label="搜索历史列表"]')).to_contain_text('Legacy Google History')
+        expect(page.locator('[aria-label="搜索历史列表"]')).to_contain_text('默认搜索')
         page.mouse.click(720, 860)
-        settle(page, 250)
-        passed('adaptive multiline textarea, inline history popover & multi-engine switch')
+        settle(page, 180)
+        passed('default search via chrome.search.query, AI Scheme A single/multi dispatch & legacy history compat')
+        verify_ai_tabs(page)
 
-        # 3. Direct 1-click open weather clock -> 440px single-card WeatherDialog + collapsed search + zero-overflow sun arc
-        page.locator('header button').first.click()
-        wait_js(page, "(() => { const d = document.querySelector('[role=dialog]'); return Boolean(d && getComputedStyle(d).opacity === '1' && d.getBoundingClientRect().width >= 435); })()")
-        assert page.locator('input[aria-label="搜索天气城市"]').count() == 0
+        # 3. WeatherDialog: local-only typing (0 network), Enter -> Open-Meteo Geocoding, CC BY 4.0 attribution & select city
+        weather_trigger.click()
+        wait_js(page, "Boolean(document.querySelector('[role=dialog]'))")
+        dlg = page.locator('[role="dialog"]').first
+        expect(dlg).to_contain_text('Open-Meteo (CC BY 4.0)')
+        city_input = dlg.locator('input[aria-label="搜索天气城市"]')
+        expect(city_input).to_be_visible()
+        city_input.fill('杭州')
+        settle(page, 400)
+        assert len(open_meteo_geo_requests) == 0, 'Typing in weather city input must not call external geocoding API'
+        assert len(nominatim_requests) == 0
+        expect(dlg.locator('[aria-label="城市搜索结果"]')).to_contain_text('杭州')
+
+        city_input.dispatch_event('keydown', {'key': 'Enter', 'isComposing': True})
+        assert not open_meteo_geo_requests
+        with page.expect_request('https://geocoding-api.open-meteo.com/**'):
+            city_input.press('Enter')
+        expect(dlg.locator('[aria-label="城市搜索结果"]')).to_contain_text('杭锦后旗')
+        assert len(open_meteo_geo_requests) == 1, open_meteo_geo_requests
+        assert len(nominatim_requests) == 0
+        dlg.locator('[aria-label="城市搜索结果"] button').first.click()
+        wait_js(page, "document.querySelector('[data-qipage-weather-trigger]')?.innerText.includes('杭州')")
+        assert len(open_meteo_forecast_requests) >= 1
         arc_ok = page.evaluate("""() => {
-            const dlg = document.querySelector('[role="dialog"]');
-            const svg = [...dlg.querySelectorAll('svg')].find(s => s.getAttribute('viewBox') === '0 0 144 28');
+            const d = document.querySelector('[role="dialog"]');
+            const svg = [...d.querySelectorAll('svg')].find(s => s.getAttribute('viewBox') === '0 0 144 28');
             if (!svg) return false;
             const r = svg.getBoundingClientRect(), p = svg.parentElement.getBoundingClientRect();
             return r.top >= p.top - 1 && r.bottom <= p.bottom + 1 && r.left >= p.left - 1 && r.right <= p.right + 1;
         }""")
         assert arc_ok, 'Sunrise/sunset cosine arc must stay strictly inside its container'
-        page.locator('button[aria-label="搜索并切换城市"]').click()
-        expect(page.locator('input[aria-label="搜索天气城市"]')).to_be_visible()
-        page.locator('button[aria-label="关闭天气窗口"]').click()
-        settle(page, 400)
-        passed('direct 1-click 440px WeatherDialog, collapsed city search & contained sun arc')
+        assert page.evaluate('window.__geoCalls') == 0
+        locate = dlg.get_by_role('button', name='重新定位当前位置')
+        locate.click()
+        expect(page.locator('body')).to_contain_text('定位权限未开启')
+        expect(weather_trigger).to_contain_text('杭州')
+        assert page.evaluate('window.__geoCalls') == 1
+        page.evaluate('window.__mockGeoPosition = {latitude: 35.6871, longitude: 139.6982}')
+        locate.click()
+        expect(weather_trigger).to_contain_text('东京')
+        assert page.evaluate('window.__geoCalls') == 2
+        params = parse_qs(urlsplit(open_meteo_forecast_requests[-1]).query)
+        assert params['latitude'] == ['35.6871'] and params['longitude'] == ['139.6982']
+        assert len(open_meteo_geo_requests) == 1 and not nominatim_requests
+        dlg.locator('button[aria-label="关闭天气窗口"]').click()
+        settle(page, 350)
+        passed('WeatherDialog local typing, explicit geocoding, CC BY 4.0, manual location denial and offline city resolution')
 
-        # 4. SettingsInspector: pure title, soft-mist (10 presets + dual switches), legacy silk (7), solid, wallpaper, QWeather & layout
+        # 4. SettingsInspector: bookmark bar FAQ, backup export strips plaintext QWeather API key, layout & theme
         page.get_by_role('button', name='打开完整设置').click()
         settle(page, 450)
         inspector = page.locator('aside[aria-label="设置检查器"]')
         expect(inspector).to_be_visible()
         assert round(inspector.bounding_box()['width']) == 420
-        assert inspector.locator('h2').inner_text().strip() == '启页设置'
-        assert '光学工作台' not in inspector.inner_text() and '光学舞台网格' not in inspector.inner_text()
-        assert inspector.locator('[role="group"][aria-label="柔雾背景画廊"] button').count() == 10
-        mist_canvas = page.locator('canvas[data-qipage-soft-mist]')
-        expect(mist_canvas).to_be_visible()
-        mist_dims = mist_canvas.evaluate('el => ({ w: el.width, h: el.height, preset: el.dataset.mistPreset, breathing: el.dataset.mistBreathing, pointer: el.dataset.mistPointer })')
-        assert max(mist_dims['w'], mist_dims['h']) <= 240, mist_dims
-        assert mist_dims['preset'] == 'glacier-mist' and mist_dims['breathing'] == 'on' and mist_dims['pointer'] == 'on', mist_dims
+        assert inspector.locator('h2').inner_text().strip() == '设置'
+        verify_settings_nav(page)
+        expect(inspector).to_contain_text('Chrome 148+')
+        expect(inspector).to_contain_text('Shift + B')
 
-        inspector.get_by_role('button', name='珊瑚晓').click()
-        settle(page, 250)
-        assert stored(page)['bgType'] == 'mist' and stored(page)['bgMistPreset'] == 'coral-dawn'
-        assert mist_canvas.get_attribute('data-mist-preset') == 'coral-dawn'
-
-        # Independent switches: turn off breathing -> stays mounted for cursor follow; turn off both -> canvas fully unmounted
-        breathing_switch = inspector.locator('[data-mist-toggle="breathing"] [role="switch"]')
-        cursor_switch = inspector.locator('[data-mist-toggle="cursor-follow"] [role="switch"]')
-        breathing_switch.click()
-        settle(page, 200)
-        assert mist_canvas.get_attribute('data-mist-breathing') == 'off'
-        assert mist_canvas.get_attribute('data-mist-pointer') == 'on'
-        cursor_switch.click()
-        settle(page, 200)
-        assert page.locator('canvas[data-qipage-soft-mist]').count() == 0
-        breathing_switch.click()
-        cursor_switch.click()
-        settle(page, 220)
-        expect(page.locator('canvas[data-qipage-soft-mist]')).to_be_visible()
-
-        # Legacy 7 silk gradients preserved under「丝绸」category
-        bg_tabs = inspector.locator('[aria-label="背景类型"]')
-        bg_tabs.get_by_role('radio', name='丝绸').click()
-        settle(page, 200)
-        assert inspector.locator('[role="group"][aria-label="丝绸背景画廊"] button').count() == 7
-        inspector.get_by_role('button', name='极光').click()
-        settle(page, 250)
-        assert stored(page)['bgType'] == 'gradient'
-        assert page.locator('canvas[data-qipage-soft-mist]').count() == 0
-
-        # Solid category (custom color + default solid)
-        bg_tabs.get_by_role('radio', name='纯色').click()
-        settle(page, 200)
-        inspector.locator('#qipage-custom-color').fill('#020617')
-        inspector.locator('#qipage-custom-color').dispatch_event('input')
-        settle(page, 250)
-
-        # Wallpaper category (upload, reuse after switching away)
-        bg_tabs.get_by_role('radio', name='壁纸').click()
-        settle(page, 200)
-        inspector.locator('input[type="file"][accept*="image"]').set_input_files({
-            'name': 'wallpaper.png',
-            'mimeType': 'image/png',
-            'buffer': png(800, '#c2410c'),
-        })
-        wait_js(page, "Boolean(document.querySelector('[data-qipage-stage] img')?.src?.startsWith('blob:'))")
-        revision = stored(page)['wallpaperRevision']
-        assert revision and page.evaluate("Boolean(localStorage.getItem('qipage_wallpaper_preview_v1'))")
-        bg_tabs.get_by_role('radio', name='纯色').click()
-        settle(page, 180)
-        inspector.get_by_role('button', name='默认纯色').click()
-        settle(page, 200)
-        bg_tabs.get_by_role('radio', name='壁纸').click()
-        settle(page, 180)
-        inspector.get_by_role('button', name='复用已存壁纸').click()
-        wait_js(page, "Boolean(document.querySelector('[data-qipage-stage] img')?.src?.startsWith('blob:'))")
-        assert stored(page)['wallpaperRevision'] == revision
-        bg_tabs.get_by_role('radio', name='柔雾').click()
-        settle(page, 180)
-        inspector.get_by_role('button', name='冰川雾').click()
-        settle(page, 200)
-
-        adv = inspector.get_by_text('高级数据源配置')
+        # Configure QWeather credentials so we can verify export strips the plaintext API key
+        adv = inspector.get_by_test_id('settings-weather-source')
         adv.scroll_into_view_if_needed()
         adv.click()
-        settle(page, 350)
+        settle(page, 300)
         inspector.locator('[aria-label="气象数据源"]').get_by_role('radio', name='和风天气').click()
         settle(page, 180)
-        inspector.get_by_role('button', name='保存并应用').click()
-        expect(inspector).to_contain_text('API Key')
-        assert stored(page).get('weatherProvider') == 'open-meteo'
-
         inspector.locator('input[placeholder="输入 API Key"]').fill('fixture-key')
         inspector.locator('input[placeholder*="qweatherapi.com"]').fill('fixture.xy.qweatherapi.com')
         inspector.get_by_role('button', name='保存并应用').click()
-        wait_js(page, "async () => (await chrome.storage.local.get('qipage_user_config')).qipage_user_config.weatherProvider === 'qweather'")
+        wait_js(page, "async () => (await chrome.storage.local.get('qipage_user_config')).qipage_user_config?.weatherProvider === 'qweather'")
         assert len(q_requests) >= 1
+
+        inspector.get_by_test_id('settings-nav-data').click()
+        expect(inspector.get_by_test_id('settings-nav-data')).to_have_attribute('aria-current', 'location')
+        expect(inspector.get_by_role('button', name='导入配置')).to_be_in_viewport()
+        expect(inspector).to_contain_text('导出配置不含和风天气 API Key')
+        with page.expect_download() as dl_info:
+            inspector.get_by_role('button', name='导出配置').click()
+        dl = dl_info.value
+        assert dl.suggested_filename == f'qi-config-{date.today().isoformat()}.json', dl.suggested_filename
+        export_text = Path(dl.path()).read_text(encoding='utf-8')
+        exported = json.loads(export_text)
+        assert exported['app'] == 'qipage' and 'webSearchProvider' not in exported['config']
+        assert exported['config']['searchTabsEnabled'] is True
+        assert exported['config']['enabledAiServices'] == ['chatgpt', 'grok', 'gemini', 'deepseek']
+        assert exported['config']['qweatherApiKey'] == ''
+        assert 'fixture-key' not in export_text
+        assert 'resultViewPreferences' not in exported and 'Legacy Google History' not in export_text
+        assert exported['config']['multiEngineTargets'] == ['chatgpt', 'gemini', 'deepseek']
+
+        # Switch back to Open-Meteo cleanly
         inspector.locator('[aria-label="气象数据源"]').get_by_role('radio', name='Open-Meteo').click()
         inspector.get_by_role('button', name='保存并应用').click()
-        wait_js(page, "async () => (await chrome.storage.local.get('qipage_user_config')).qipage_user_config.weatherProvider === 'open-meteo'")
+        wait_js(page, "async () => (await chrome.storage.local.get('qipage_user_config')).qipage_user_config?.weatherProvider === 'open-meteo'")
 
-        size_grp = inspector.locator('[aria-label="图标大小"]')
-        size_grp.scroll_into_view_if_needed()
-        inspector.locator('[aria-label="网格密度"]').get_by_role('radio', name='紧凑').click()
-        settle(page, 180)
-        assert stored(page)['layout']['columns'] == 8
-        size_grp.get_by_role('radio', name='大').click()
-        inspector.locator('[aria-label="圆角风格"]').get_by_role('radio', name='圆形').click()
-        settle(page, 180)
-        assert stored(page)['layout']['iconSize'] == 68 and stored(page)['layout']['iconRadius'] == 50
+        # Soft-mist preset + switches
+        inspector.get_by_role('button', name='珊瑚晓').scroll_into_view_if_needed()
+        inspector.get_by_role('button', name='珊瑚晓').click()
+        settle(page, 220)
+        assert stored(page)['bgMistPreset'] == 'coral-dawn'
 
-        page.evaluate("""async () => {
-            const key = 'qipage_user_config';
-            const cfg = (await chrome.storage.local.get(key))[key];
-            await chrome.storage.local.set({ [key]: { ...cfg, layout: { iconSize: 68, iconRadius: 50, rows: 1, columns: 2 } } });
-        }""")
-        settle(page, 250)
-        page.screenshot(path=str(ARTIFACTS / 'settings.png'))
         page.keyboard.press('Escape')
         expect(inspector).not_to_be_visible()
-        assert page.locator('[aria-label="快捷方式分页"] [role="radio"]').count() == 3
-        passed('SettingsInspector streamlined UI, silk/wallpaper, QWeather header auth & legacy 1x2 pagination')
-
-        # 5. Narrow 390px & 320px viewport: no overflow & no header overlap
-        for w in [390, 320]:
-            page.set_viewport_size({'width': w, 'height': 844})
-            settle(page, 350)
-            metrics = page.evaluate("""() => {
-                const header = document.querySelector('header');
-                const l = header?.children[0]?.getBoundingClientRect();
-                const r = header?.children[1]?.getBoundingClientRect();
-                return {
-                    noOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
-                    gap: l && r ? Math.round(r.left - l.right) : 0,
-                };
-            }""")
-            assert metrics['noOverflow'], f'Horizontal overflow at {w}px'
-            assert metrics['gap'] >= 8, f'Header overlap at {w}px: gap={metrics["gap"]}'
-        page.set_viewport_size({'width': 1440, 'height': 900})
-        settle(page, 300)
-        passed('390px & 320px narrow viewport zero overflow and zero header overlap')
-
-        # 6. Keyboard sort confirm & Escape cancel
-        page.locator('[data-shortcut-id] a').first.focus()
-        page.keyboard.press('Space')
-        page.keyboard.press('ArrowRight')
-        page.keyboard.press('Space')
         settle(page, 250)
-        assert [s['name'] for s in stored(page)['shortcuts'][:2]] == ['GitHub', 'Google']
-        before_cancel = stored(page)['shortcuts']
-        page.locator('[data-shortcut-id] a').first.focus()
-        page.keyboard.press('Space')
-        page.keyboard.press('ArrowRight')
-        page.keyboard.press('Escape')
-        settle(page, 200)
-        assert stored(page)['shortcuts'] == before_cancel
-        passed('keyboard shortcut reorder confirm and Escape cancel')
+        passed('SettingsInspector FAQ, backup export strips plaintext QWeather API key & soft-mist switch')
 
-        # 7. Multi-tab theme & storage sync
-        second = context.new_page()
-        second.goto(url, wait_until='domcontentloaded')
-        second.wait_for_selector('[data-shortcut-id]')
-        settle(second, 250)
-        page.locator('[data-qipage-theme-toggle]').click()
-        wait_theme(page, 'dark')
-        wait_js(second, "document.documentElement.dataset.theme === 'dark'")
-        second.close()
-        page.locator('[data-qipage-theme-toggle]').click()
-        wait_theme(page, 'light')
-        passed('multi-tab theme and storage synchronization')
-
-        # 8. ShortcutEditorDialog: zero horizontal clipping, 15,705 offline library & fixture icon discovery
+        # 5. Shortcut creation with FixtureServer icon discovery + keyboard reorder
         page.evaluate("""() => {
             window.__allow = true; window.__grants = new Set();
             chrome.permissions.request = async ({ origins }) => { if (!window.__allow) return false; origins.forEach(o => window.__grants.add(o)); return true; };
             chrome.permissions.contains = async ({ origins }) => origins.every(o => window.__grants.has(o));
         }""")
         page.get_by_role('button', name='添加快捷方式').click()
-        wait_js(page, "(() => { const d = document.querySelector('[role=dialog]'); return Boolean(d && getComputedStyle(d).opacity === '1' && d.getBoundingClientRect().width >= 520); })()")
-        dlg = page.locator('[role="dialog"]').first
-
-        dlg.get_by_role('radio', name='离线图标').click()
-        settle(page, 650)
-        assert dlg.locator('img[src^="data:image/svg+xml"]').count() == 72
-        no_h_clip = page.evaluate("""() => {
-            const sc = document.querySelector('[role="dialog"] form > div');
-            return Boolean(sc && sc.scrollWidth <= sc.clientWidth && sc.scrollLeft === 0);
-        }""")
-        assert no_h_clip, 'ShortcutEditorDialog form must never scroll/clip horizontally'
-        dlg.locator('button[aria-haspopup="listbox"], [role="combobox"]').first.click()
-        settle(page, 300)
-        page.get_by_role('option', name='Phosphor').first.click()
-        settle(page, 550)
-        assert dlg.locator('img[src^="data:image/svg+xml"]').count() == 72
-
-        dlg.get_by_role('radio', name='智能获取').click()
-        settle(page, 250)
-        dlg.locator('input[placeholder*="网站名称"]').fill('Fixture official')
-        dlg.locator('input[placeholder*="网站地址"]').fill(site.origin + '/')
-        page.evaluate('window.__allow = false')
-        dlg.get_by_role('button', name='获取图标').click()
-        expect(dlg).to_contain_text('未授权')
-        page.evaluate('window.__allow = true')
-        dlg.get_by_role('button', name='获取图标').click()
-        expect(dlg.locator('button[title*="192×192"]').first).to_be_visible(timeout=15000)
-        dlg.locator('button[title*="192×192"]').first.click()
+        wait_js(page, "Boolean(document.querySelector('[role=dialog]'))")
+        sdlg = page.locator('[role="dialog"]').first
+        sdlg.get_by_role('radio', name='离线图标').click()
+        settle(page, 600)
+        assert sdlg.locator('img[src^="data:image/svg+xml"]').count() == 72
+        sdlg.get_by_role('radio', name='智能获取').click()
         settle(page, 200)
-        dlg.get_by_role('button', name='添加快捷方式').click()
-        dlg.wait_for(state='hidden', timeout=5000)
+        sdlg.locator('input[placeholder*="网站名称"]').fill('Fixture official')
+        sdlg.locator('input[placeholder*="网站地址"]').fill(site.origin + '/')
+        sdlg.get_by_role('button', name='获取图标').click()
+        expect(sdlg.locator('button[title*="192×192"]').first).to_be_visible(timeout=15000)
+        sdlg.locator('button[title*="192×192"]').first.click()
+        settle(page, 180)
+        sdlg.get_by_role('button', name='添加快捷方式').click()
+        sdlg.wait_for(state='hidden', timeout=5000)
         settle(page, 250)
         added = [s for s in stored(page)['shortcuts'] if s['name'] == 'Fixture official']
-        assert len(added) == 1 and added[0].get('customIcon', '').startswith('data:image/'), added
-        custom_icon = added[0]['customIcon']
-        passed('ShortcutEditorDialog zero-clipping layout, offline library GlassSelect & fixture discovery')
+        assert len(added) == 1 and added[0].get('customIcon', '').startswith('data:image/')
 
-        # 9. Config migration export + invalid JSON rejection + GlassSlideToConfirm restore
-        page.evaluate("""async () => {
-            const key = 'qipage_user_config';
-            const cur = (await chrome.storage.local.get(key))[key];
-            await chrome.storage.local.set({ [key]: { ...cur, theme: 'dark', bgType: 'gradient', multiEngineShortcut: 'Alt + M' } });
-            localStorage.setItem('qipage_result_view_preferences', JSON.stringify({ width: 1040, height: 560, fontSize: 16 }));
-        }""")
-        page.reload(wait_until='domcontentloaded')
-        page.wait_for_selector('[data-shortcut-id]')
-        settle(page, 450)
-        page.get_by_role('button', name='打开完整设置').click()
-        settle(page, 400)
-        inspector = page.locator('aside[aria-label="设置检查器"]')
-        mig = inspector.get_by_text('导出与导入配置备份')
-        mig.scroll_into_view_if_needed()
-        mig.click()
-        settle(page, 350)
-        with page.expect_download() as dl_info:
-            inspector.get_by_role('button', name='导出配置').click()
-        dl = dl_info.value
-        assert dl.suggested_filename.startswith('qipage-config-') and dl.suggested_filename.endswith('.json')
-        export_path = Path(dl.path())
-        exported = json.loads(export_path.read_text(encoding='utf-8'))
-        assert exported['app'] == 'qipage' and exported['schemaVersion'] == 1
-        assert exported['config']['multiEngineShortcut'] == 'Alt + M'
-        assert any(s.get('customIcon') == custom_icon for s in exported['config']['shortcuts'])
-
-        page.evaluate("""async () => {
-            const key = 'qipage_user_config';
-            const cur = (await chrome.storage.local.get(key))[key];
-            await chrome.storage.local.set({ [key]: { ...cur, theme: 'light', bgType: 'solid', multiEngineShortcut: 'Tab + Tab', shortcuts: [{ id: 'sc_temp', name: 'TempOnly', url: 'https://temp.example', createdAt: 1 }] } });
-        }""")
-        page.reload(wait_until='domcontentloaded')
-        page.wait_for_selector('[data-shortcut-id]')
-        settle(page, 400)
-        assert [s['name'] for s in stored(page)['shortcuts']] == ['TempOnly']
-        page.get_by_role('button', name='打开完整设置').click()
-        settle(page, 400)
-        inspector = page.locator('aside[aria-label="设置检查器"]')
-        inspector.locator('input[type="file"][accept*=".json"]').set_input_files({
-            'name': 'broken.json',
-            'mimeType': 'application/json',
-            'buffer': b'{not-json',
-        })
-        settle(page, 350)
-        assert page.get_by_text('确认覆盖导入配置？').count() == 0
-        assert [s['name'] for s in stored(page)['shortcuts']] == ['TempOnly']
-
-        inspector.locator('input[type="file"][accept*=".json"]').set_input_files(str(export_path))
-        expect(page.get_by_text('确认覆盖导入配置？')).to_be_visible()
-        slider = page.locator('[role="alertdialog"] [role="slider"], [role="dialog"] [role="slider"]').first
-        slider.focus()
-        page.keyboard.press('End')
-        wait_js(page, "async () => (await chrome.storage.local.get('qipage_user_config')).qipage_user_config.multiEngineShortcut === 'Alt + M'")
-        wait_js(page, "!document.documentElement.hasAttribute('data-sweep')", timeout=10)
-        restored = stored(page)
-        assert restored['theme'] == 'dark' and restored['bgType'] == 'gradient'
-        assert any(s.get('customIcon') == custom_icon for s in restored['shortcuts'])
-        page.keyboard.press('Escape')
-        expect(inspector).not_to_be_visible()
-        settle(page, 200)
-        passed('config migration export, invalid JSON rejection & GlassSlideToConfirm full restore')
-
-        # 10. MultiEngineStudio: shortcuts above studio, 2 views [对比 | 精读], inline A-/14px/A+, single Gemini CTA & collapsed island
-        tab_id = page.evaluate("async () => (await chrome.tabs.getCurrent())?.id")
-        mock_batch = build_mock_batch(tab_id)
-        batch_key = f"qipage_result_batch_{mock_batch['batchId']}"
-        page.evaluate(f"async () => {{ await chrome.storage.session.set({{ {json.dumps(batch_key)}: {json.dumps(mock_batch)} }}); }}")
-        page.reload(wait_until='domcontentloaded')
-        page.wait_for_selector('section[aria-label="多引擎并发结果工作区"]')
-        settle(page, 450)
-        studio = page.locator('section[aria-label="多引擎并发结果工作区"]')
-        assert studio.locator('article[data-engine]').count() == 5
-        assert studio.locator('[aria-label="多引擎结果视图模式"] [role="radio"]').count() == 2
-        assert 'LIVE' not in studio.inner_text()
-        assert studio.get_by_text('打开 Gemini 继续').count() == 1
-        above = page.evaluate("""() => {
-            const sc = document.querySelector('[data-shortcut-id]')?.closest('section')?.getBoundingClientRect();
-            const st = document.querySelector('section[aria-label="多引擎并发结果工作区"]')?.getBoundingClientRect();
-            return Boolean(sc && st && sc.bottom <= st.top + 8);
-        }""")
-        assert above, 'CrystalShortcutDock must stay above MultiEngineStudio'
-        studio.locator('button[aria-label="增大阅读字号"]').click()
-        settle(page, 120)
-        assert '17' in studio.locator('button[aria-label*="当前字号"]').first.inner_text()
-        studio.locator('button[aria-label*="当前字号"]').first.click()
-        settle(page, 120)
-        assert '14' in studio.locator('button[aria-label*="当前字号"]').first.inner_text()
-        studio.get_by_role('radio', name='精读').click()
+        before_names = [s['name'] for s in stored(page)['shortcuts'][:2]]
+        page.locator('[data-shortcut-id] a').first.focus()
+        page.keyboard.press('Space')
+        page.keyboard.press('ArrowRight')
+        page.keyboard.press('Space')
         settle(page, 250)
-        expect(studio.locator('article[aria-label*="精读内容"]')).to_be_visible()
-        studio.get_by_role('button', name='收起结果工作区').click()
-        settle(page, 300)
-        expect(page.locator('[aria-label="已收起的多引擎结果"]')).to_be_visible()
-        page.evaluate(f"async () => {{ await chrome.storage.session.remove({json.dumps(batch_key)}); }}")
-        passed('MultiEngineStudio Compare/Focus 2-view, inline font controls, shortcuts-above-studio & collapsed island')
+        after_names = [s['name'] for s in stored(page)['shortcuts'][:2]]
+        assert after_names == [before_names[1], before_names[0]], (before_names, after_names)
+        passed('shortcut offline library, fixture icon discovery & keyboard reorder')
 
-        # 11. First-paint RAF stability on chrome://newtab/ for light & dark (via real Settings UI)
-        frames = []
+        # 6. First-paint RAF stability on chrome://newtab/ for light & dark (zero flash)
         for theme, label in [('light', '浅色'), ('dark', '深色')]:
             page.get_by_role('button', name='打开完整设置').click()
             settle(page, 350)
             inspector = page.locator('aside[aria-label="设置检查器"]')
-            inspector.locator('[aria-label="背景类型"]').get_by_role('radio', name='柔雾').click()
-            settle(page, 180)
-            inspector.get_by_role('button', name='冰川雾').click()
-            settle(page, 180)
             inspector.locator('[aria-label="主题模式"]').get_by_role('radio', name=label).click()
             wait_theme(page, theme)
             page.keyboard.press('Escape')
             expect(inspector).not_to_be_visible()
             settle(page, 180)
-            for attempt in range(2):
+            for _ in range(2):
                 fresh = context.new_page()
                 fresh.add_init_script("""(() => {
                     window.__paint = [];
@@ -641,41 +947,42 @@ with TemporaryDirectory(prefix='qipage-qa-') as profile, FixtureServer() as site
                 wait_js(fresh, 'window.__paint.length >= 10')
                 samples = fresh.evaluate('window.__paint')
                 assert all(x['theme'] == theme for x in samples), samples
-                frames.append({'theme': theme, 'attempt': attempt, 'samples': samples})
                 fresh.close()
-        (ARTIFACTS / 'first-paint.json').write_text(json.dumps(frames, ensure_ascii=False, indent=2))
         passed('chrome://newtab/ first 10 RAF frames retain light/dark theme without flash')
 
         assert not errors, errors
         assert not console_errors, console_errors
+        assert len(nominatim_requests) == 0, nominatim_requests
 
-        # 12. Browser restart preserves config and saved icon
+        # 7. Browser restart persistence
         preserved = stored(page)
         context.close()
         context = p.chromium.launch_persistent_context(profile, **launch)
+        context.add_init_script(geo_stub)
         context.route('**/*', route_handler)
         page = context.new_page()
         page.goto(url, wait_until='domcontentloaded')
         page.wait_for_selector('[data-shortcut-id]')
         assert stored(page) == preserved
-        passed('browser restart preserves v3.0.0 config, order and selected icon')
+        expect(page.locator('[data-qipage-weather-trigger]')).to_contain_text('东京')
+        assert page.evaluate('window.__geoCalls') == 0
+        page.locator('[data-multi-engine-toggle]').click()
+        expect(page.locator('[data-multi-ai-targets] [aria-pressed=true]')).to_have_count(3)
+        passed('browser restart preserves v3.3.0 config, shortcuts and order')
     finally:
         context.close()
-        (ARTIFACTS / 'results.json').write_text(
-            json.dumps(
-                {
-                    'version': version,
-                    'passed': results,
-                    'pageErrors': errors,
-                    'consoleErrors': console_errors,
-                    'limitations': [
-                        'Native Chrome permission accept/deny dialogs use a fixture double.',
-                        'MultiEngineStudio uses a local chrome.storage.session mock batch; zero real AI traffic.',
-                    ],
-                },
-                ensure_ascii=False,
-                indent=2,
+        if ARTIFACTS:
+            (ARTIFACTS / 'results.json').write_text(
+                json.dumps(
+                    {
+                        'version': version,
+                        'passed': results,
+                        'pageErrors': errors,
+                        'consoleErrors': console_errors,
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                )
             )
-        )
 
 print('COMPLETED', len(results), 'checks')

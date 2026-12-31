@@ -12,6 +12,8 @@ import { useGlassCanvas } from './glass/useGlassCanvas'
 import { focusRing, useSyncedState, type Theme } from './shared'
 
 export type SwitchProps = {
+  'aria-label'?: string
+  'data-testid'?: string
   checked?: boolean
   onChange?: (checked: boolean) => void
   label?: string
@@ -40,6 +42,8 @@ const heights = { sm: 22, md: 28, lg: 36 }
 const FLICK = { speed: 0.11, window: 80 }
 
 export function Switch({
+  'aria-label': ariaLabel,
+  'data-testid': testId,
   checked = false,
   onChange,
   label = 'Notifications',
@@ -160,6 +164,8 @@ export function Switch({
   const control = (
     <SwitchControl
       id={id}
+      aria-label={ariaLabel}
+      data-testid={testId}
       checked={on}
       // Pointer presses toggle on pointerup; keyboard and label clicks only arrive here.
       onCheckedChange={(next, details) => {

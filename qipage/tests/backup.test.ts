@@ -32,11 +32,12 @@ function sampleConfig(overrides: Partial<UserConfig> = {}): UserConfig {
     wallpaperRevision: 'rev-local-only-123',
     layout: { iconSize: 68, iconRadius: 50, rows: 4, columns: 8 },
     multiEngineShortcut: 'Alt + M',
+    multiEngineTargets: ['chatgpt', 'deepseek'],
     searchHistoryEnabled: false,
     weatherEnabled: true,
-    weatherProvider: 'qweather',
-    qweatherApiKey: 'qw-test-secret-key',
-    qweatherApiHost: 'demo.xy.qweatherapi.com',
+    weatherProvider: 'open-meteo',
+    qweatherApiKey: '',
+    qweatherApiHost: '',
     shortcuts: [
       {
         id: 'sc_custom_1',
@@ -61,22 +62,54 @@ function sampleConfig(overrides: Partial<UserConfig> = {}): UserConfig {
 }
 
 describe('config backup export & import', () => {
-  it('round-trips full config, QWeather credentials, custom shortcuts/icons, location and result prefs without wallpaper revision', () => {
+  it('keeps the qipage backup identifier and distinguishes absent, empty and filtered AI tabs', () => {
+    const payload = createBackupPayload({
+      config: sampleConfig({ searchTabsEnabled: false, enabledAiServices: [] }),
+      customLocation: null, appVersion: '3.3.0'
+    });
+    expect(payload.app).toBe('qipage');
+    expect(payload.config).toMatchObject({ searchTabsEnabled: false, enabledAiServices: [] });
+    expect(parseBackupJson(serializeBackup(payload)).config).toMatchObject({
+      searchTabsEnabled: false, enabledAiServices: [], multiEngineTargets: ['chatgpt', 'deepseek']
+    });
+    delete payload.config.searchTabsEnabled;
+    delete payload.config.enabledAiServices;
+    const legacy = parseBackupJson(serializeBackup(payload)).config;
+    expect(legacy).toMatchObject({
+      searchTabsEnabled: true, enabledAiServices: ['chatgpt', 'grok', 'gemini', 'deepseek']
+    });
+    expect(legacy.shortcuts).toEqual(payload.config.shortcuts);
+    const parse = (fields: object) => parseBackupJson(JSON.stringify({
+      ...payload, config: { ...payload.config, ...fields }
+    })).config;
+    expect(parse({ enabledAiServices: ['gemini', 'chatgpt', 'google', 'gemini', null] }).enabledAiServices)
+      .toEqual(['chatgpt', 'gemini']);
+    expect(parse({ enabledAiServices: ['other'] }).enabledAiServices).toEqual([]);
+    expect(() => parse({ enabledAiServices: 'grok' })).toThrow('标签列表格式无效');
+    expect(() => parse({ searchTabsEnabled: 'false' })).toThrow('标签开关格式无效');
+  });
+
+  it('round-trips config, shortcuts/icons, multiEngineTargets and location while stripping plaintext QWeather API key on export', () => {
     const now = new Date(2026, 11, 7, 16, 45, 0);
     const payload = createBackupPayload({
-      config: sampleConfig(),
+      config: sampleConfig({
+        weatherProvider: 'qweather',
+        qweatherApiKey: 'qw-test-secret-key',
+        qweatherApiHost: 'demo.xy.qweatherapi.com'
+      }),
       customLocation: { city: '深圳南山', lat: 22.5333, lon: 113.9304 },
-      resultViewPreferences: { width: 1080, height: 640, fontSize: 16 },
-      appVersion: '2.3.0',
+      appVersion: '3.3.0',
       now
     });
 
     expect(payload.app).toBe(BACKUP_APP);
     expect(payload.schemaVersion).toBe(BACKUP_SCHEMA_VERSION);
     expect(payload.config.wallpaperRevision).toBeUndefined();
-    expect(createBackupFilename(now)).toBe('qipage-config-20261207-1645.json');
+    expect(payload.config.qweatherApiKey).toBe('');
+    expect(createBackupFilename(now)).toBe('qi-config-2026-12-07.json');
 
     const json = serializeBackup(payload);
+    expect(json).not.toContain('qw-test-secret-key');
     const imported = parseBackupJson(json, { hasLocalWallpaper: false });
 
     expect(imported.config).toMatchObject({
@@ -89,10 +122,11 @@ describe('config backup export & import', () => {
       bgMaskOpacity: 35,
       layout: { iconSize: 68, iconRadius: 50, rows: 4, columns: 8 },
       multiEngineShortcut: 'Alt + M',
+      multiEngineTargets: ['chatgpt', 'deepseek'],
       searchHistoryEnabled: false,
       weatherEnabled: true,
-      weatherProvider: 'qweather',
-      qweatherApiKey: 'qw-test-secret-key',
+      weatherProvider: 'open-meteo',
+      qweatherApiKey: '',
       qweatherApiHost: 'demo.xy.qweatherapi.com'
     });
     expect(imported.config.shortcuts).toHaveLength(2);
@@ -110,24 +144,48 @@ describe('config backup export & import', () => {
       bgColor: 'transparent'
     });
     expect(imported.customLocation).toEqual({ city: '深圳南山', lat: 22.5333, lon: 113.9304 });
-    expect(imported.resultViewPreferences).toEqual({ width: 1080, height: 640, fontSize: 16 });
     expect(imported.summary).toMatchObject({
-      appVersion: '2.3.0',
+      appVersion: '3.3.0',
       shortcutCount: 2,
       customIconCount: 2,
-      hasQWeatherCredentials: true,
-      customLocationCity: '深圳南山',
-      hasResultViewPreferences: true,
-      warnings: []
+      hasQWeatherCredentials: false,
+      customLocationCity: '深圳南山'
     });
+    expect(imported.summary.warnings.some(w => w.includes('Open-Meteo'))).toBe(true);
+  });
+
+  it('remains backward compatible when importing legacy backups containing QWeather API key and resultViewPreferences', () => {
+    const legacyRaw = JSON.stringify({
+      app: BACKUP_APP,
+      schemaVersion: 1,
+      appVersion: '3.2.2',
+      exportedAt: '2026-12-07T08:00:00.000Z',
+      config: {
+        ...sampleConfig({
+          weatherProvider: 'qweather',
+          qweatherApiKey: 'qw-test-secret-key',
+          qweatherApiHost: 'demo.xy.qweatherapi.com'
+        }),
+        multiEngineTargets: ['google', 'grok']
+      },
+      customLocation: { city: '深圳南山', lat: 22.5333, lon: 113.9304 },
+      resultViewPreferences: { width: 1080, height: 640, fontSize: 16 }
+    });
+
+    const imported = parseBackupJson(legacyRaw, { hasLocalWallpaper: false });
+    expect(imported.config.weatherProvider).toBe('qweather');
+    expect(imported.config.qweatherApiKey).toBe('qw-test-secret-key');
+    expect(imported.config.qweatherApiHost).toBe('demo.xy.qweatherapi.com');
+    expect(imported.config.multiEngineTargets).toEqual(['grok']);
+    expect(imported.summary.hasQWeatherCredentials).toBe(true);
+    expect(imported.summary.warnings).toEqual([]);
   });
 
   it('downgrades image background to solid when target browser has no local wallpaper, and preserves local wallpaper when present', () => {
     const json = serializeBackup(createBackupPayload({
       config: sampleConfig({ bgType: 'image', theme: 'light' }),
       customLocation: null,
-      resultViewPreferences: {},
-      appVersion: '2.3.0'
+      appVersion: '3.3.0'
     }));
 
     const withoutWallpaper = parseBackupJson(json, { hasLocalWallpaper: false });
@@ -154,8 +212,7 @@ describe('config backup export & import', () => {
         qweatherApiKey: 'only-key',
         qweatherApiHost: 'evil.example.com'
       }),
-      customLocation: null,
-      resultViewPreferences: {}
+      customLocation: null
     });
 
     const parsed = parseBackupJson(badHost);
@@ -183,8 +240,7 @@ describe('config backup export & import', () => {
         bgGradientLight: 'linear-gradient(red, blue); background-image: url(https://evil.test)',
         bgColorLight: 'red; position:fixed'
       }),
-      customLocation: null,
-      resultViewPreferences: {}
+      customLocation: null
     });
     const parsed = parseBackupJson(injected);
     expect(parsed.config.bgGradientLight).toBe(DEFAULT_GRADIENTS_LIGHT[0]);
@@ -195,8 +251,7 @@ describe('config backup export & import', () => {
     const mistJson = serializeBackup(createBackupPayload({
       config: sampleConfig({ bgType: 'mist', bgMistPreset: 'coral-dawn' }),
       customLocation: null,
-      resultViewPreferences: {},
-      appVersion: '3.2.0'
+      appVersion: '3.3.0'
     }));
     const restored = parseBackupJson(mistJson);
     expect(restored.config.bgType).toBe('mist');
@@ -207,11 +262,10 @@ describe('config backup export & import', () => {
     const badMistJson = serializeBackup({
       app: BACKUP_APP,
       schemaVersion: 1,
-      appVersion: '3.2.0',
+      appVersion: '3.3.0',
       exportedAt: new Date().toISOString(),
       config: sampleConfig({ bgType: 'mist', bgMistPreset: 'unknown-mist' }),
-      customLocation: null,
-      resultViewPreferences: {}
+      customLocation: null
     });
     const sanitized = parseBackupJson(badMistJson);
     expect(sanitized.config.bgType).toBe('mist');
@@ -246,7 +300,6 @@ describe('config backup export & import', () => {
     expect(parsed.config.shortcuts[0].bgColor).toBeUndefined();
     expect(parsed.config.shortcuts[0].id).not.toBe(parsed.config.shortcuts[1].id);
     expect(parsed.customLocation).toBeNull();
-    expect(parsed.resultViewPreferences).toEqual({ width: 720, height: 1200, fontSize: 22 });
     expect(parsed.summary.warnings.some(w => w.includes('无效或非法网址'))).toBe(true);
     expect(parsed.summary.warnings.some(w => w.includes('自定义图标格式无效'))).toBe(true);
   });
@@ -255,15 +308,14 @@ describe('config backup export & import', () => {
     const emptyShortcuts = serializeBackup(createBackupPayload({
       config: sampleConfig({ shortcuts: [] }),
       customLocation: null,
-      resultViewPreferences: {},
-      appVersion: '2.3.0'
+      appVersion: '3.3.0'
     }));
     expect(parseBackupJson(emptyShortcuts).config.shortcuts).toEqual([]);
 
     expect(() => parseBackupJson('')).toThrow('为空');
     expect(() => parseBackupJson('{bad json')).toThrow('JSON');
-    expect(() => parseBackupJson(JSON.stringify({ app: 'other', schemaVersion: 1, config: { shortcuts: [] } }))).toThrow('启页配置文件');
-    expect(() => parseBackupJson(JSON.stringify({ app: BACKUP_APP, schemaVersion: 99, config: { shortcuts: [] } }))).toThrow('高于当前启页');
+    expect(() => parseBackupJson(JSON.stringify({ app: 'other', schemaVersion: 1, config: { shortcuts: [] } }))).toThrow('「启」配置文件');
+    expect(() => parseBackupJson(JSON.stringify({ app: BACKUP_APP, schemaVersion: 99, config: { shortcuts: [] } }))).toThrow('高于当前「启」');
     expect(() => parseBackupJson(JSON.stringify({ app: BACKUP_APP, schemaVersion: 1, config: { shortcuts: 'bad' } }))).toThrow('快捷方式格式无效');
     expect(() => parseBackupJson('x'.repeat(MAX_BACKUP_FILE_BYTES + 1))).toThrow('10MB');
   });

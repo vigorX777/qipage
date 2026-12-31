@@ -1,16 +1,16 @@
 import type {
+  AIService,
   BackgroundType,
-  MultiSearchBatch,
   SearchEngine,
   ShortcutItem,
   ThemeMode,
   UserConfig,
-  WeatherProviderType
+  WeatherProviderType,
+  WebSearchProvider
 } from '../types';
 import type { SearchHistoryEntry } from '../storage/search-history';
 import type { ParsedBackupImport } from '../storage/backup';
 import type { LocationResult, WeatherData } from '../utils/weather';
-import type { ResultViewPreferences } from './result-workspace';
 import type { ShortcutLayout } from '../utils/layout';
 
 /** Liquid Glass 动效节拍偏好（本机独立存储，不污染 UserConfig Schema） */
@@ -37,9 +37,6 @@ export const DEFAULT_OPTICAL_PREFS: OpticalPrefs = {
 
 /** 实际生效的深浅主题 */
 export type EffectiveTheme = 'light' | 'dark';
-
-/** 多引擎结果工作区三视图模式 */
-export type ResultViewMode = 'compare' | 'focus' | 'tiles';
 
 /** 快捷方式布局密度预设 */
 export type ShortcutDensityPreset = 'relaxed' | 'balanced' | 'compact';
@@ -75,13 +72,6 @@ export interface WeatherTestResult {
   message: string;
 }
 
-/** 批量刷新结果反馈 */
-export interface RefreshBatchOutcome {
-  success: boolean;
-  refreshed: number;
-  failed: number;
-}
-
 /** 单条壁纸状态 */
 export interface WallpaperState {
   objectUrl: string | null;
@@ -98,16 +88,6 @@ export interface WeatherState {
   customLocation: LocationResult | null;
 }
 
-/** 多引擎结果工作区运行时状态 */
-export interface ResultBatchState {
-  batch: MultiSearchBatch | null;
-  collapsed: boolean;
-  refreshing: boolean;
-  viewMode: ResultViewMode;
-  focusedEngine: SearchEngine;
-  preferences: ResultViewPreferences;
-}
-
 // ============================================================================
 // 全局 AppStore 接口（由 useQipageStore 提供）
 // ============================================================================
@@ -119,14 +99,13 @@ export interface QipageStore {
   effectiveTheme: EffectiveTheme;
   systemDark: boolean;
   opticalPrefs: OpticalPrefs;
-  currentTabId: number | undefined;
   appVersion: string;
 
   // --- 交互与面板状态 ---
   currentEngine: SearchEngine;
+  visibleAiServices: AIService[];
   multiEngineEnabled: boolean;
-  multiEngineTargets: SearchEngine[];
-  readingLayoutActive: boolean;
+  multiEngineTargets: AIService[];
   shortcutsHidden: boolean;
 
   // --- 壁纸 ---
@@ -135,9 +114,6 @@ export interface QipageStore {
   // --- 搜索历史 ---
   searchHistory: SearchHistoryEntry[];
   searchHistoryLoading: boolean;
-
-  // --- 多引擎结果工作区 ---
-  resultState: ResultBatchState;
 
   // --- 天气 ---
   weather: WeatherState;
@@ -158,7 +134,7 @@ export interface QipageStore {
   setCurrentEngine: (engine: SearchEngine) => void;
   setMultiEngineEnabled: (enabled: boolean) => void;
   toggleMultiEngine: () => boolean;
-  setMultiEngineTargets: (targets: SearchEngine[]) => void;
+  setMultiEngineTargets: (targets: AIService[]) => void;
   setShortcutsHidden: (hidden: boolean) => void;
   toggleShortcutsHidden: () => boolean;
 
@@ -176,19 +152,6 @@ export interface QipageStore {
   reloadSearchHistory: () => Promise<SearchHistoryEntry[]>;
   recordSearchHistory: (query: string, engine: SearchEngine, multiEngine: boolean) => Promise<SearchHistoryEntry[]>;
   clearAllSearchHistory: () => Promise<void>;
-
-  // --- 多引擎结果批次操作 ---
-  acceptResultBatch: (batch: MultiSearchBatch) => void;
-  restoreLatestResultBatch: () => Promise<void>;
-  setResultCollapsed: (collapsed: boolean) => void;
-  setResultViewMode: (mode: ResultViewMode) => void;
-  setFocusedResultEngine: (engine: SearchEngine) => void;
-  updateResultPreferences: (patch: ResultViewPreferences) => void;
-  openResultTab: (batchId: string, engine: SearchEngine) => void;
-  refreshAllResults: (batchId?: string) => Promise<RefreshBatchOutcome>;
-  reCollectSingleResult: (batchId: string, engine: SearchEngine) => Promise<boolean>;
-  clearResultBatch: (batchId?: string) => Promise<boolean>;
-  getDiagnosticsReport: (batch?: MultiSearchBatch | null) => string | null;
 
   // --- 天气操作 ---
   loadWeather: (forceRefresh?: boolean) => Promise<WeatherData | null>;
@@ -211,16 +174,19 @@ export interface QipageStore {
 // ============================================================================
 
 /** 场景 0：四态真实 DOM 光学折射舞台 */
-export interface OpticalBackdropStageProps {
+export interface BrandState {
+  currentEngine: SearchEngine;
+  webSearchProvider: WebSearchProvider;
+  multiEngineEnabled: boolean;
+}
+
+export interface OpticalBackdropStageProps extends BrandState {
   config: UserConfig;
   effectiveTheme: EffectiveTheme;
   opticalGrid: boolean;
   mistBreathing: boolean;
   mistCursorFollow: boolean;
   wallpaperUrl: string | null;
-  currentEngine: SearchEngine;
-  multiEngineEnabled: boolean;
-  readingLayoutActive: boolean;
   zenCentered?: boolean;
   brandHaloOffsetY?: number | null;
 }
@@ -231,7 +197,6 @@ export interface TopHeaderBarProps {
   effectiveTheme: EffectiveTheme;
   opticalPrefs: OpticalPrefs;
   weather: WeatherState;
-  readingLayoutActive: boolean;
   onOpenCreateShortcut: () => void;
   onToggleTheme: (triggerEl?: HTMLElement | null) => Promise<void> | void;
   onOpenSettings: () => void;
@@ -245,20 +210,18 @@ export interface TopHeaderBarProps {
 }
 
 /** 场景 2：液态多维指令中枢（Liquid Omni-Search Hub） */
-export interface OmniSearchHubProps {
+export interface OmniSearchHubProps extends BrandState {
   config: UserConfig;
   effectiveTheme: EffectiveTheme;
-  currentEngine: SearchEngine;
-  multiEngineEnabled: boolean;
-  multiEngineTargets: SearchEngine[];
+  visibleAiServices: AIService[];
+  multiEngineTargets: AIService[];
   shortcuts: ShortcutItem[];
   searchHistory: SearchHistoryEntry[];
-  readingLayoutActive: boolean;
   onSelectEngine: (engine: SearchEngine) => void;
+  onSelectWebSearchProvider: (provider: WebSearchProvider) => void;
   onSetMultiEngineEnabled: (enabled: boolean) => void;
-  onSetMultiEngineTargets: (targets: SearchEngine[]) => void;
+  onSetMultiEngineTargets: (targets: AIService[]) => void;
   onRecordHistory: (query: string, engine: SearchEngine, multiEngine: boolean) => Promise<unknown>;
-  onBatchStarted: (batch: MultiSearchBatch) => void;
   onExecuteCommand: (commandId: 'toggle-theme' | 'open-weather' | 'open-settings' | 'create-shortcut' | 'export-config') => void;
   onClearHistoryRequest?: () => void;
   onNotify: ShowToastFn;
@@ -269,28 +232,10 @@ export interface CrystalShortcutDockProps {
   shortcuts: ShortcutItem[];
   layout: ShortcutLayout;
   effectiveTheme: EffectiveTheme;
-  readingLayoutActive: boolean;
   onReorderShortcuts: (nextShortcuts: ShortcutItem[]) => Promise<void> | void;
   onEditShortcut: (shortcut: ShortcutItem) => void;
   onUpdateShortcutBg: (id: string, bgColor?: string) => Promise<void> | void;
   onDeleteShortcut: (shortcut: ShortcutItem) => Promise<void> | void;
-  onNotify: ShowToastFn;
-}
-
-/** 场景 4：多引擎并发结果工作区（5-AI Reading Studio） */
-export interface MultiEngineStudioProps {
-  resultState: ResultBatchState;
-  effectiveTheme: EffectiveTheme;
-  appVersion: string;
-  onSetCollapsed: (collapsed: boolean) => void;
-  onSetViewMode: (mode: ResultViewMode) => void;
-  onSetFocusedEngine: (engine: SearchEngine) => void;
-  onUpdatePreferences: (patch: ResultViewPreferences) => void;
-  onOpenOriginalTab: (batchId: string, engine: SearchEngine) => void;
-  onRefreshAll: (batchId: string) => Promise<RefreshBatchOutcome>;
-  onReCollectEngine: (batchId: string, engine: SearchEngine) => Promise<boolean>;
-  onClearBatch: (batchId: string) => Promise<boolean>;
-  onGetDiagnosticsReport: (batch: MultiSearchBatch) => string | null;
   onNotify: ShowToastFn;
 }
 

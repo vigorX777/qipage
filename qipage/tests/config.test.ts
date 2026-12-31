@@ -1,9 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { getConfig, saveConfig, replaceConfig, normalizeConfig } from '../src/storage/config';
+import {
+  getConfig,
+  saveConfig,
+  replaceConfig,
+  normalizeConfig,
+  getDefaultShortcuts
+} from '../src/storage/config';
 let stored: Record<string, unknown>;
 let fail = false;
 beforeEach(() => {
   stored = {}; fail = false;
+  vi.stubGlobal('localStorage', { getItem: () => null, setItem: vi.fn() });
   vi.stubGlobal('chrome', { storage: { local: {
     get: async () => structuredClone(stored),
     set: async (next: Record<string, unknown>) => {
@@ -14,6 +21,26 @@ beforeEach(() => {
   } } });
 });
 describe('config persistence', () => {
+  it('adds all AI tabs to legacy configs without changing existing preferences or shortcuts', async () => {
+    const shortcuts = [{ id: 'old', name: 'Local', url: 'https://example.org', createdAt: 1 }];
+    stored.qipage_user_config = { shortcuts, multiEngineTargets: ['grok'], theme: 'dark' };
+    expect(await getConfig()).toMatchObject({
+      shortcuts, multiEngineTargets: ['grok'], theme: 'dark', searchTabsEnabled: true,
+      enabledAiServices: ['chatgpt', 'grok', 'gemini', 'deepseek']
+    });
+    await saveConfig({ searchTabsEnabled: false, enabledAiServices: ['deepseek', 'grok', 'grok'] });
+    expect(await getConfig()).toMatchObject({
+      shortcuts, multiEngineTargets: ['grok'], searchTabsEnabled: false, enabledAiServices: ['grok', 'deepseek']
+    });
+  });
+  it('preserves explicitly empty tabs across writes and never upgrades invalid lists to all AIs', async () => {
+    await saveConfig({ enabledAiServices: [] });
+    await saveConfig({ theme: 'dark' });
+    expect(await getConfig()).toMatchObject({ searchTabsEnabled: true, enabledAiServices: [] });
+    expect(normalizeConfig({ enabledAiServices: ['unknown'] as never }).enabledAiServices).toEqual([]);
+    expect(normalizeConfig({ enabledAiServices: null as never }).enabledAiServices).toEqual([]);
+    expect(normalizeConfig({ enabledAiServices: undefined }).enabledAiServices).toHaveLength(4);
+  });
   it('normalizes legacy backgrounds and default layout', () => {
     const config = normalizeConfig({ bgColor: '#010101' });
     expect(config.bgColorDark).toBe('#010101'); expect(config.bgColorLight).toBe('#f8fafc');
@@ -88,5 +115,38 @@ describe('config persistence', () => {
     expect(replaced.shortcuts).toHaveLength(1);
     expect(replaced.shortcuts[0].id).toBe('sc_new');
     expect((await getConfig()).qweatherApiKey).toBe('');
+  });
+
+  it('provides localized default shortcuts for fresh users without overriding existing shortcuts', () => {
+    const zh = getDefaultShortcuts('zh-CN');
+    const en = getDefaultShortcuts('en-US');
+    expect(zh.map(item => item.name)).toEqual(['GitHub', '哔哩哔哩', '知乎', 'ChatGPT', '维基百科']);
+    expect(en.map(item => item.name)).toEqual(['GitHub', 'YouTube', 'Wikipedia', 'ChatGPT', 'Reddit']);
+
+    const existing = [{ id: 'sc_keep', name: 'Keep', url: 'https://keep.example', createdAt: 1 }];
+    expect(normalizeConfig({ shortcuts: existing }).shortcuts).toEqual(existing);
+  });
+
+  it('normalizes multiEngineTargets to valid AI services and filters legacy google values', () => {
+    expect(normalizeConfig().multiEngineTargets).toEqual(['chatgpt', 'grok', 'gemini', 'deepseek']);
+    expect(
+      normalizeConfig({ multiEngineTargets: ['google', 'chatgpt', 'deepseek'] as never }).multiEngineTargets
+    ).toEqual(['chatgpt', 'deepseek']);
+    expect(
+      normalizeConfig({ multiEngineTargets: ['google'] as never }).multiEngineTargets
+    ).toEqual(['chatgpt', 'grok', 'gemini', 'deepseek']);
+  });
+
+  it('migrates a legacy engine without resetting icons, layout or an intentionally empty dock', () => {
+    const shortcuts = [{ id: 'custom', name: 'Custom', url: 'https://example.org', customIcon: 'data:image/png;base64,AA==', createdAt: 10 }];
+    const legacy = {
+      engine: 'google', resultViewPreferences: { width: 950 }, shortcuts,
+      bgColorDark: '#123456', layout: { columns: 7, rows: 2, iconSize: 52, iconRadius: 20 }
+    };
+    expect(normalizeConfig(legacy)).toMatchObject({
+      engine: 'default', shortcuts, bgColorDark: legacy.bgColorDark, layout: legacy.layout
+    });
+    expect(normalizeConfig(legacy)).not.toHaveProperty('resultViewPreferences');
+    expect(normalizeConfig({ shortcuts: [] }).shortcuts).toEqual([]);
   });
 });

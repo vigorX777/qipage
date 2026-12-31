@@ -12,7 +12,6 @@ export interface SoftMistCanvasProps {
   effectiveTheme: EffectiveTheme;
   breathing: boolean;
   pointerFollow: boolean;
-  readingLayoutActive: boolean;
 }
 
 export const MIST_MAX_BUFFER_EDGE = 240;
@@ -22,8 +21,6 @@ export const MIST_WAKE_TRAIL_LENGTH = 6;
 
 export const BREATH_INTERVAL_MS = 16;
 export const ACTIVE_POINTER_INTERVAL_MS = 16;
-export const READING_POINTER_INTERVAL_MS = 16;
-export const READING_INTERVAL_MS = 50;
 export const BLURRED_INTERVAL_MS = 100;
 export const MIN_60FPS_DRAW_GAP_MS = 11.5;
 
@@ -37,17 +34,15 @@ export interface MistScheduleInput {
   pointerSettling: boolean;
   pointerBoostActive: boolean;
   windowFocused: boolean;
-  readingLayoutActive: boolean;
 }
 
 export function computeMistFrameIntervalMs(input: MistScheduleInput): number | null {
   if (input.hidden) return null;
   if (!input.breathing && !input.pointerSettling) return null;
   if (input.pointerSettling || (input.pointerFollow && input.pointerBoostActive)) {
-    return input.readingLayoutActive ? READING_POINTER_INTERVAL_MS : ACTIVE_POINTER_INTERVAL_MS;
+    return ACTIVE_POINTER_INTERVAL_MS;
   }
   if (!input.windowFocused) return BLURRED_INTERVAL_MS;
-  if (input.readingLayoutActive) return READING_INTERVAL_MS;
   return BREATH_INTERVAL_MS;
 }
 
@@ -95,7 +90,6 @@ uniform float uTime;
 uniform float uSeed;
 uniform float uAspect;
 uniform float uIsDark;
-uniform float uReadingAtten;
 uniform vec2 uFlowDir;
 uniform vec3 uBaseLin;
 uniform vec3 uColor0Lin;
@@ -256,10 +250,10 @@ void main() {
   float wispNoise = 0.5 + 0.5 * snoise(pFlow * 1.85 + rWarp * 0.72 + advect * aspectVec * 2.1 - flowDrift * 0.55);
   float wispMod = 0.89 + 0.16 * wispNoise;
   float lightBoost = mix(1.08, 0.86, uIsDark);
-  float coverage = rawAlpha * marginFactor * breathMod * wispMod * uReadingAtten * lightBoost;
+  float coverage = rawAlpha * marginFactor * breathMod * wispMod * lightBoost;
 
   float partedCoverage = coverage * (1.0 - parting * 0.42);
-  float rimLift = wakeRim * (0.045 + rawAlpha * 0.135) * marginFactor * uReadingAtten;
+  float rimLift = wakeRim * (0.045 + rawAlpha * 0.135) * marginFactor;
   float finalCoverage = clamp(partedCoverage + rimLift, 0.0, 0.92);
 
   float rimTint = clamp(wakeRim * 0.24, 0.0, 0.28);
@@ -386,7 +380,6 @@ interface WebGL2MistBackend {
     uSeed: WebGLUniformLocation | null;
     uAspect: WebGLUniformLocation | null;
     uIsDark: WebGLUniformLocation | null;
-    uReadingAtten: WebGLUniformLocation | null;
     uFlowDir: WebGLUniformLocation | null;
     uBaseLin: WebGLUniformLocation | null;
     uColor0Lin: WebGLUniformLocation | null;
@@ -429,7 +422,6 @@ interface MistRuntimeState {
   flowSin: number;
   breathing: boolean;
   pointerFollow: boolean;
-  readingLayoutActive: boolean;
   width: number;
   height: number;
   phaseSec: number;
@@ -524,7 +516,6 @@ function tryCreateWebGL2Backend(canvas: HTMLCanvasElement): WebGL2MistBackend | 
       uSeed: gl.getUniformLocation(program, 'uSeed'),
       uAspect: gl.getUniformLocation(program, 'uAspect'),
       uIsDark: gl.getUniformLocation(program, 'uIsDark'),
-      uReadingAtten: gl.getUniformLocation(program, 'uReadingAtten'),
       uFlowDir: gl.getUniformLocation(program, 'uFlowDir'),
       uBaseLin: gl.getUniformLocation(program, 'uBaseLin'),
       uColor0Lin: gl.getUniformLocation(program, 'uColor0Lin'),
@@ -670,7 +661,6 @@ function paintWebGL2MistFrame(backend: WebGL2MistBackend, state: MistRuntimeStat
   gl.uniform1f(uniforms.uSeed, state.preset.phaseSeed);
   gl.uniform1f(uniforms.uAspect, aspect);
   gl.uniform1f(uniforms.uIsDark, state.isDark ? 1 : 0);
-  gl.uniform1f(uniforms.uReadingAtten, state.readingLayoutActive ? 0.84 : 1);
   gl.uniform2f(uniforms.uFlowDir, state.flowCos, state.flowSin);
   gl.uniform3f(uniforms.uBaseLin, palette.baseLin[0], palette.baseLin[1], palette.baseLin[2]);
   gl.uniform3f(uniforms.uColor0Lin, palette.color0Lin[0], palette.color0Lin[1], palette.color0Lin[2]);
@@ -707,7 +697,7 @@ function paintFallback2DMistFrame(backend: Canvas2DMistBackend, state: MistRunti
 
   const { width, height, xs, ys, dither, imageData, lobePosRadData, lobeAlphaData } = backend;
   const data = imageData.data;
-  const { preset, isDark, palette, phaseSec, flowCos, flowSin, readingLayoutActive, wake } = state;
+  const { preset, isDark, palette, phaseSec, flowCos, flowSin, wake } = state;
   const colors = isDark ? preset.colorsDark : preset.colorsLight;
   const [c0r, c0g, c0b] = colors[0];
   const [c1r, c1g, c1b] = colors[1];
@@ -722,7 +712,6 @@ function paintFallback2DMistFrame(backend: Canvas2DMistBackend, state: MistRunti
   const primaryBreath = 0.5 + 0.5 * Math.sin(phaseSec * 0.27 + seed * 0.7);
   const slowTide = 0.5 + 0.5 * Math.cos(phaseSec * 0.165 - seed * 0.45);
   const breathMod = 0.94 + primaryBreath * 0.08 + slowTide * 0.04;
-  const readingAtten = readingLayoutActive ? 0.84 : 1;
   const lightBoost = isDark ? 0.9 : 1.04;
 
   const l0x = lobePosRadData[0];
@@ -867,9 +856,9 @@ function paintFallback2DMistFrame(backend: Canvas2DMistBackend, state: MistRunti
       const edgeMargin = 1 - smoothstep(0.56, 1.04, Math.hypot(envX, envY));
       const marginFactor = isDark ? 0.06 + edgeMargin * 0.94 : edgeMargin;
 
-      const coverage = rawAlpha * marginFactor * breathMod * readingAtten * lightBoost;
+      const coverage = rawAlpha * marginFactor * breathMod * lightBoost;
       const parted = coverage * (1 - parting * 0.42);
-      const rimLift = wakeRim * (0.045 + rawAlpha * 0.135) * marginFactor * readingAtten;
+      const rimLift = wakeRim * (0.045 + rawAlpha * 0.135) * marginFactor;
       const finalCoverage = Math.min(0.92, Math.max(0, parted + rimLift));
 
       if (wakeRim > 0.01) {
@@ -916,8 +905,7 @@ export function SoftMistCanvas({
   preset,
   effectiveTheme,
   breathing,
-  pointerFollow,
-  readingLayoutActive
+  pointerFollow
 }: SoftMistCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const backendRef = useRef<MistBackend | null>(null);
@@ -932,7 +920,6 @@ export function SoftMistCanvas({
     flowSin: initialBasis[1],
     breathing,
     pointerFollow,
-    readingLayoutActive,
     width: MIST_MAX_BUFFER_EDGE,
     height: 150,
     phaseSec: 0,
@@ -968,7 +955,6 @@ export function SoftMistCanvas({
   }
   stateRef.current.breathing = breathing;
   stateRef.current.pointerFollow = pointerFollow;
-  stateRef.current.readingLayoutActive = readingLayoutActive;
 
   const ensureBackendAndSize = (canvas: HTMLCanvasElement): MistBackend | null => {
     let backend = backendRef.current;
@@ -1029,7 +1015,7 @@ export function SoftMistCanvas({
 
     paintMistFrame(backend, stateRef.current);
     scheduleRef.current(false);
-  }, [preset, effectiveTheme, breathing, pointerFollow, readingLayoutActive]);
+  }, [preset, effectiveTheme, breathing, pointerFollow]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -1079,8 +1065,7 @@ export function SoftMistCanvas({
         pointerFollow: state.pointerFollow,
         pointerSettling: settling,
         pointerBoostActive: now < state.pointerBoostUntilMs,
-        windowFocused: state.windowFocused,
-        readingLayoutActive: state.readingLayoutActive
+        windowFocused: state.windowFocused
       });
     };
 

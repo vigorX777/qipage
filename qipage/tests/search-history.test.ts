@@ -18,12 +18,21 @@ beforeEach(() => {
 
 describe('search history storage', () => {
   it('keeps every executed search in newest-first order with its mode', async () => {
-    await addSearchHistory('第一个问题', 'google', false, 100);
+    await addSearchHistory('第一个问题', 'default', false, 100);
     await addSearchHistory('第一个问题', 'gemini', true, 200);
 
     expect(await getSearchHistory()).toMatchObject([
       { query: '第一个问题', engine: 'gemini', multiEngine: true, searchedAt: 200 },
-      { query: '第一个问题', engine: 'google', multiEngine: false, searchedAt: 100 }
+      { query: '第一个问题', engine: 'default', multiEngine: false, searchedAt: 100 }
+    ]);
+  });
+
+  it('maps legacy google history entries smoothly to default search', async () => {
+    store.qipage_search_history = [
+      { id: 'legacy-1', query: '旧历史', engine: 'google', multiEngine: false, searchedAt: 50 }
+    ];
+    expect(await getSearchHistory()).toMatchObject([
+      { id: 'legacy-1', query: '旧历史', engine: 'default', multiEngine: false, searchedAt: 50 }
     ]);
   });
 

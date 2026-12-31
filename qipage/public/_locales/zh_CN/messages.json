@@ -1,10 +1,10 @@
 {
   "extName": {
-    "message": "启页 QiPage - 自定义新标签页、多源 AI 搜索与极简起始页",
+    "message": "启 - 液态玻璃新标签页与多源 AI 起始页",
     "description": "Extension name displayed in Chrome Web Store and browser UI"
   },
   "extDescription": {
-    "message": "液态玻璃极简新标签页：内置 10 套动态呼吸柔雾渐变与丝绸背景，支持 Google/ChatGPT/Grok/Gemini/DeepSeek 多源 AI 并发搜索、离线高清图标库、拖拽快捷方式与天气时钟，本地存储无广告。",
+    "message": "以「启」为名的液态玻璃新标签页：10 套动态呼吸柔雾背景，默认遵循浏览器搜索并支持切换主流搜索引擎，可自由定制 AI 标签与一键多 AI 分发，本地优先无广告。",
     "description": "Short summary displayed in Chrome Web Store search results"
   }
 }

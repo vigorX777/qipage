@@ -1,6 +1,6 @@
 /**
  * 启页 (qipage) 天气服务模块
- * 提供：高精度地理定位（原生+IP降级）、Open-Meteo 无 Key 气象预测、
+ * 提供：用户点击触发地理定位、本地城市库就近解析、Open-Meteo 无 Key 气象预测、
  * 动态矢量 SVG 动画图标、24 小时趋势与 7 天预报数据结构及本地缓存。
  */
 
@@ -472,10 +472,14 @@ export function getCachedWeather(expectedProvider?: WeatherProviderType): Weathe
     const raw = localStorage.getItem(WEATHER_CACHE_KEY);
     if (!raw) return null;
     const data: WeatherData = JSON.parse(raw);
+    if (!isValidLocationResult(data) || !Number.isFinite(data.temperature) || !Array.isArray(data.daily)) {
+      return null;
+    }
     if (expectedProvider && data.providerId && data.providerId !== expectedProvider) {
       return null;
     }
-    if (Date.now() - data.updatedAt < CACHE_TTL) {
+    const age = Date.now() - data.updatedAt;
+    if (age >= 0 && age < CACHE_TTL) {
       return data;
     }
   } catch {}
@@ -506,22 +510,116 @@ export interface LocationResult {
   city: string;
 }
 
-export const DEFAULT_LOCATION: LocationResult = {
-  lat: 23.1271,
-  lon: 113.3564,
-  city: '广州天河'
-};
+export interface KnownCityEntry extends LocationResult {
+  aliases?: readonly string[];
+}
 
-export const POPULAR_CITIES: LocationResult[] = [
-  { city: '广州天河', lat: 23.1271, lon: 113.3564 },
-  { city: '广州', lat: 23.1291, lon: 113.2644 },
-  { city: '深圳', lat: 22.5431, lon: 114.0579 },
-  { city: '北京', lat: 39.9042, lon: 116.4074 },
-  { city: '上海', lat: 31.2304, lon: 121.4737 },
-  { city: '杭州', lat: 30.2741, lon: 120.1551 },
-  { city: '成都', lat: 30.5728, lon: 104.0668 },
-  { city: '武汉', lat: 30.5928, lon: 114.3055 }
+/**
+ * 内置常见城市经纬度库（中国主要省会/直辖市/热门地级市 + 国际主要城市），
+ * 供输入时零网络本地过滤及定位后离线就近城市名解析使用。
+ */
+export const KNOWN_CITIES: readonly KnownCityEntry[] = [
+  // 直辖市与一线/新一线城市
+  { city: '北京', lat: 39.9042, lon: 116.4074, aliases: ['beijing', 'peking', 'bj'] },
+  { city: '上海', lat: 31.2304, lon: 121.4737, aliases: ['shanghai', 'sh'] },
+  { city: '广州', lat: 23.1291, lon: 113.2644, aliases: ['guangzhou', 'canton', 'gz'] },
+  { city: '广州天河', lat: 23.1271, lon: 113.3564, aliases: ['tianhe', 'guangzhou tianhe'] },
+  { city: '深圳', lat: 22.5431, lon: 114.0579, aliases: ['shenzhen', 'sz'] },
+  { city: '杭州', lat: 30.2741, lon: 120.1551, aliases: ['hangzhou', 'hz'] },
+  { city: '成都', lat: 30.5728, lon: 104.0668, aliases: ['chengdu', 'cd'] },
+  { city: '重庆', lat: 29.563, lon: 106.5516, aliases: ['chongqing', 'cq'] },
+  { city: '天津', lat: 39.0842, lon: 117.2009, aliases: ['tianjin', 'tj'] },
+  { city: '南京', lat: 32.0603, lon: 118.7969, aliases: ['nanjing', 'nj'] },
+  { city: '苏州', lat: 31.2989, lon: 120.5853, aliases: ['suzhou'] },
+  { city: '武汉', lat: 30.5928, lon: 114.3055, aliases: ['wuhan', 'wh'] },
+  { city: '西安', lat: 34.3416, lon: 108.9398, aliases: ['xian', "xi'an"] },
+  { city: '长沙', lat: 28.2282, lon: 112.9388, aliases: ['changsha'] },
+  { city: '郑州', lat: 34.7466, lon: 113.6254, aliases: ['zhengzhou'] },
+  { city: '青岛', lat: 36.0671, lon: 120.3826, aliases: ['qingdao'] },
+  { city: '大连', lat: 38.914, lon: 121.6147, aliases: ['dalian'] },
+  { city: '宁波', lat: 29.8683, lon: 121.544, aliases: ['ningbo'] },
+  { city: '厦门', lat: 24.4798, lon: 118.0894, aliases: ['xiamen'] },
+  { city: '福州', lat: 26.0745, lon: 119.2965, aliases: ['fuzhou'] },
+  { city: '济南', lat: 36.6512, lon: 117.1201, aliases: ['jinan'] },
+  { city: '合肥', lat: 31.8206, lon: 117.2272, aliases: ['hefei'] },
+  { city: '昆明', lat: 25.0389, lon: 102.7183, aliases: ['kunming'] },
+  { city: '贵阳', lat: 26.647, lon: 106.6302, aliases: ['guiyang'] },
+  { city: '南宁', lat: 22.817, lon: 108.3665, aliases: ['nanning'] },
+  { city: '海口', lat: 20.044, lon: 110.1999, aliases: ['haikou'] },
+  { city: '三亚', lat: 18.2528, lon: 109.512, aliases: ['sanya'] },
+  { city: '哈尔滨', lat: 45.8038, lon: 126.535, aliases: ['harbin', 'haerbin'] },
+  { city: '长春', lat: 43.8171, lon: 125.3235, aliases: ['changchun'] },
+  { city: '沈阳', lat: 41.8057, lon: 123.4315, aliases: ['shenyang'] },
+  { city: '石家庄', lat: 38.0428, lon: 114.5149, aliases: ['shijiazhuang'] },
+  { city: '太原', lat: 37.8706, lon: 112.5489, aliases: ['taiyuan'] },
+  { city: '呼和浩特', lat: 40.8426, lon: 111.7492, aliases: ['hohhot', 'huhehaote'] },
+  { city: '兰州', lat: 36.0611, lon: 103.8343, aliases: ['lanzhou'] },
+  { city: '西宁', lat: 36.6171, lon: 101.7782, aliases: ['xining'] },
+  { city: '银川', lat: 38.4872, lon: 106.2309, aliases: ['yinchuan'] },
+  { city: '乌鲁木齐', lat: 43.8256, lon: 87.6168, aliases: ['urumqi', 'wulumuqi'] },
+  { city: '拉萨', lat: 29.65, lon: 91.1, aliases: ['lhasa', 'lasa'] },
+  { city: '南昌', lat: 28.682, lon: 115.8579, aliases: ['nanchang'] },
+  // 热门地级市与港澳台
+  { city: '无锡', lat: 31.4912, lon: 120.3119, aliases: ['wuxi'] },
+  { city: '佛山', lat: 23.0215, lon: 113.1214, aliases: ['foshan'] },
+  { city: '东莞', lat: 23.0207, lon: 113.7518, aliases: ['dongguan'] },
+  { city: '珠海', lat: 22.271, lon: 113.5767, aliases: ['zhuhai'] },
+  { city: '中山', lat: 22.5176, lon: 113.3928, aliases: ['zhongshan'] },
+  { city: '惠州', lat: 23.1118, lon: 114.4162, aliases: ['huizhou'] },
+  { city: '温州', lat: 27.9943, lon: 120.6994, aliases: ['wenzhou'] },
+  { city: '嘉兴', lat: 30.7468, lon: 120.7555, aliases: ['jiaxing'] },
+  { city: '绍兴', lat: 30.0303, lon: 120.5802, aliases: ['shaoxing'] },
+  { city: '常州', lat: 31.8112, lon: 119.9741, aliases: ['changzhou'] },
+  { city: '南通', lat: 31.9802, lon: 120.8943, aliases: ['nantong'] },
+  { city: '泉州', lat: 24.8741, lon: 118.6757, aliases: ['quanzhou'] },
+  { city: '烟台', lat: 37.4638, lon: 121.4479, aliases: ['yantai'] },
+  { city: '徐州', lat: 34.2044, lon: 117.2859, aliases: ['xuzhou'] },
+  { city: '洛阳', lat: 34.6197, lon: 112.454, aliases: ['luoyang'] },
+  { city: '绵阳', lat: 31.4675, lon: 104.6796, aliases: ['mianyang'] },
+  { city: '香港', lat: 22.3193, lon: 114.1694, aliases: ['hong kong', 'hk', 'hongkong'] },
+  { city: '澳门', lat: 22.1987, lon: 113.5439, aliases: ['macau', 'macao'] },
+  { city: '台北', lat: 25.033, lon: 121.5654, aliases: ['taipei'] },
+  { city: '高雄', lat: 22.6273, lon: 120.3014, aliases: ['kaohsiung'] },
+  // 国际主要城市
+  { city: '东京', lat: 35.6762, lon: 139.6503, aliases: ['tokyo', '东京都'] },
+  { city: '大阪', lat: 34.6937, lon: 135.5023, aliases: ['osaka'] },
+  { city: '京都', lat: 35.0116, lon: 135.7681, aliases: ['kyoto'] },
+  { city: '首尔', lat: 37.5665, lon: 126.978, aliases: ['seoul'] },
+  { city: '新加坡', lat: 1.3521, lon: 103.8198, aliases: ['singapore', 'sg'] },
+  { city: '曼谷', lat: 13.7563, lon: 100.5018, aliases: ['bangkok'] },
+  { city: '吉隆坡', lat: 3.139, lon: 101.6869, aliases: ['kuala lumpur', 'kl'] },
+  { city: '胡志明市', lat: 10.8231, lon: 106.6297, aliases: ['ho chi minh', 'saigon'] },
+  { city: '马尼拉', lat: 14.5995, lon: 120.9842, aliases: ['manila'] },
+  { city: '雅加达', lat: -6.2088, lon: 106.8456, aliases: ['jakarta'] },
+  { city: '悉尼', lat: -33.8688, lon: 151.2093, aliases: ['sydney'] },
+  { city: '墨尔本', lat: -37.8136, lon: 144.9631, aliases: ['melbourne'] },
+  { city: '奥克兰', lat: -36.8509, lon: 174.7645, aliases: ['auckland'] },
+  { city: '纽约', lat: 40.7128, lon: -74.006, aliases: ['new york', 'nyc'] },
+  { city: '洛杉矶', lat: 34.0522, lon: -118.2437, aliases: ['los angeles', 'la'] },
+  { city: '旧金山', lat: 37.7749, lon: -122.4194, aliases: ['san francisco', 'sf'] },
+  { city: '西雅图', lat: 47.6062, lon: -122.3321, aliases: ['seattle'] },
+  { city: '芝加哥', lat: 41.8781, lon: -87.6298, aliases: ['chicago'] },
+  { city: '波士顿', lat: 42.3601, lon: -71.0589, aliases: ['boston'] },
+  { city: '多伦多', lat: 43.6532, lon: -79.3832, aliases: ['toronto'] },
+  { city: '温哥华', lat: 49.2827, lon: -123.1207, aliases: ['vancouver'] },
+  { city: '伦敦', lat: 51.5072, lon: -0.1276, aliases: ['london'] },
+  { city: '巴黎', lat: 48.8566, lon: 2.3522, aliases: ['paris'] },
+  { city: '柏林', lat: 52.52, lon: 13.405, aliases: ['berlin'] },
+  { city: '慕尼黑', lat: 48.1351, lon: 11.582, aliases: ['munich'] },
+  { city: '法兰克福', lat: 50.1109, lon: 8.6821, aliases: ['frankfurt'] },
+  { city: '阿姆斯特丹', lat: 52.3676, lon: 4.9041, aliases: ['amsterdam'] },
+  { city: '苏黎世', lat: 47.3769, lon: 8.5417, aliases: ['zurich'] },
+  { city: '马德里', lat: 40.4168, lon: -3.7038, aliases: ['madrid'] },
+  { city: '罗马', lat: 41.9028, lon: 12.4964, aliases: ['rome'] },
+  { city: '斯德哥尔摩', lat: 59.3293, lon: 18.0686, aliases: ['stockholm'] },
+  { city: '迪拜', lat: 25.2048, lon: 55.2708, aliases: ['dubai'] },
+  { city: '孟买', lat: 19.076, lon: 72.8777, aliases: ['mumbai'] },
+  { city: '圣保罗', lat: -23.5505, lon: -46.6333, aliases: ['sao paulo'] }
 ];
+
+export const POPULAR_CITIES: LocationResult[] = KNOWN_CITIES.slice(0, 8).map(
+  ({ city, lat, lon }) => ({ city, lat, lon })
+);
 
 const CUSTOM_LOCATION_KEY = 'qipage_custom_location_v1';
 const RECENT_CITIES_KEY = 'qipage_weather_cities_v1';
@@ -533,8 +631,10 @@ function isValidLocationResult(value: unknown): value is LocationResult {
   return (
     typeof candidate.lat === 'number' &&
     Number.isFinite(candidate.lat) &&
+    Math.abs(candidate.lat) <= 90 &&
     typeof candidate.lon === 'number' &&
     Number.isFinite(candidate.lon) &&
+    Math.abs(candidate.lon) <= 180 &&
     typeof candidate.city === 'string' &&
     candidate.city.trim().length > 0
   );
@@ -640,7 +740,7 @@ export function saveCustomLocation(loc: LocationResult): void {
 }
 
 /**
- * 清除用户自定义城市设置，恢复自动定位
+ * 清除用户自定义城市设置
  */
 export function clearCustomLocation(): void {
   try {
@@ -650,75 +750,80 @@ export function clearCustomLocation(): void {
 }
 
 /**
- * 智能城市/区县搜索（优先内置常用城市，其次 Nominatim / Open-Meteo 全球搜索）
+ * 同步本地城市库即时过滤（绝不发起任何外部网络请求）。
+ */
+export function searchLocalCities(query: string): LocationResult[] {
+  const trimmed = query.trim();
+  if (!trimmed) return [];
+  const lower = trimmed.toLowerCase();
+  const exact: LocationResult[] = [];
+  const partial: LocationResult[] = [];
+  const seen = new Set<string>();
+
+  for (const entry of KNOWN_CITIES) {
+    const cityLower = entry.city.toLowerCase();
+    const aliasMatch = entry.aliases?.some(alias => alias.toLowerCase().includes(lower));
+    const isExact =
+      cityLower === lower || entry.aliases?.some(alias => alias.toLowerCase() === lower);
+    const isPartial =
+      cityLower.includes(lower) || lower.includes(cityLower) || Boolean(aliasMatch);
+
+    if (!isExact && !isPartial) continue;
+    if (seen.has(cityLower)) continue;
+    seen.add(cityLower);
+    const item: LocationResult = { city: entry.city, lat: entry.lat, lon: entry.lon };
+    if (isExact) exact.push(item);
+    else partial.push(item);
+  }
+
+  return [...exact, ...partial].slice(0, 10);
+}
+
+/**
+ * 显式触发的全球城市搜索：结合本地城市库与 Open-Meteo Geocoding API（仅在用户按回车或点击搜索时调用）。
  */
 export async function searchCityLocation(query: string): Promise<LocationResult[]> {
   const trimmed = query.trim();
   if (!trimmed) return [];
 
-  // 1. 优先在常用城市库中即时匹配
-  const localMatches = POPULAR_CITIES.filter(
-    (c) => c.city.includes(trimmed) || trimmed.includes(c.city)
-  );
-  if (localMatches.length > 0 && localMatches.some((c) => c.city === trimmed)) {
-    return localMatches;
+  const localMatches = searchLocalCities(trimmed);
+  const merged: LocationResult[] = [...localMatches];
+  const seen = new Set(merged.map(item => `${item.city.toLowerCase()}|${item.lat.toFixed(2)}|${item.lon.toFixed(2)}`));
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const res = await fetch(
+      `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(trimmed)}&count=8&language=zh&format=json`,
+      { signal: controller.signal }
+    );
+    if (!res.ok) throw new Error('全球城市查询失败');
+    const json = await res.json();
+    if (Array.isArray(json.results)) {
+      for (const item of json.results) {
+        const lat = item?.latitude;
+        const lon = item?.longitude;
+        const rawName = String(item?.name || '').trim();
+        const admin1 = String(item?.admin1 || '').trim();
+        if (!isValidLocationResult({ city: rawName, lat, lon })) continue;
+        const city = admin1 && !rawName.includes(admin1) ? `${rawName} · ${admin1}` : rawName;
+        const key = `${city.toLowerCase()}|${lat.toFixed(2)}|${lon.toFixed(2)}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        merged.push({ lat, lon, city });
+      }
+    }
+    return merged;
+  } catch (error) {
+    if (localMatches.length) return localMatches;
+    throw error;
+  } finally {
+    clearTimeout(timer);
   }
-
-  // 2. 查询 OpenStreetMap Nominatim 搜索服务（高精度支持中国区县，不带自定义 User-Agent 避免 CORS 预检失败）
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5000);
-    const res = await fetch(
-      `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(trimmed)}&format=json&accept-language=zh`,
-      { signal: controller.signal }
-    );
-    clearTimeout(timer);
-    if (res.ok) {
-      const list = await res.json();
-      if (Array.isArray(list) && list.length > 0) {
-        const results: LocationResult[] = list.slice(0, 5).map((item: any) => {
-          let name = String(item.name || trimmed);
-          const dn = String(item.display_name || '');
-          if (dn.includes('广州') && name.includes('天河')) {
-            name = '广州天河';
-          }
-          return {
-            lat: parseFloat(item.lat),
-            lon: parseFloat(item.lon),
-            city: name.replace(/(市|区|县)$/, '') || name
-          };
-        });
-        return results;
-      }
-    }
-  } catch {}
-
-  // 3. 降级查询 Open-Meteo 自带的 Geocoding API
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4000);
-    const res = await fetch(
-      `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(trimmed)}&count=5&language=zh&format=json`,
-      { signal: controller.signal }
-    );
-    clearTimeout(timer);
-    if (res.ok) {
-      const json = await res.json();
-      if (json.results && Array.isArray(json.results) && json.results.length > 0) {
-        return json.results.map((item: any) => ({
-          lat: item.latitude,
-          lon: item.longitude,
-          city: item.name
-        }));
-      }
-    }
-  } catch {}
-
-  return localMatches;
 }
 
 export interface LocateOptions {
-  /** 是否忽略本地手动保存的自定义城市与位置缓存，强制实时定位 */
+  /** 是否由用户主动点击触发实时定位；默认 false，绝不静默调用 geolocation */
   forceLive?: boolean;
   /** 严格模式（手动点击定位时开启）：失败直接抛出明确原因，不静默回退至默认城市 */
   strict?: boolean;
@@ -726,8 +831,11 @@ export interface LocateOptions {
   weatherOptions?: WeatherFetchOptions;
 }
 
-function findNearestKnownCity(lat: number, lon: number, maxDeg = 0.22): string | null {
-  const candidates = [...getRecentCities(), ...POPULAR_CITIES];
+/**
+ * 本地离线就近城市名解析（基于内置经纬度库 + 用户已用城市），超阈值返回 null。
+ */
+export function findNearestKnownCity(lat: number, lon: number, maxDeg = 0.6): string | null {
+  const candidates: LocationResult[] = [...getRecentCities(), ...KNOWN_CITIES];
   let bestCity: string | null = null;
   let bestDist = maxDeg;
   for (const item of candidates) {
@@ -781,8 +889,9 @@ async function reverseGeocodeQWeather(
 }
 
 /**
- * 逆地理编码获取本地中文城市/区县名称（不带自定义 User-Agent 避免浏览器 CORS 预检失败，
- * 失败时绝不错误写死为「广州天河」，优先匹配邻近城市否则返回「当前位置」）
+ * 逆地理编码获取城市名称：
+ * - 已配置和风天气时使用和风 Geo API；
+ * - 否则完全基于内置常见城市库离线解析就近城市名，超阈值回退「当前位置」。
  */
 async function reverseGeocode(
   lat: number,
@@ -791,35 +900,6 @@ async function reverseGeocode(
 ): Promise<string> {
   const qwCity = await reverseGeocodeQWeather(lat, lon, weatherOptions);
   if (qwCity) return qwCity;
-
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 6000);
-    const res = await fetch(
-      `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&accept-language=zh`,
-      { signal: controller.signal }
-    );
-    clearTimeout(timer);
-    if (res.ok) {
-      const data = await res.json();
-      const addr = data.address || {};
-      const dn = String(data.display_name || '');
-      if (dn.includes('广州') && (dn.includes('天河') || addr.city === '天河区' || addr.suburb?.includes('天河'))) {
-        return '广州天河';
-      }
-      const rawCity =
-        addr.city ||
-        addr.municipality ||
-        addr.town ||
-        addr.county ||
-        addr.city_district ||
-        addr.district ||
-        addr.state;
-      if (rawCity) {
-        return String(rawCity).replace(/(市|区|县|特别行政区)$/, '') || String(rawCity);
-      }
-    }
-  } catch {}
 
   const nearest = findNearestKnownCity(lat, lon);
   if (nearest) return nearest;
@@ -849,31 +929,27 @@ function formatGeolocationError(err: unknown): string {
 
 /**
  * 探测地理位置：
- * - 普通加载：优先用户设定 -> 浏览器定位 -> 兜底默认广州天河；
- * - 手动定位 (`forceLive: true, strict: true`)：强制实时探测（先走桌面友好的网络定位，超时/不可用再尝试高精度），
- *   定位失败时直接抛出明确原因，绝不静默伪造为默认城市。
+ * - 默认模式 (`forceLive` 未开启)：仅返回用户已保存的城市，绝不静默调用浏览器定位，也不伪造任何默认城市；
+ * - 主动点击定位 (`forceLive: true`)：调用浏览器 geolocation，使用真实坐标 + 本地离线就近解析（或和风 Geo API），
+ *   定位失败抛出明确错误，绝不回落至广州天河。
  */
-export async function detectLocation(options?: LocateOptions): Promise<LocationResult> {
+export async function detectLocation(options?: LocateOptions): Promise<LocationResult | null> {
   const forceLive = Boolean(options?.forceLive);
-  const strict = Boolean(options?.strict);
 
-  // 1. 非强制实时定位时，优先使用用户已保存的手动城市设置
+  // 1. 非用户主动触发定位：绝不静默调用 geolocation，直接返回已保存位置或 null
   if (!forceLive) {
-    const saved = getSavedLocation();
-    if (saved) {
-      return saved;
-    }
+    return getSavedLocation();
   }
 
-  // 2. 尝试浏览器原生定位
+  // 2. 仅在用户主动触发定位时调用浏览器原生定位
   if (typeof navigator !== 'undefined' && 'geolocation' in navigator) {
     try {
       let pos: GeolocationPosition;
       try {
         // 桌面端优先使用非高精度定位（Wi-Fi / 系统定位更快且不易因无 GPS 硬件超时）
         pos = await getBrowserPosition({
-          timeout: forceLive ? 8000 : 6000,
-          maximumAge: forceLive ? 0 : 300000,
+          timeout: 8000,
+          maximumAge: 0,
           enableHighAccuracy: false
         });
       } catch (firstErr) {
@@ -881,8 +957,7 @@ export async function detectLocation(options?: LocateOptions): Promise<LocationR
           typeof firstErr === 'object' && firstErr !== null && 'code' in firstErr
             ? Number((firstErr as { code?: unknown }).code)
             : 0;
-        // 权限被拒直接抛出，无需二次重试；仅在手动定位且位置不可用/超时时补一次高精度探测
-        if (!forceLive || code === 1) {
+        if (code === 1) {
           throw firstErr;
         }
         pos = await getBrowserPosition({
@@ -897,17 +972,11 @@ export async function detectLocation(options?: LocateOptions): Promise<LocationR
       const city = await reverseGeocode(lat, lon, options?.weatherOptions);
       return { lat, lon, city };
     } catch (err) {
-      if (strict) {
-        throw new Error(formatGeolocationError(err));
-      }
-      // 被动首屏加载时定位被拒或超时，降级进入兜底方案
+      throw new Error(formatGeolocationError(err));
     }
-  } else if (strict) {
-    throw new Error('当前浏览器不支持地理定位，请手动搜索城市');
   }
 
-  // 3. 被动启动兜底默认：广州天河（避免代理/VPN造成的海外或异地漂移）
-  return DEFAULT_LOCATION;
+  throw new Error('当前浏览器不支持地理定位，请手动搜索城市');
 }
 
 /**
@@ -953,7 +1022,12 @@ export function parseQWeatherCode(icon: string | number, isDay = true): { text: 
 /**
  * 1. Open-Meteo 全球卫星数值气象数据源（免 Key 默认兜底）
  */
-export async function fetchWeatherOpenMeteo(lat: number, lon: number, cityName: string): Promise<WeatherData> {
+export async function fetchWeatherOpenMeteo(
+  lat: number,
+  lon: number,
+  cityName: string,
+  options?: { skipCache?: boolean }
+): Promise<WeatherData> {
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m,surface_pressure&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max&hourly=temperature_2m,weather_code,is_day&timezone=auto`;
 
   const controller = new AbortController();
@@ -1037,10 +1111,12 @@ export async function fetchWeatherOpenMeteo(lat: number, lon: number, cityName: 
     daily: formattedDaily,
     updatedAt: Date.now(),
     providerId: 'open-meteo',
-    providerName: 'Open-Meteo (全球卫星气象)'
+    providerName: 'Open-Meteo'
   };
 
-  saveCachedWeather(weatherData);
+  if (!options?.skipCache) {
+    saveCachedWeather(weatherData);
+  }
   return weatherData;
 }
 
@@ -1052,7 +1128,8 @@ export async function fetchWeatherQWeather(
   lon: number,
   cityName: string,
   apiKey: string,
-  apiHost?: string
+  apiHost?: string,
+  options?: { skipCache?: boolean }
 ): Promise<WeatherData> {
   const loc = `${lon.toFixed(2)},${lat.toFixed(2)}`;
   const cleanHost = (apiHost?.trim() || '').replace(/^https:\/\//, '').replace(/\/$/, '');
@@ -1157,10 +1234,12 @@ export async function fetchWeatherQWeather(
       daily: formattedDaily,
       updatedAt: Date.now(),
       providerId: 'qweather',
-      providerName: '和风天气 (CMA国家气象台)'
+      providerName: '和风天气'
     };
 
-    saveCachedWeather(weatherData);
+    if (!options?.skipCache) {
+      saveCachedWeather(weatherData);
+    }
     return weatherData;
   } finally {
     clearTimeout(timer);
@@ -1220,13 +1299,13 @@ export async function testWeatherProvider(
     cityName?: string;
   }
 ): Promise<{ success: boolean; message: string; data?: WeatherData }> {
-  const lat = options.lat ?? 23.1271;
-  const lon = options.lon ?? 113.3564;
-  const cityName = options.cityName ?? '广州天河';
+  const lat = options.lat ?? 39.9042;
+  const lon = options.lon ?? 116.4074;
+  const cityName = options.cityName ?? '北京';
 
   if (provider === 'open-meteo') {
     try {
-      const data = await fetchWeatherOpenMeteo(lat, lon, cityName);
+      const data = await fetchWeatherOpenMeteo(lat, lon, cityName, { skipCache: true });
       return { success: true, message: 'Open-Meteo 连接成功', data };
     } catch (e) {
       return { success: false, message: `Open-Meteo 连接异常: ${(e as Error).message}` };
@@ -1239,7 +1318,7 @@ export async function testWeatherProvider(
       return { success: false, message: '请先输入和风天气 API Key' };
     }
     try {
-      const data = await fetchWeatherQWeather(lat, lon, cityName, key, options.qweatherApiHost);
+      const data = await fetchWeatherQWeather(lat, lon, cityName, key, options.qweatherApiHost, { skipCache: true });
       return { success: true, message: '和风天气连接成功', data };
     } catch (e) {
       return { success: false, message: (e as Error).message };

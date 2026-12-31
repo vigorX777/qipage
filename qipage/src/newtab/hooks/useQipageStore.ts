@@ -19,7 +19,6 @@ import {
   getSearchHistory,
   type SearchHistoryEntry
 } from '../../storage/search-history';
-import { RESULT_ENGINE_ORDER } from '../../storage/result-batches';
 import {
   createBackupFilename,
   createBackupPayload,
@@ -30,21 +29,12 @@ import {
 } from '../../storage/backup';
 import { backgroundPatch, themePatch } from '../settings-options';
 import { DEFAULT_SOFT_MIST_PRESET, findSoftMistPresetById } from '../soft-mist-presets';
-import { RESULT_PULSE_MAX_MS, resultBatchNeedsPulse } from '../result-pulse';
-import {
-  buildDiagnosticsReport,
-  readResultPreferences,
-  replaceResultPreferences,
-  type ResultViewPreferences
-} from '../result-workspace';
+import { getSearchAvailability, normalizeMultiEngineTargets } from '../../utils/ai-launch';
+import { loadCurrentWeather, relocateWeather as locateCurrentWeather } from '../lib/weather-helpers';
 import {
   clearCustomLocation,
   clearWeatherCache,
-  detectLocation,
-  fetchWeather,
-  getCachedWeather,
   getSavedLocation,
-  recordRecentCity,
   saveCustomLocation,
   testWeatherProvider,
   type LocationResult,
@@ -52,8 +42,8 @@ import {
 } from '../../utils/weather';
 import type { ShortcutLayout } from '../../utils/layout';
 import type {
+  AIService,
   BackgroundType,
-  MultiSearchBatch,
   SearchEngine,
   ShortcutItem,
   ThemeMode,
@@ -66,9 +56,6 @@ import {
   type EffectiveTheme,
   type OpticalPrefs,
   type QipageStore,
-  type RefreshBatchOutcome,
-  type ResultBatchState,
-  type ResultViewMode,
   type WallpaperState,
   type WeatherState,
   type WeatherTestResult
@@ -78,7 +65,6 @@ const USER_CONFIG_LOCAL_KEY = 'qipage_user_config';
 const APPEARANCE_CACHE_KEY = 'qipage_appearance_v1';
 const SEARCH_HISTORY_STORAGE_KEY = 'qipage_search_history';
 const SHORTCUTS_HIDDEN_STORAGE_KEY = 'qipage_shortcuts_hidden_v1';
-const RESULT_PULSE_TIMEOUT_MS = 10_000;
 
 function readShortcutsHiddenSync(): boolean {
   if (typeof localStorage === 'undefined') return false;
@@ -190,19 +176,12 @@ function resolveAppearanceSafe(config: UserConfig, systemDark: boolean): {
 function getAppVersionSafe(): string {
   try {
     if (typeof chrome !== 'undefined' && chrome.runtime?.getManifest) {
-      return chrome.runtime.getManifest().version || '3.0.0';
+      return chrome.runtime.getManifest().version || '3.3.0';
     }
   } catch {
     // Fallback outside extension runtime.
   }
-  return '3.0.0';
-}
-
-function pickInitialResultViewMode(): ResultViewMode {
-  if (typeof window !== 'undefined' && window.innerWidth < 1024) {
-    return 'tiles';
-  }
-  return 'compare';
+  return '3.3.0';
 }
 
 export function useQipageStore(): QipageStore {
@@ -210,13 +189,9 @@ export function useQipageStore(): QipageStore {
   const [configLoaded, setConfigLoaded] = useState(false);
   const [systemDark, setSystemDark] = useState<boolean>(() => getSystemDark());
   const [opticalPrefs, setOpticalPrefs] = useState<OpticalPrefs>(() => readOpticalPrefsSync());
-  const [currentTabId, setCurrentTabId] = useState<number | undefined>(undefined);
 
-  const [currentEngine, setCurrentEngine] = useState<SearchEngine>('google');
+  const [currentEngine, setCurrentEngine] = useState<SearchEngine>('default');
   const [multiEngineEnabled, setMultiEngineEnabled] = useState(false);
-  const [multiEngineTargets, setMultiEngineTargetsState] = useState<SearchEngine[]>(() => [
-    ...RESULT_ENGINE_ORDER
-  ]);
   const [shortcutsHidden, setShortcutsHiddenState] = useState<boolean>(readShortcutsHiddenSync);
   const shortcutsHiddenRef = useRef<boolean>(shortcutsHidden);
   shortcutsHiddenRef.current = shortcutsHidden;
@@ -231,15 +206,6 @@ export function useQipageStore(): QipageStore {
   const [searchHistory, setSearchHistory] = useState<SearchHistoryEntry[]>([]);
   const [searchHistoryLoading, setSearchHistoryLoading] = useState(false);
 
-  const [resultState, setResultState] = useState<ResultBatchState>(() => ({
-    batch: null,
-    collapsed: false,
-    refreshing: false,
-    viewMode: pickInitialResultViewMode(),
-    focusedEngine: 'google',
-    preferences: typeof window !== 'undefined' ? readResultPreferences() : {}
-  }));
-
   const [weather, setWeather] = useState<WeatherState>(() => ({
     data: null,
     loading: false,
@@ -251,7 +217,7 @@ export function useQipageStore(): QipageStore {
 
   const appVersion = useMemo(() => getAppVersionSafe(), []);
 
-  // Refs for ordered writes, async race cancellation, and pulse scheduling
+  // Refs for ordered writes and async race cancellation
   const configRef = useRef<UserConfig>(config);
   configRef.current = config;
 
@@ -264,12 +230,6 @@ export function useQipageStore(): QipageStore {
 
   const weatherGenRef = useRef(0);
 
-  const currentTabIdRef = useRef<number | undefined>(currentTabId);
-  currentTabIdRef.current = currentTabId;
-
-  const activeBatchRef = useRef<MultiSearchBatch | null>(resultState.batch);
-  activeBatchRef.current = resultState.batch;
-
   const multiEngineEnabledRef = useRef(multiEngineEnabled);
   multiEngineEnabledRef.current = multiEngineEnabled;
 
@@ -278,19 +238,18 @@ export function useQipageStore(): QipageStore {
 
   const prevWeatherConfigKeyRef = useRef<string | null>(null);
 
-  const acceptedBatchIdRef = useRef<string | undefined>(undefined);
-  const clearedBatchIdRef = useRef<string | undefined>(undefined);
-  const latestBatchCreatedAtRef = useRef(0);
-  const resultPulseTimerRef = useRef<number | undefined>(undefined);
-  const resultPulseRunningRef = useRef(false);
-  const resultPulseRenewalRef = useRef<{ batchId: string; expiresAt: number } | undefined>(undefined);
-
   const effectiveTheme: EffectiveTheme = useMemo(
     () => resolveAppearanceSafe(config, systemDark).theme,
     [config, systemDark]
   );
 
-  const readingLayoutActive = Boolean(resultState.batch && !resultState.collapsed);
+  const { visibleAiServices, multiEngineTargets, canMulti } = useMemo(
+    () => getSearchAvailability(config),
+    [config]
+  );
+
+  if (currentEngine !== 'default' && !visibleAiServices.includes(currentEngine)) setCurrentEngine('default');
+  if (multiEngineEnabled && !canMulti) setMultiEngineEnabled(false);
 
   // ==========================================================================
   // 1. 光学节拍同步 (setGlassTempo)
@@ -345,21 +304,6 @@ export function useQipageStore(): QipageStore {
       });
     }
   }, [config, configLoaded, systemDark]);
-
-  // 同步阅读布局 body class 与结果字号 CSS 变量
-  useEffect(() => {
-    if (typeof document === 'undefined') return;
-    document.body.classList.toggle('reading-layout', readingLayoutActive);
-    return () => {
-      document.body.classList.remove('reading-layout');
-    };
-  }, [readingLayoutActive]);
-
-  useEffect(() => {
-    if (typeof document === 'undefined') return;
-    const fontSize = resultState.preferences.fontSize ?? 14;
-    document.documentElement.style.setProperty('--result-font-size', `${fontSize}px`);
-  }, [resultState.preferences.fontSize]);
 
   // ==========================================================================
   // 3. 初始配置读取与跨标签 chrome.storage.onChanged 同步
@@ -697,318 +641,42 @@ export function useQipageStore(): QipageStore {
   }, []);
 
   // ==========================================================================
-  // 7. 多引擎结果批次订阅 / Pulse 保活 / 恢复 / 刷新 / 清空
-  // ==========================================================================
-  const stopResultPulse = useCallback(() => {
-    if (resultPulseTimerRef.current !== undefined) {
-      window.clearTimeout(resultPulseTimerRef.current);
-      resultPulseTimerRef.current = undefined;
-    }
-  }, []);
-
-  const activeBatchNeedsPulse = useCallback((batch: MultiSearchBatch | null): batch is MultiSearchBatch => {
-    const renewalExpiresAt = batch && resultPulseRenewalRef.current?.batchId === batch.batchId
-      ? resultPulseRenewalRef.current.expiresAt
-      : 0;
-    return resultBatchNeedsPulse(batch, renewalExpiresAt);
-  }, []);
-
-  const runResultPulseRef = useRef<() => Promise<void>>(async () => {});
-
-  const scheduleResultPulse = useCallback((delay?: number) => {
-    if (typeof window === 'undefined' || typeof document === 'undefined') return;
-    const batch = activeBatchRef.current;
-    if (document.hidden || resultPulseRunningRef.current || resultPulseTimerRef.current !== undefined || !activeBatchNeedsPulse(batch)) {
-      if (!activeBatchNeedsPulse(batch)) stopResultPulse();
-      return;
-    }
-    const age = Date.now() - batch.createdAt;
-    const nextDelay = delay ?? (age < 30_000 ? 350 : 800);
-    resultPulseTimerRef.current = window.setTimeout(() => {
-      resultPulseTimerRef.current = undefined;
-      void runResultPulseRef.current();
-    }, nextDelay);
-  }, [activeBatchNeedsPulse, stopResultPulse]);
-
-  runResultPulseRef.current = async () => {
-    const batch = activeBatchRef.current;
-    if (typeof document === 'undefined' || document.hidden || resultPulseRunningRef.current || !activeBatchNeedsPulse(batch)) {
-      return;
-    }
-    if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) return;
-    resultPulseRunningRef.current = true;
-    try {
-      await Promise.race([
-        chrome.runtime.sendMessage({ type: 'PULSE_RESULT_BATCH', batchId: batch.batchId }),
-        new Promise<void>(resolve => window.setTimeout(resolve, RESULT_PULSE_TIMEOUT_MS))
-      ]);
-    } catch {
-      // Service worker restart recovery happens on next pulse.
-    } finally {
-      resultPulseRunningRef.current = false;
-      scheduleResultPulse();
-    }
-  };
-
-  const applyIncomingBatch = useCallback((batch: MultiSearchBatch, forceAccept = false) => {
-    if (batch.batchId === clearedBatchIdRef.current) return;
-    const isAccepted =
-      forceAccept ||
-      batch.batchId === acceptedBatchIdRef.current ||
-      batch.batchId === activeBatchRef.current?.batchId;
-    if (!isAccepted && (currentTabIdRef.current === undefined || batch.sourceTabId !== currentTabIdRef.current)) {
-      return;
-    }
-    if (!forceAccept && batch.createdAt < latestBatchCreatedAtRef.current) {
-      return;
-    }
-
-    if (forceAccept) {
-      acceptedBatchIdRef.current = batch.batchId;
-    }
-    latestBatchCreatedAtRef.current = Math.max(latestBatchCreatedAtRef.current, batch.createdAt);
-    activeBatchRef.current = batch;
-
-    setResultState(prev => ({
-      ...prev,
-      batch,
-      // 新批次到来时自动展开工作区
-      collapsed: prev.batch?.batchId !== batch.batchId ? false : prev.collapsed
-    }));
-    scheduleResultPulse(0);
-  }, [scheduleResultPulse]);
-
-  const acceptResultBatch = useCallback((batch: MultiSearchBatch) => {
-    applyIncomingBatch(batch, true);
-  }, [applyIncomingBatch]);
-
-  const restoreLatestResultBatch = useCallback(async (): Promise<void> => {
-    if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) return;
-    try {
-      const response = await chrome.runtime.sendMessage({
-        type: 'GET_LATEST_RESULT_BATCH',
-        sourceTabId: currentTabIdRef.current
-      }) as { success?: boolean; batch?: MultiSearchBatch } | undefined;
-      if (response?.success && response.batch) {
-        applyIncomingBatch(response.batch, true);
-      }
-    } catch {
-      // Background can briefly be unavailable during extension reload.
-    }
-  }, [applyIncomingBatch]);
-
-  // 解析当前 tabId 并恢复当前标签页的最近批次
-  useEffect(() => {
-    let mounted = true;
-    const initTab = async () => {
-      if (typeof chrome !== 'undefined' && chrome.tabs?.getCurrent) {
-        try {
-          const tab = await chrome.tabs.getCurrent();
-          if (!mounted) return;
-          if (typeof tab?.id === 'number') {
-            currentTabIdRef.current = tab.id;
-            setCurrentTabId(tab.id);
-          }
-        } catch {
-          // Non-tab context.
-        }
-      }
-      if (mounted) {
-        await restoreLatestResultBatch();
-      }
-    };
-    void initTab();
-    return () => {
-      mounted = false;
-    };
-  }, [restoreLatestResultBatch]);
-
-  // 订阅后台 RESULT_BATCH_UPDATED 与页面可见性恢复脉冲
-  useEffect(() => {
-    if (typeof chrome === 'undefined' || !chrome.runtime?.onMessage) return;
-    const onRuntimeMessage = (message: { type?: string; batch?: MultiSearchBatch }) => {
-      if (message?.type === 'RESULT_BATCH_UPDATED' && message.batch) {
-        applyIncomingBatch(message.batch, false);
-      }
-    };
-    chrome.runtime.onMessage.addListener(onRuntimeMessage);
-
-    const onVisibilityChange = () => {
-      if (document.hidden) {
-        stopResultPulse();
-      } else {
-        scheduleResultPulse(0);
-      }
-    };
-    document.addEventListener('visibilitychange', onVisibilityChange);
-
-    return () => {
-      chrome.runtime.onMessage.removeListener(onRuntimeMessage);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-      stopResultPulse();
-    };
-  }, [applyIncomingBatch, scheduleResultPulse, stopResultPulse]);
-
-  const setResultCollapsed = useCallback((collapsed: boolean) => {
-    setResultState(prev => ({ ...prev, collapsed }));
-  }, []);
-
-  const setResultViewMode = useCallback((viewMode: ResultViewMode) => {
-    setResultState(prev => ({ ...prev, viewMode }));
-  }, []);
-
-  const setFocusedResultEngine = useCallback((focusedEngine: SearchEngine) => {
-    setResultState(prev => ({ ...prev, focusedEngine }));
-  }, []);
-
-  const updateResultPreferences = useCallback((patch: ResultViewPreferences) => {
-    setResultState(prev => {
-      const merged: ResultViewPreferences = { ...prev.preferences, ...patch };
-      replaceResultPreferences(merged);
-      return { ...prev, preferences: readResultPreferences() };
-    });
-  }, []);
-
-  const openResultTab = useCallback((batchId: string, engine: SearchEngine) => {
-    if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) return;
-    void chrome.runtime.sendMessage({ type: 'ACTIVATE_RESULT_TAB', batchId, engine });
-  }, []);
-
-  const refreshAllResults = useCallback(async (batchId?: string): Promise<RefreshBatchOutcome> => {
-    const targetId = batchId ?? activeBatchRef.current?.batchId;
-    if (!targetId || typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) {
-      return { success: false, refreshed: 0, failed: 0 };
-    }
-    resultPulseRenewalRef.current = { batchId: targetId, expiresAt: Date.now() + RESULT_PULSE_MAX_MS };
-    setResultState(prev => ({ ...prev, refreshing: true }));
-    try {
-      const response = await chrome.runtime.sendMessage({
-        type: 'RE_COLLECT_BATCH',
-        batchId: targetId
-      }) as { success?: boolean; refreshed?: number; failed?: number } | undefined;
-      scheduleResultPulse(0);
-      return {
-        success: Boolean(response?.success),
-        refreshed: response?.refreshed ?? 0,
-        failed: response?.failed ?? 0
-      };
-    } catch {
-      return { success: false, refreshed: 0, failed: 0 };
-    } finally {
-      setResultState(prev => ({ ...prev, refreshing: false }));
-    }
-  }, [scheduleResultPulse]);
-
-  const reCollectSingleResult = useCallback(async (
-    batchId: string,
-    engine: SearchEngine
-  ): Promise<boolean> => {
-    if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) return false;
-    resultPulseRenewalRef.current = { batchId, expiresAt: Date.now() + RESULT_PULSE_MAX_MS };
-    try {
-      const response = await chrome.runtime.sendMessage({
-        type: 'RE_COLLECT_RESULT',
-        batchId,
-        engine
-      }) as { success?: boolean } | undefined;
-      scheduleResultPulse(0);
-      return Boolean(response?.success);
-    } catch {
-      return false;
-    }
-  }, [scheduleResultPulse]);
-
-  const clearResultBatch = useCallback(async (batchId?: string): Promise<boolean> => {
-    const targetId = batchId ?? activeBatchRef.current?.batchId;
-    if (!targetId || typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) return false;
-    try {
-      const response = await chrome.runtime.sendMessage({
-        type: 'CLEAR_RESULT_BATCH',
-        batchId: targetId
-      }) as { success?: boolean } | undefined;
-      if (!response?.success) return false;
-
-      clearedBatchIdRef.current = targetId;
-      acceptedBatchIdRef.current = undefined;
-      resultPulseRenewalRef.current = undefined;
-      activeBatchRef.current = null;
-      stopResultPulse();
-      setResultState(prev => ({
-        ...prev,
-        batch: null,
-        collapsed: false,
-        refreshing: false
-      }));
-      return true;
-    } catch {
-      return false;
-    }
-  }, [stopResultPulse]);
-
-  const getDiagnosticsReport = useCallback((batch?: MultiSearchBatch | null): string | null => {
-    const target = batch ?? activeBatchRef.current;
-    if (!target) return null;
-    return buildDiagnosticsReport(target, appVersion);
-  }, [appVersion]);
-
-  // ==========================================================================
   // 8. 天气加载 / 城市切换 / 重新定位 / 连接测试
   // ==========================================================================
-  const loadWeather = useCallback(async (forceRefresh = false): Promise<WeatherData | null> => {
+  const updateWeather = useCallback(async (mode: 'load' | 'refresh' | 'locate'): Promise<WeatherData | null> => {
     const cur = configRef.current;
     if (cur.weatherEnabled === false) return null;
 
     const generation = ++weatherGenRef.current;
-    const expectedProvider = cur.weatherProvider || 'open-meteo';
-
-    if (!forceRefresh) {
-      const cached = getCachedWeather(expectedProvider);
-      if (cached) {
-        setWeather(prev => ({
-          ...prev,
-          data: cached,
-          loading: false,
-          error: null,
-          customLocation: getSavedLocation()
-        }));
-        return cached;
-      }
+    const isCurrent = () => generation === weatherGenRef.current;
+    if (mode === 'locate' || getSavedLocation()) {
+      setWeather(prev => ({ ...prev, loading: true, error: null }));
     }
 
-    setWeather(prev => ({ ...prev, loading: true, error: null }));
+    const outcome = mode === 'locate'
+      ? await locateCurrentWeather(cur, isCurrent)
+      : await loadCurrentWeather(cur, { forceRefresh: mode === 'refresh' });
+    if (!outcome || !isCurrent()) return null;
 
-    try {
-      if (forceRefresh) clearWeatherCache();
-      const weatherOptions = {
-        provider: expectedProvider,
-        qweatherApiKey: cur.qweatherApiKey,
-        qweatherApiHost: cur.qweatherApiHost
+    const customLocation = getSavedLocation();
+    const error = outcome.status === 'error' ? outcome.error : null;
+    setWeather(prev => {
+      const sameCity = prev.data && prev.data.city === customLocation?.city &&
+        prev.data.lat === customLocation.lat && prev.data.lon === customLocation.lon;
+      return {
+        data: error && sameCity ? prev.data : outcome.data,
+        loading: false,
+        error,
+        customLocation
       };
-      const loc = await detectLocation({ weatherOptions });
-      if (generation !== weatherGenRef.current) return null;
-
-      const data = await fetchWeather(loc.lat, loc.lon, loc.city, weatherOptions);
-      if (generation !== weatherGenRef.current) return null;
-
-      setWeather({
-        data,
-        loading: false,
-        error: null,
-        customLocation: getSavedLocation()
-      });
-      return data;
-    } catch (err) {
-      if (generation !== weatherGenRef.current) return null;
-      const message = err instanceof Error ? err.message : '天气获取失败';
-      setWeather(prev => ({
-        ...prev,
-        loading: false,
-        error: message,
-        customLocation: getSavedLocation()
-      }));
-      return null;
-    }
+    });
+    if (error && mode === 'locate') throw new Error(error);
+    return outcome.data;
   }, []);
+
+  const loadWeather = useCallback((forceRefresh = false) =>
+    updateWeather(forceRefresh ? 'refresh' : 'load'), [updateWeather]);
+  const relocateWeather = useCallback(() => updateWeather('locate'), [updateWeather]);
 
   // 天气相关配置变更时自动刷新或重置
   useEffect(() => {
@@ -1034,56 +702,9 @@ export function useQipageStore(): QipageStore {
 
   const selectWeatherCity = useCallback(async (location: LocationResult): Promise<WeatherData | null> => {
     saveCustomLocation(location);
-    setWeather(prev => ({ ...prev, customLocation: location }));
+    setWeather(prev => ({ ...prev, customLocation: location, data: null }));
     return loadWeather(true);
   }, [loadWeather]);
-
-  const relocateWeather = useCallback(async (): Promise<WeatherData | null> => {
-    const cur = configRef.current;
-    if (cur.weatherEnabled === false) return null;
-
-    const generation = ++weatherGenRef.current;
-    const expectedProvider = cur.weatherProvider || 'open-meteo';
-    const weatherOptions = {
-      provider: expectedProvider,
-      qweatherApiKey: cur.qweatherApiKey,
-      qweatherApiHost: cur.qweatherApiHost
-    };
-
-    setWeather(prev => ({ ...prev, loading: true, error: null }));
-
-    try {
-      // 先完成真实定位，成功后再清除手动城市覆盖，避免定位失败时破坏用户已有城市
-      const loc = await detectLocation({
-        forceLive: true,
-        strict: true,
-        weatherOptions
-      });
-      if (generation !== weatherGenRef.current) return null;
-
-      clearCustomLocation();
-      recordRecentCity(loc);
-
-      const data = await fetchWeather(loc.lat, loc.lon, loc.city, weatherOptions);
-      if (generation !== weatherGenRef.current) return null;
-
-      setWeather({
-        data,
-        loading: false,
-        error: null,
-        customLocation: null
-      });
-      return data;
-    } catch (err) {
-      if (generation !== weatherGenRef.current) return null;
-      setWeather(prev => ({
-        ...prev,
-        loading: false,
-        customLocation: getSavedLocation()
-      }));
-      throw err instanceof Error ? err : new Error('重新定位失败，请检查系统定位权限或手动搜索城市');
-    }
-  }, []);
 
   const testWeatherConnection = useCallback(async (
     provider: WeatherProviderType,
@@ -1108,7 +729,6 @@ export function useQipageStore(): QipageStore {
     const payload = createBackupPayload({
       config: configRef.current,
       customLocation: getSavedLocation(),
-      resultViewPreferences: readResultPreferences(),
       appVersion
     });
     return {
@@ -1163,16 +783,11 @@ export function useQipageStore(): QipageStore {
         clearWeatherCache();
       }
 
-      replaceResultPreferences(imported.resultViewPreferences);
-      setResultState(prev => ({
-        ...prev,
-        preferences: readResultPreferences()
-      }));
-
       if (revision === localRevisionRef.current) {
         setConfig(saved);
         setWeather(prev => ({
           ...prev,
+          data: imported.customLocation ? prev.data : null,
           customLocation: imported.customLocation
         }));
         if (!weatherConfigChanged && locationChanged && saved.weatherEnabled !== false) {
@@ -1197,24 +812,19 @@ export function useQipageStore(): QipageStore {
   // 10. 引擎与并发子集切换辅助
   // ==========================================================================
   const setMultiEngineEnabledStable = useCallback((enabled: boolean) => {
-    multiEngineEnabledRef.current = enabled;
-    setMultiEngineEnabled(enabled);
-  }, []);
+    multiEngineEnabledRef.current = enabled && canMulti;
+    setMultiEngineEnabled(multiEngineEnabledRef.current);
+  }, [canMulti]);
 
   const toggleMultiEngine = useCallback((): boolean => {
-    const nextValue = !multiEngineEnabledRef.current;
-    multiEngineEnabledRef.current = nextValue;
-    setMultiEngineEnabled(nextValue);
-    return nextValue;
-  }, []);
+    setMultiEngineEnabledStable(!multiEngineEnabledRef.current);
+    return multiEngineEnabledRef.current;
+  }, [setMultiEngineEnabledStable]);
 
-  const setMultiEngineTargets = useCallback((targets: SearchEngine[]) => {
-    // 保持标准引擎顺序，且至少保留 1 个引擎
-    const ordered = RESULT_ENGINE_ORDER.filter(engine => targets.includes(engine));
-    if (ordered.length > 0) {
-      setMultiEngineTargetsState(ordered);
-    }
-  }, []);
+  const setMultiEngineTargets = useCallback((targets: AIService[]) => {
+    const ordered = normalizeMultiEngineTargets(targets);
+    void updateConfig({ multiEngineTargets: ordered });
+  }, [updateConfig]);
 
   return {
     config,
@@ -1222,19 +832,17 @@ export function useQipageStore(): QipageStore {
     effectiveTheme,
     systemDark,
     opticalPrefs,
-    currentTabId,
     appVersion,
 
     currentEngine,
+    visibleAiServices,
     multiEngineEnabled,
     multiEngineTargets,
-    readingLayoutActive,
     shortcutsHidden,
 
     wallpaper,
     searchHistory,
     searchHistoryLoading,
-    resultState,
     weather,
     pendingBackupImport,
 
@@ -1264,18 +872,6 @@ export function useQipageStore(): QipageStore {
     reloadSearchHistory,
     recordSearchHistory,
     clearAllSearchHistory,
-
-    acceptResultBatch,
-    restoreLatestResultBatch,
-    setResultCollapsed,
-    setResultViewMode,
-    setFocusedResultEngine,
-    updateResultPreferences,
-    openResultTab,
-    refreshAllResults,
-    reCollectSingleResult,
-    clearResultBatch,
-    getDiagnosticsReport,
 
     loadWeather,
     selectWeatherCity,

@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom';
 import { HugeiconsIcon } from '@hugeicons/react';
 import {
   Add01Icon,
+  Location01Icon,
   Moon02Icon,
   Settings02Icon,
   Sun03Icon
@@ -58,18 +59,10 @@ function RollingDigit({ digit }: { digit: string }) {
   );
 }
 
-function RollingClock({
-  snapshot,
-  compact
-}: {
-  snapshot: ClockSnapshot;
-  compact: boolean;
-}) {
+function RollingClock({ snapshot }: { snapshot: ClockSnapshot }) {
   return (
     <span
-      className={`qipage-clock inline-flex items-baseline font-semibold tracking-tight leading-none ${
-        compact ? 'text-[19px] sm:text-[21px]' : 'text-[20px] sm:text-[25px]'
-      }`}
+      className="qipage-clock inline-flex items-baseline font-semibold tracking-tight leading-none text-[20px] sm:text-[25px]"
       aria-label={`当前时间 ${snapshot.timeText}`}
     >
       <RollingDigit digit={snapshot.digits[0]} />
@@ -95,7 +88,6 @@ export function TopHeaderBar({
   effectiveTheme,
   opticalPrefs: _opticalPrefs,
   weather,
-  readingLayoutActive,
   onOpenCreateShortcut,
   onToggleTheme,
   onOpenSettings,
@@ -189,7 +181,7 @@ export function TopHeaderBar({
   const cityLabel =
     weatherData?.city ||
     weather.customLocation?.city ||
-    (weather.loading ? '定位中…' : '选择城市');
+    (weather.loading ? '获取中…' : '选择城市');
 
   return (
     <header className="relative z-20 flex w-full items-center justify-between gap-3 px-4 pt-3.5 pb-1.5 sm:px-7 sm:pt-5 sm:pb-2">
@@ -198,11 +190,12 @@ export function TopHeaderBar({
         {showWeather ? (
           <button
             type="button"
+            data-qipage-weather-trigger=""
             onClick={onOpenWeatherDialog}
             aria-label={
               weatherData
                 ? `${weatherData.city} ${Math.round(weatherData.temperature)}度 ${weatherData.conditionText}，当前时间 ${clock.timeText}，点击查看完整天气`
-                : `当前时间 ${clock.timeText}，点击查看天气`
+                : `当前时间 ${clock.timeText}，${cityLabel}`
             }
             className="group -ml-2 inline-flex min-w-0 cursor-pointer items-center gap-2 rounded-2xl px-2 py-1 text-left transition-colors duration-200 hover:bg-slate-900/[0.045] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] dark:hover:bg-white/[0.07] sm:gap-3 sm:px-2.5 sm:py-1.5"
           >
@@ -212,58 +205,55 @@ export function TopHeaderBar({
                 src={iconDesc.url}
                 alt=""
                 aria-hidden="true"
-                className={`shrink-0 select-none drop-shadow-[0_3px_8px_rgba(15,23,42,0.16)] transition-transform duration-300 group-hover:scale-105 dark:drop-shadow-none ${
-                  readingLayoutActive
-                    ? '-my-1.5 -ml-1 size-12 sm:size-[64px]'
-                    : '-my-3 -ml-1.5 size-[60px] sm:size-[88px]'
-                }`}
+                className="shrink-0 select-none drop-shadow-[0_3px_8px_rgba(15,23,42,0.16)] transition-transform duration-300 group-hover:scale-105 dark:drop-shadow-none -my-3 -ml-1.5 size-[60px] sm:size-[88px]"
               />
             ) : (
               <span
                 aria-hidden="true"
-                className="inline-flex size-12 shrink-0 items-center justify-center rounded-full bg-current/8 text-sm font-semibold opacity-70 sm:size-14"
+                className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-current/8 opacity-65 sm:size-11"
               >
-                °
+                <HugeiconsIcon icon={Location01Icon} className="size-4 sm:size-[18px]" />
               </span>
             )}
 
             {/* 右侧双行清晰排版：上行大号时钟 + 日期，下行温度 · 天气 · 城市 */}
             <span className="flex min-w-0 flex-col justify-center gap-0.5">
               <span className="flex items-baseline gap-2">
-                <RollingClock
-                  snapshot={clock}
-                  compact={readingLayoutActive}
-                />
+                <RollingClock snapshot={clock} />
                 <span className="hidden text-xs font-normal tracking-tight opacity-55 sm:inline sm:text-[13px]">
                   {clock.dateText}
                 </span>
               </span>
 
-              <span className="flex items-center gap-1.5 truncate text-xs leading-tight sm:text-[13px]">
-                <span className="font-semibold tabular-nums opacity-90">
-                  {weatherData ? `${Math.round(weatherData.temperature)}°` : '--°'}
+              {weatherData ? (
+                <span className="flex items-center gap-1.5 truncate text-xs leading-tight sm:text-[13px]">
+                  <span className="font-semibold tabular-nums opacity-90">
+                    {Math.round(weatherData.temperature)}°
+                  </span>
+                  <span aria-hidden="true" className="opacity-35">
+                    ·
+                  </span>
+                  <span className="opacity-70">{weatherData.conditionText}</span>
+                  <span
+                    aria-hidden="true"
+                    className="hidden opacity-35 sm:inline"
+                  >
+                    ·
+                  </span>
+                  <span className="hidden max-w-[120px] truncate opacity-65 sm:inline">
+                    {cityLabel}
+                  </span>
                 </span>
-                <span aria-hidden="true" className="opacity-35">
-                  ·
+              ) : (
+                <span className="flex items-center gap-1.5 truncate text-xs leading-tight opacity-65 sm:text-[13px]">
+                  <span>{cityLabel}</span>
                 </span>
-                <span className="opacity-70">
-                  {weatherData ? weatherData.conditionText : weather.loading ? '获取中' : '点击查看'}
-                </span>
-                <span
-                  aria-hidden="true"
-                  className="hidden opacity-35 sm:inline"
-                >
-                  ·
-                </span>
-                <span className="hidden max-w-[120px] truncate opacity-65 sm:inline">
-                  {cityLabel}
-                </span>
-              </span>
+              )}
             </span>
           </button>
         ) : (
           <div className="inline-flex items-baseline gap-2.5 py-1.5 select-none">
-            <RollingClock snapshot={clock} compact={readingLayoutActive} />
+            <RollingClock snapshot={clock} />
             <span className="hidden text-xs font-normal opacity-55 sm:inline sm:text-[13px]">
               {clock.dateText}
             </span>

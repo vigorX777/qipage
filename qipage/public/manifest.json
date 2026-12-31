@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "default_locale": "zh_CN",
   "name": "__MSG_extName__",
-  "version": "3.2.2",
+  "version": "3.3.0",
   "description": "__MSG_extDescription__",
   "chrome_url_overrides": {
     "newtab": "src/newtab/index.html"
@@ -15,7 +15,7 @@
     "storage",
     "unlimitedStorage",
     "favicon",
-    "scripting",
+    "search",
     "geolocation"
   ],
   "optional_host_permissions": [

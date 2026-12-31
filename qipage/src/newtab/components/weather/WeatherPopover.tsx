@@ -214,11 +214,22 @@ export function WeatherPopoverContent({
               className="size-4 shrink-0 opacity-70"
             />
             <span className="truncate text-[15px] font-semibold tracking-tight">
-              {activeCity || '正在定位…'}
+              {activeCity || (weather.loading ? '定位中…' : '选择城市')}
             </span>
           </div>
           <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] opacity-55">
-            <span>{data?.providerName || 'Open-Meteo'}</span>
+            {data?.providerId === 'qweather' ? (
+              <span>和风天气</span>
+            ) : (
+              <a
+                href="https://open-meteo.com/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline-offset-2 hover:underline"
+              >
+                Open-Meteo (CC BY 4.0)
+              </a>
+            )}
             {data?.updatedAt && (
               <>
                 <span aria-hidden="true">·</span>

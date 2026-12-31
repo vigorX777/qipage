@@ -4,15 +4,36 @@ import {
   DEFAULT_SOFT_MIST_PRESET,
   findSoftMistPresetById
 } from '../newtab/soft-mist-presets';
+import { AI_SERVICES, normalizeEnabledAiServices, normalizeMultiEngineTargets } from '../utils/ai-launch';
 import type { UserConfig, ShortcutItem } from '../types';
 
-export const DEFAULT_SHORTCUTS: ShortcutItem[] = [
-  { id: 'sc_google', name: 'Google', url: 'https://www.google.com', createdAt: 1 },
-  { id: 'sc_github', name: 'GitHub', url: 'https://github.com', createdAt: 2 },
-  { id: 'sc_bilibili', name: '哔哩哔哩', url: 'https://www.bilibili.com', createdAt: 3 },
-  { id: 'sc_v2ex', name: 'V2EX', url: 'https://www.v2ex.com', createdAt: 4 },
-  { id: 'sc_chatgpt', name: 'ChatGPT', url: 'https://chatgpt.com', createdAt: 5 }
+export const DEFAULT_SHORTCUTS_ZH: ShortcutItem[] = [
+  { id: 'sc_github', name: 'GitHub', url: 'https://github.com', createdAt: 1 },
+  { id: 'sc_bilibili', name: '哔哩哔哩', url: 'https://www.bilibili.com', createdAt: 2 },
+  { id: 'sc_zhihu', name: '知乎', url: 'https://www.zhihu.com', createdAt: 3 },
+  { id: 'sc_chatgpt', name: 'ChatGPT', url: 'https://chatgpt.com', createdAt: 4 },
+  { id: 'sc_wikipedia', name: '维基百科', url: 'https://zh.wikipedia.org', createdAt: 5 }
 ];
+
+export const DEFAULT_SHORTCUTS_EN: ShortcutItem[] = [
+  { id: 'sc_github', name: 'GitHub', url: 'https://github.com', createdAt: 1 },
+  { id: 'sc_youtube', name: 'YouTube', url: 'https://www.youtube.com', createdAt: 2 },
+  { id: 'sc_wikipedia', name: 'Wikipedia', url: 'https://en.wikipedia.org', createdAt: 3 },
+  { id: 'sc_chatgpt', name: 'ChatGPT', url: 'https://chatgpt.com', createdAt: 4 },
+  { id: 'sc_reddit', name: 'Reddit', url: 'https://www.reddit.com', createdAt: 5 }
+];
+
+export function getDefaultShortcuts(language?: string): ShortcutItem[] {
+  const lang =
+    typeof language === 'string'
+      ? language
+      : typeof navigator !== 'undefined' && typeof navigator.language === 'string'
+        ? navigator.language
+        : '';
+  return structuredClone(/^zh\b/i.test(lang) ? DEFAULT_SHORTCUTS_ZH : DEFAULT_SHORTCUTS_EN);
+}
+
+export const DEFAULT_SHORTCUTS: ShortcutItem[] = getDefaultShortcuts();
 
 function smoothAmbientVeil(
   size: string,
@@ -82,6 +103,9 @@ export const DEFAULT_CONFIG: UserConfig = {
   bgMistPreset: DEFAULT_SOFT_MIST_ID,
   bgMaskOpacity: 0,
   multiEngineShortcut: 'Tab + Tab',
+  multiEngineTargets: [...AI_SERVICES],
+  searchTabsEnabled: true,
+  enabledAiServices: [...AI_SERVICES],
   searchHistoryEnabled: true,
   weatherEnabled: true,
   weatherProvider: 'open-meteo',
@@ -107,7 +131,12 @@ function normalizeShortcut(val: unknown): string {
  */
 export function normalizeConfig(stored: Partial<UserConfig> | null = {}): UserConfig {
   stored ??= {};
-  const { amapApiKey: _retiredKey, ...supported } = stored as Partial<UserConfig> & { amapApiKey?: string };
+  const {
+    amapApiKey: _retiredKey,
+    resultViewPreferences: _retiredView,
+    ...supported
+  } = stored as Partial<UserConfig> & { amapApiKey?: string; resultViewPreferences?: unknown; engine?: string };
+  if (supported.engine === 'google') supported.engine = 'default';
   stored = supported;
   const validBgTypes = new Set(['solid', 'gradient', 'mist', 'image', 'browser']);
   const normalizedBgType = typeof stored.bgType === 'string' && validBgTypes.has(stored.bgType)
@@ -130,6 +159,9 @@ export function normalizeConfig(stored: Partial<UserConfig> | null = {}): UserCo
     bgGradientDark: stored.bgGradientDark || DEFAULT_CONFIG.bgGradientDark,
     bgMaskOpacity: typeof stored.bgMaskOpacity === 'number' ? Math.max(0, Math.min(100, stored.bgMaskOpacity)) : DEFAULT_CONFIG.bgMaskOpacity,
     multiEngineShortcut: normalizeShortcut(stored.multiEngineShortcut),
+    multiEngineTargets: normalizeMultiEngineTargets(stored.multiEngineTargets),
+    searchTabsEnabled: stored.searchTabsEnabled !== false,
+    enabledAiServices: normalizeEnabledAiServices(stored.enabledAiServices),
     searchHistoryEnabled: stored.searchHistoryEnabled !== false,
     weatherProvider: (stored.weatherProvider === 'qweather' || stored.weatherProvider === 'open-meteo')
       ? stored.weatherProvider
@@ -141,7 +173,7 @@ export function normalizeConfig(stored: Partial<UserConfig> | null = {}): UserCo
       ? stored.qweatherApiHost.trim()
       : DEFAULT_CONFIG.qweatherApiHost,
     weatherEnabled: stored.weatherEnabled !== false,
-    shortcuts: stored.shortcuts || structuredClone(DEFAULT_SHORTCUTS)
+    shortcuts: Array.isArray(stored.shortcuts) ? stored.shortcuts : getDefaultShortcuts()
   };
 }
 export async function getConfig(): Promise<UserConfig> {
@@ -194,9 +226,9 @@ async function persistConfig(updated: UserConfig): Promise<UserConfig> {
   if (typeof localStorage !== 'undefined') {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-      if (typeof (window as any)?.QipageAppearance?.cache === 'function') {
+      if (typeof window !== 'undefined' && typeof window.QipageAppearance?.cache === 'function') {
         const mistPreset = findSoftMistPresetById(updated.bgMistPreset ?? '') ?? DEFAULT_SOFT_MIST_PRESET;
-        (window as any).QipageAppearance.cache(updated, {
+        window.QipageAppearance.cache(updated, {
           light: mistPreset.cssLight,
           dark: mistPreset.cssDark
         });

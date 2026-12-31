@@ -1,4 +1,5 @@
 import type { SearchEngine } from '../types';
+import { isAIService, normalizeSearchEngine } from '../utils/ai-launch';
 
 export interface SearchHistoryEntry {
   id: string;
@@ -15,13 +16,14 @@ let historyWriteQueue: Promise<unknown> = Promise.resolve();
 function normalizeEntry(value: unknown): SearchHistoryEntry | null {
   if (!value || typeof value !== 'object') return null;
   const entry = value as Partial<SearchHistoryEntry>;
-  const engines: SearchEngine[] = ['google', 'chatgpt', 'grok', 'gemini', 'deepseek'];
+  const rawEngine = entry.engine as unknown;
+  const validEngine = rawEngine === 'default' || rawEngine === 'google' || isAIService(rawEngine);
   if (typeof entry.id !== 'string' || typeof entry.query !== 'string' || !entry.query.trim() ||
-    !engines.includes(entry.engine as SearchEngine) || typeof entry.searchedAt !== 'number') return null;
+    !validEngine || typeof entry.searchedAt !== 'number') return null;
   return {
     id: entry.id.slice(0, 80),
     query: entry.query.trim().slice(0, 4000),
-    engine: entry.engine as SearchEngine,
+    engine: normalizeSearchEngine(rawEngine),
     multiEngine: entry.multiEngine === true,
     searchedAt: entry.searchedAt
   };
@@ -51,7 +53,7 @@ export function addSearchHistory(
     const entry: SearchHistoryEntry = {
       id: `search_${searchedAt}_${Math.random().toString(36).slice(2, 8)}`,
       query: normalizedQuery,
-      engine,
+      engine: normalizeSearchEngine(engine),
       multiEngine,
       searchedAt
     };

@@ -14,8 +14,9 @@ import {
   findSoftMistPresetById
 } from '../../soft-mist-presets';
 import { SoftMistCanvas } from './SoftMistCanvas';
-import type { SearchEngine } from '../../../types';
-import type { EffectiveTheme, OpticalBackdropStageProps } from '../../types-ui';
+import { WebProviderMark } from './WebProviderMark';
+import type { SearchEngine, WebSearchProvider } from '../../../types';
+import type { BrandState, EffectiveTheme, OpticalBackdropStageProps } from '../../types-ui';
 
 interface SilkOrbSpec {
   style: CSSProperties;
@@ -186,8 +187,16 @@ function buildRadialOrbBackground(
 }
 
 /** 参照朦胧品牌参考图构建的各引擎专属柔和背景环境光晕（以中心为基准，配合容器 translateY 丝滑跟移） */
+const PROVIDER_LIGHTS = {
+  google: ['#4285F4', '#EA4335', '#FBBC05', '#34A853'],
+  bing: ['#008373', '#00809D'],
+  baidu: ['#2932E1', '#279aff'],
+  duckduckgo: ['#DE5833', '#ffa34f']
+};
+
 function buildBrandHaloBackground(
   engine: SearchEngine,
+  webSearchProvider: WebSearchProvider,
   multiEngineEnabled: boolean,
   isDark: boolean
 ): string {
@@ -198,15 +207,23 @@ function buildBrandHaloBackground(
     return `radial-gradient(ellipse 46% 36% at 50% 50%, rgba(${r}, ${g}, ${b}, ${a1}) 0%, rgba(99, 102, 241, ${a2}) 45%, rgba(${r}, ${g}, ${b}, 0) 78%)`;
   }
 
-  if (engine === 'google') {
-    // 复刻参考图：Google 大字背后极轻柔的蓝/暖金/珊瑚三色融合漫反射光晕
-    const blueA = isDark ? 0.22 : 0.14;
-    const goldA = isDark ? 0.15 : 0.11;
-    const coralA = isDark ? 0.17 : 0.12;
+  if (engine === 'default') {
+    if (webSearchProvider !== 'default') {
+      const lights = PROVIDER_LIGHTS[webSearchProvider];
+      return lights.map((color, index) => {
+        const position = 39 + 22 * index / (lights.length - 1);
+        const strength = (isDark ? 0.31 : 0.19) * (lights.length === 4 ? 0.73 : 1);
+        return `radial-gradient(ellipse 26% 32% at ${position}% ${index % 2 ? 54 : 46}%, rgba(${hexToRgb(color)}, ${strength}), transparent 75%)`;
+      }).join(', ');
+    }
+    // 默认态：克制的液态折光青蓝/晴蓝/微靛柔光漫反射
+    const azureA = isDark ? 0.2 : 0.13;
+    const cyanA = isDark ? 0.15 : 0.1;
+    const indigoA = isDark ? 0.16 : 0.11;
     return [
-      `radial-gradient(ellipse 30% 30% at 41% 50%, rgba(66, 133, 244, ${blueA}) 0%, rgba(66, 133, 244, 0) 72%)`,
-      `radial-gradient(ellipse 26% 28% at 50% 47%, rgba(251, 188, 5, ${goldA}) 0%, rgba(251, 188, 5, 0) 70%)`,
-      `radial-gradient(ellipse 30% 30% at 59% 51%, rgba(234, 67, 53, ${coralA}) 0%, rgba(234, 67, 53, 0) 72%)`
+      `radial-gradient(ellipse 32% 30% at 42% 50%, rgba(59, 130, 246, ${azureA}) 0%, rgba(59, 130, 246, 0) 72%)`,
+      `radial-gradient(ellipse 28% 28% at 51% 46%, rgba(56, 189, 248, ${cyanA}) 0%, rgba(56, 189, 248, 0) 70%)`,
+      `radial-gradient(ellipse 30% 30% at 59% 52%, rgba(99, 102, 241, ${indigoA}) 0%, rgba(99, 102, 241, 0) 72%)`
     ].join(', ');
   }
 
@@ -217,15 +234,6 @@ function buildBrandHaloBackground(
   const mid = +(peak * 0.44).toFixed(3);
   return `radial-gradient(ellipse 48% 36% at 50% 50%, rgba(${r}, ${g}, ${b}, ${peak}) 0%, rgba(${r}, ${g}, ${b}, ${mid}) 46%, rgba(${r}, ${g}, ${b}, 0) 78%)`;
 }
-
-const GOOGLE_LETTERS: readonly { ch: string; colorLight: string; colorDark: string }[] = [
-  { ch: 'G', colorLight: '#4285F4', colorDark: '#60A5FA' },
-  { ch: 'o', colorLight: '#EA4335', colorDark: '#F87171' },
-  { ch: 'o', colorLight: '#FBBC05', colorDark: '#FBBF24' },
-  { ch: 'g', colorLight: '#4285F4', colorDark: '#60A5FA' },
-  { ch: 'l', colorLight: '#34A853', colorDark: '#4ADE80' },
-  { ch: 'e', colorLight: '#EA4335', colorDark: '#F87171' }
-];
 
 function BrandHeroSvgMark({
   icon,
@@ -298,65 +306,67 @@ function BrandHeroSvgMark({
   );
 }
 
-const AI_WORDMARK_WIDTH: Record<Exclude<SearchEngine, 'google'>, number> = {
+const AI_WORDMARK_WIDTH: Record<Exclude<SearchEngine, 'default'>, number> = {
   chatgpt: 312,
   grok: 176,
   gemini: 246,
   deepseek: 354
 };
 
-function GoogleWatermark({
-  effectiveTheme
-}: {
-  effectiveTheme: EffectiveTheme;
-}) {
-  const isDark = effectiveTheme === 'dark';
-  const topA = isDark ? 0.84 : 0.76;
-  const midA = isDark ? 0.54 : 0.48;
-  const botA = isDark ? 0.05 : 0.05;
-
+function QiWatermark({ effectiveTheme }: { effectiveTheme: EffectiveTheme }) {
+  const dark = effectiveTheme === 'dark';
+  const colors = dark
+    ? ['#ffffff', '#d8f5ff', '#8dc9fe', '#ebfaff', '#acdaff', '#899ef6']
+    : ['#182f86', '#2858bb', '#5299ea', '#97ddff', '#498de7', '#3048ac'];
   return (
-    <div className="inline-flex items-baseline">
-      {GOOGLE_LETTERS.map((item, idx) => {
-        const color = isDark ? item.colorDark : item.colorLight;
-        const gradId = `qipage-google-letter-${idx}-${effectiveTheme}`;
-        const width = item.ch === 'G' ? 66 : item.ch === 'l' ? 24 : 52;
-        return (
-          <span
-            key={idx}
-            data-glass-letter=""
-            style={{ '--glass-c': idx } as CSSProperties}
-            className="inline-flex"
-          >
-            <svg
-              viewBox={`0 0 ${width} 102`}
-              width={width}
-              height={102}
-              aria-hidden="true"
-              className="h-[70px] w-auto sm:h-[98px]"
-            >
-              <defs>
-                <linearGradient id={gradId} x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" stopColor={color} stopOpacity={topA} />
-                  <stop offset="56%" stopColor={color} stopOpacity={midA} />
-                  <stop offset="100%" stopColor={color} stopOpacity={botA} />
-                </linearGradient>
-              </defs>
-              <text
-                x="50%"
-                y="78"
-                textAnchor="middle"
-                fill={`url(#${gradId})`}
-                fontSize="84"
-                fontWeight="700"
-                fontFamily='-apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, sans-serif'
-              >
-                {item.ch}
-              </text>
-            </svg>
-          </span>
-        );
-      })}
+    <div data-glass-in="" data-qipage-brand-wordmark="qi" className="qi-crystal relative h-full">
+      <svg viewBox="0 0 144 128" aria-hidden="true" className="h-full w-auto overflow-visible"
+        style={{ color: colors[0] }}>
+        <defs>
+          <radialGradient id="qi-core">
+            <stop stopColor={dark ? '#86dfff' : '#ffffff'} stopOpacity={dark ? 0.28 : 0.94} />
+            <stop offset="54%" stopColor={dark ? '#4f9cff' : '#cbf4ff'} stopOpacity={dark ? 0.19 : 0.54} />
+            <stop offset="100%" stopColor={dark ? '#446dff' : '#d4f2ff'} stopOpacity="0" />
+          </radialGradient>
+          <linearGradient id="qi-body" x1="8%" y1="0%" x2="82%" y2="100%">
+            {['0%', '28%', '47%', '48%', '63%', '100%'].map((offset, index) => (
+              <stop key={offset} offset={offset} stopColor={colors[index]} />
+            ))}
+          </linearGradient>
+          <linearGradient id="qi-rim" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop stopColor="#ffffff" />
+            <stop offset="55%" stopColor="#ffffff" stopOpacity="0.55" />
+            <stop offset="100%" stopColor="#ffffff" stopOpacity="0.04" />
+          </linearGradient>
+          <linearGradient id="qi-light">
+            <stop stopColor="#ffffff" stopOpacity="0" />
+            <stop offset="50%" stopColor="#ffffff" stopOpacity="0.85" />
+            <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+          </linearGradient>
+          <filter id="qi-depth" x="-50%" y="-50%" width="200%" height="200%">
+            <feDropShadow dx="0" dy="1.3" stdDeviation="0.4" floodColor={dark ? '#549be4' : '#1c4a9d'} floodOpacity="0.45" />
+            <feDropShadow dx="0" dy="5" stdDeviation="5" floodColor={dark ? '#86e6ff' : '#305ccc'} floodOpacity="0.22" />
+          </filter>
+          <clipPath id="qi-face"><use href="#qi-glyph" /></clipPath>
+        </defs>
+        <ellipse cx="72" cy="56" rx="100" ry="75" fill="url(#qi-core)" />
+        <g filter="url(#qi-depth)">
+          <text id="qi-glyph" x="72" y="89" textAnchor="middle" fontSize="94" fontWeight="700"
+            fontFamily='"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif'
+            fill="url(#qi-body)" stroke="url(#qi-rim)" strokeWidth="0.85">启</text>
+        </g>
+        <g clipPath="url(#qi-face)">
+          <g transform="skewX(-26)">
+            <rect className="qi-sweep" x="-60" width="54" height="122" fill="url(#qi-light)" />
+          </g>
+          <rect className="qi-glint" x="39" y="-40" width="66" height="200" fill="url(#qi-light)" opacity="0" />
+        </g>
+        <g transform="translate(116 16)">
+          <circle r="15" fill="url(#qi-core)" />
+          <path d="M0 -10 Q1 -1 8 0 Q1 1 0 10 Q-1 1 -8 0 Q-1 -1 0 -10" fill={dark ? '#edffff' : '#509cff'} />
+          <circle r="1.5" fill="white" />
+        </g>
+      </svg>
     </div>
   );
 }
@@ -365,13 +375,9 @@ function SingleEngineWatermark({
   engine,
   effectiveTheme
 }: {
-  engine: OpticalBackdropStageProps['currentEngine'];
+  engine: Exclude<SearchEngine, 'default'>;
   effectiveTheme: EffectiveTheme;
 }) {
-  if (engine === 'google') {
-    return <GoogleWatermark effectiveTheme={effectiveTheme} />;
-  }
-
   const meta = ENGINE_METADATA[engine];
   const isDark = effectiveTheme === 'dark';
   const topColor =
@@ -400,7 +406,8 @@ function SingleEngineWatermark({
   return (
     <div
       data-glass-in=""
-      className="inline-flex items-center gap-3 sm:gap-3.5"
+      data-qipage-brand-wordmark={engine}
+      className="inline-flex h-full max-w-[calc(100vw-64px)] items-center gap-3 sm:gap-3.5"
     >
       {meta.heroIcon && (
         <BrandHeroSvgMark
@@ -414,7 +421,7 @@ function SingleEngineWatermark({
         width={viewWidth}
         height={102}
         aria-hidden="true"
-        className="h-[66px] w-auto sm:h-[94px]"
+        className="h-[66px] w-auto min-w-0 sm:h-[94px]"
       >
         <defs>
           <linearGradient id={textGradId} x1="0%" y1="0%" x2="0%" y2="100%">
@@ -440,8 +447,7 @@ function SingleEngineWatermark({
   );
 }
 
-export interface BrandHeroTitleProps {
-  currentEngine: SearchEngine;
+export interface BrandHeroTitleProps extends BrandState {
   effectiveTheme: EffectiveTheme;
   shortcutsHidden: boolean;
   onToggleShortcuts: () => void;
@@ -453,11 +459,15 @@ export interface BrandHeroTitleProps {
  */
 export function BrandHeroTitle({
   currentEngine,
+  webSearchProvider,
+  multiEngineEnabled,
   effectiveTheme,
   shortcutsHidden,
   onToggleShortcuts
 }: BrandHeroTitleProps) {
-  const watermarkKey = `${currentEngine}-${effectiveTheme}`;
+  const engine = multiEngineEnabled ? 'default' : currentEngine;
+  const provider = multiEngineEnabled ? 'default' : webSearchProvider;
+  const showQi = engine === 'default' && provider === 'default';
   const label = shortcutsHidden ? '点击恢复显示快捷方式' : '点击隐藏快捷方式并居中搜索栏';
 
   return (
@@ -468,14 +478,26 @@ export function BrandHeroTitle({
       aria-label={label}
       title={shortcutsHidden ? '点击显示快捷方式' : '点击隐藏快捷方式'}
       onClick={onToggleShortcuts}
-      className="group relative z-0 -mb-[14px] inline-flex cursor-pointer items-center justify-center rounded-3xl px-4 select-none transition-transform duration-300 ease-out hover:scale-[1.018] active:scale-[0.985] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#3291FF] sm:-mb-[16px]"
+      onPointerMove={event => {
+        if (!showQi || event.pointerType === 'touch' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        const button = event.currentTarget;
+        const bounds = button.getBoundingClientRect();
+        button.style.setProperty('--qi-x', String(2 * (event.clientX - bounds.left) / bounds.width - 1));
+        button.style.setProperty('--qi-y', String(2 * (event.clientY - bounds.top) / bounds.height - 1));
+      }}
+      onPointerLeave={event => {
+        event.currentTarget.style.removeProperty('--qi-x');
+        event.currentTarget.style.removeProperty('--qi-y');
+      }}
+      className="relative z-0 -mb-[14px] inline-flex h-[94px] cursor-pointer items-center justify-center rounded-3xl px-4 select-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#3291FF] sm:-mb-[16px] sm:h-[122px]"
     >
-      <span key={watermarkKey} className="inline-flex items-center justify-center">
-        <SingleEngineWatermark
-          engine={currentEngine}
-          effectiveTheme={effectiveTheme}
-        />
-      </span>
+      {engine !== 'default' ? (
+        <SingleEngineWatermark key={`${engine}-${effectiveTheme}`} engine={engine} effectiveTheme={effectiveTheme} />
+      ) : provider !== 'default' ? (
+        <span key={provider} data-glass-in="" data-qipage-brand-wordmark={provider} className="inline-flex h-full items-center pb-4">
+          <WebProviderMark provider={provider} />
+        </span>
+      ) : <QiWatermark effectiveTheme={effectiveTheme} />}
     </button>
   );
 }
@@ -495,8 +517,8 @@ export function OpticalBackdropStage({
   mistCursorFollow,
   wallpaperUrl,
   currentEngine,
+  webSearchProvider,
   multiEngineEnabled,
-  readingLayoutActive,
   zenCentered = false,
   brandHaloOffsetY = null
 }: OpticalBackdropStageProps) {
@@ -565,17 +587,18 @@ export function OpticalBackdropStage({
     () => ({
       backgroundImage: buildBrandHaloBackground(
         currentEngine,
+        webSearchProvider,
         multiEngineEnabled,
         isDark
       ),
       transform:
-        !readingLayoutActive && brandHaloOffsetY !== null
+        brandHaloOffsetY !== null
           ? `translate3d(0, ${brandHaloOffsetY}px, 0)`
           : zenCentered
             ? 'translate3d(0, -10vh, 0)'
             : 'translate3d(0, -28vh, 0)'
     }),
-    [currentEngine, multiEngineEnabled, isDark, zenCentered, readingLayoutActive, brandHaloOffsetY]
+    [currentEngine, webSearchProvider, multiEngineEnabled, isDark, zenCentered, brandHaloOffsetY]
   );
 
   const maskOpacity =
@@ -611,7 +634,6 @@ export function OpticalBackdropStage({
           effectiveTheme={effectiveTheme}
           breathing={mistBreathing}
           pointerFollow={mistCursorFollow}
-          readingLayoutActive={readingLayoutActive}
         />
       )}
 
@@ -666,18 +688,13 @@ export function OpticalBackdropStage({
 
       {/* 5. 引擎联动品牌环境微光（GPU translate3d 与前景 Hero 整体居中动画严格同频） */}
       <div
+        data-qipage-brand-halo=""
         className="pointer-events-none fixed inset-0 -z-20 select-none transition-[transform,opacity] duration-[560ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
         style={{
           ...brandHaloStyle,
-          opacity: hasWallpaper
-            ? 0.45
-            : isMist
-              ? readingLayoutActive
-                ? 0.18
-                : 0.32
-              : readingLayoutActive
-                ? 0.35
-                : 1
+          opacity: hasWallpaper ? 0.45 : isMist
+            ? currentEngine === 'default' && !multiEngineEnabled && webSearchProvider !== 'default' ? 0.72 : 0.32
+            : 1
         }}
       />
     </div>

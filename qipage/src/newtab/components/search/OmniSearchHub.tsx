@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -10,29 +11,31 @@ import {
 } from 'react';
 import { HugeiconsIcon } from '@hugeicons/react';
 import {
+  ArrowDown01Icon,
   ArrowRight02Icon,
   BubbleChatIcon,
   Cancel01Icon,
   Clock01Icon,
   Copy01Icon,
   Layers01Icon,
-  Search01Icon
+  Search01Icon,
+  Tick02Icon
 } from '@hugeicons/core-free-icons';
 import { GlassTabs, type GlassTabOption } from '@/components/liquid-glass';
-import type { AIService, MultiSearchBatch, SearchEngine } from '../../../types';
-import { getResultBatch } from '../../../storage/result-batches';
+import { Menu, MenuContent, MenuItem, MenuTrigger } from '@ui-sdk/react/menu';
+import type { AIService, SearchEngine, WebSearchProvider } from '../../../types';
+import { toggleAITarget } from '../../../utils/ai-launch';
 import { clearSearchHistory, type SearchHistoryEntry } from '../../../storage/search-history';
 import {
   ENGINE_METADATA,
-  ENGINE_ORDER,
   MULTI_ENGINE_ACCENT_COLOR,
   SUBMIT_DEDUPE_MS,
+  WEB_SEARCH_PROVIDERS,
   createSubmitDeduper,
-  formatAITaskStatusNotice,
-  normalizeTargetEngines,
+  getSearchPlaceholder,
+  isAIService,
   submitMultiEngineSearch,
-  submitSingleEngineSearch,
-  type MultiSearchOutcome
+  submitSingleEngineSearch
 } from '../../lib/search-actions';
 import {
   createShortcutMatcher,
@@ -43,6 +46,7 @@ import type { OmniSearchHubProps } from '../../types-ui';
 import { EngineSvgIcon } from './EngineSvgIcon';
 
 const TEXTAREA_MIN_HEIGHT = 24;
+const WEB_PROVIDER_ORDER = Object.keys(WEB_SEARCH_PROVIDERS) as WebSearchProvider[];
 const TEXTAREA_MAX_HEIGHT = 166; // 166 + 34px 垂直留白 = 200px 舱体上限
 
 const HUB_SHAKE_CSS = `
@@ -108,100 +112,40 @@ function shouldIgnoreGlobalShortcut(event: KeyboardEvent, hubEl: HTMLElement | n
   return false;
 }
 
-function buildFallbackBatch(
-  outcome: Extract<MultiSearchOutcome, { ok: true }>,
-  query: string
-): MultiSearchBatch {
-  const now = Date.now();
-  const authorizedSet = new Set(outcome.authorizedEngines);
-  const targetSet = new Set(outcome.targetEngines);
-  const makeItem = (engine: SearchEngine): MultiSearchBatch['items'][SearchEngine] => {
-    const dispatched = outcome.results[engine];
-    const inScope = targetSet.has(engine);
-    const status = !inScope
-      ? 'closed'
-      : dispatched && !dispatched.opened
-        ? 'failed'
-        : authorizedSet.has(engine)
-          ? 'opening'
-          : 'need_permission';
-    return {
-      engine,
-      status,
-      content: '',
-      links: [],
-      updatedAt: now
-    };
-  };
-  return {
-    batchId: outcome.batchId,
-    query,
-    createdAt: now,
-    updatedAt: now,
-    items: {
-      google: makeItem('google'),
-      chatgpt: makeItem('chatgpt'),
-      grok: makeItem('grok'),
-      gemini: makeItem('gemini'),
-      deepseek: makeItem('deepseek')
-    }
-  };
+function ProviderBadge({ provider }: { provider: WebSearchProvider }) {
+  if (provider === 'default') return <HugeiconsIcon icon={Search01Icon} className="size-4.5" aria-hidden="true" />;
+  return (
+    <span aria-hidden="true" className="grid size-5 place-items-center rounded-full bg-blue-500/12 text-xs font-semibold text-blue-700 dark:bg-blue-400/20 dark:text-blue-200">
+      {WEB_SEARCH_PROVIDERS[provider].badge}
+    </span>
+  );
 }
 
-async function resolveStartedBatch(
-  outcome: Extract<MultiSearchOutcome, { ok: true }>,
-  query: string
-): Promise<MultiSearchBatch> {
-  try {
-    if (typeof chrome !== 'undefined' && chrome.storage?.session) {
-      const stored = await getResultBatch(outcome.batchId);
-      if (stored) return stored;
-    }
-  } catch {
-    // Fallback to runtime message below.
-  }
-
-  try {
-    if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
-      const resp = (await chrome.runtime.sendMessage({
-        type: 'GET_LATEST_RESULT_BATCH'
-      })) as { success?: boolean; batch?: MultiSearchBatch } | undefined;
-      if (resp?.success && resp.batch) {
-        return resp.batch;
-      }
-    }
-  } catch {
-    // Fallback to constructed initial snapshot below.
-  }
-
-  return buildFallbackBatch(outcome, query);
-}
-
-/**
- * 场景 2：纯粹双层中轴对称液态搜索中枢（Liquid Omni-Search Hub）
- *
- * 严格共享屏幕垂直中轴线：
- * 1. 上层：纯粹居中的 5 引擎 GlassTabs 光学透镜栏（Google / ChatGPT / Grok / Gemini / DeepSeek）
- * 2. 下层：居中 720px 单/多行合一自适应弹性玻璃搜索舱（初始 58px 高，最高 200px），
- *    右侧内嵌极简 36×36 圆形图标组（× 清空 / 🕒 搜索历史 / ⧉ 多引擎并发开关 / → 唯一提交钮）
- */
 export function OmniSearchHub({
   config,
   currentEngine,
+  webSearchProvider,
+  onSelectWebSearchProvider,
+  visibleAiServices,
   multiEngineEnabled,
-  multiEngineTargets,
+  multiEngineTargets: activeTargets,
   searchHistory,
   onSelectEngine,
   onSetMultiEngineEnabled,
+  onSetMultiEngineTargets,
   onRecordHistory,
-  onBatchStarted,
   onClearHistoryRequest,
   onNotify
 }: OmniSearchHubProps) {
   const [query, setQuery] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [shaking, setShaking] = useState(false);
-  const [historyOpen, setHistoryOpen] = useState(false);
+  const [panel, setPanel] = useState<'history' | 'provider' | null>(null);
+  const historyOpen = panel === 'history';
+  const providerOpen = panel === 'provider';
+  const isWeb = currentEngine === 'default' && !multiEngineEnabled;
+  const canMulti = visibleAiServices.length >= 2;
+  const providerName = WEB_SEARCH_PROVIDERS[webSearchProvider].name;
   const [highlightedHistoryIndex, setHighlightedHistoryIndex] = useState(-1);
 
   const hubRef = useRef<HTMLElement>(null);
@@ -215,13 +159,7 @@ export function OmniSearchHub({
   const isComposingRef = useRef(false);
   const submittingRef = useRef(false);
   const shakeTimerRef = useRef<number | null>(null);
-  const lastSubmittedQueryRef = useRef('');
   const submitDeduperRef = useRef(createSubmitDeduper(SUBMIT_DEDUPE_MS));
-
-  const activeTargets = useMemo(
-    () => normalizeTargetEngines(multiEngineTargets),
-    [multiEngineTargets]
-  );
 
   const currentMeta = ENGINE_METADATA[currentEngine];
   const hasQuery = query.trim().length > 0;
@@ -231,14 +169,7 @@ export function OmniSearchHub({
     [searchHistory, searchHistoryEnabled]
   );
 
-  const placeholder = useMemo(() => {
-    if (multiEngineEnabled) {
-      return activeTargets.length === ENGINE_ORDER.length
-        ? '向 5 个引擎并发提问...'
-        : `向 ${activeTargets.length} 个引擎并发提问...`;
-    }
-    return currentMeta.placeholder;
-  }, [activeTargets.length, currentMeta.placeholder, multiEngineEnabled]);
+  const placeholder = getSearchPlaceholder(currentEngine, multiEngineEnabled, activeTargets, webSearchProvider);
 
   // 同步当前引擎到 <html> 供背景舞台与环境光响应
   useEffect(() => {
@@ -248,11 +179,11 @@ export function OmniSearchHub({
 
   // 关闭搜索历史配置时同步收起历史浮层
   useEffect(() => {
-    if (!searchHistoryEnabled && historyOpen) {
-      setHistoryOpen(false);
+    if ((!searchHistoryEnabled && historyOpen) || (!isWeb && providerOpen)) {
+      setPanel(null);
       setHighlightedHistoryIndex(-1);
     }
-  }, [historyOpen, searchHistoryEnabled]);
+  }, [historyOpen, searchHistoryEnabled, isWeb, providerOpen]);
 
   // 清理震颤计时器
   useEffect(() => {
@@ -266,14 +197,18 @@ export function OmniSearchHub({
   // 点击搜索舱与历史浮层外部时自动关闭历史浮层
   useEffect(() => {
     if (!historyOpen) return;
-    const onPointerDown = (event: PointerEvent) => {
+    const closeOutside = (event: Event) => {
       const target = event.target as Node | null;
       if (target && cabinWrapRef.current?.contains(target)) return;
-      setHistoryOpen(false);
+      setPanel(null);
       setHighlightedHistoryIndex(-1);
     };
-    document.addEventListener('pointerdown', onPointerDown);
-    return () => document.removeEventListener('pointerdown', onPointerDown);
+    document.addEventListener('pointerdown', closeOutside);
+    document.addEventListener('focusin', closeOutside);
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside);
+      document.removeEventListener('focusin', closeOutside);
+    };
   }, [historyOpen]);
 
   // 高亮历史项滚入可视区
@@ -301,9 +236,9 @@ export function OmniSearchHub({
     el.style.overflowY = scrollHeight > TEXTAREA_MAX_HEIGHT ? 'auto' : 'hidden';
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     resizeTextarea();
-  }, [query, resizeTextarea]);
+  }, [query, resizeTextarea, canMulti, isWeb, searchHistoryEnabled]);
 
   // 窗口缩放时重新校准换行高度
   useEffect(() => {
@@ -356,51 +291,33 @@ export function OmniSearchHub({
     [onNotify]
   );
 
-  // 订阅后台单引擎 AI 任务状态回执（未登录 / 发送失败等）
-  useEffect(() => {
-    if (typeof chrome === 'undefined' || !chrome.runtime?.onMessage) return;
-    const listener = (message: {
-      type?: string;
-      service?: AIService;
-      status?: string;
-      message?: string;
-    }) => {
-      if (message?.type !== 'AI_TASK_STATUS_UPDATE' || !message.service || !message.status) return;
-      const notice = formatAITaskStatusNotice({
-        service: message.service,
-        status: message.status,
-        message: message.message
-      });
-      if (!notice) return;
-      const copyable = lastSubmittedQueryRef.current;
-      onNotify(notice.text, {
-        variant: 'warning',
-        duration: 6000,
-        gather: false,
-        action:
-          notice.showCopyAction && copyable
-            ? { label: '复制问题', onClick: () => copyQueryText(copyable) }
-            : undefined
-      });
-    };
-    chrome.runtime.onMessage.addListener(listener);
-    return () => chrome.runtime.onMessage.removeListener(listener);
-  }, [copyQueryText, onNotify]);
-
   // 切换多引擎并发模式（静默轻提示）
   const handleMultiEngineToggle = useCallback(
     (enabled: boolean, silent = false) => {
+      setPanel(null);
       onSetMultiEngineEnabled(enabled);
       if (!silent) {
         onNotify(
           enabled
-            ? `已开启多引擎并发搜索（一次发送到 ${activeTargets.length} 个引擎）`
-            : '已关闭多引擎并发搜索',
+            ? `已开启多 AI 并发模式（将打开 ${activeTargets.length} 个 AI 平台）`
+            : '已关闭多 AI 并发模式',
           { gather: false }
         );
       }
     },
     [activeTargets.length, onNotify, onSetMultiEngineEnabled]
+  );
+
+  const handleToggleAITarget = useCallback(
+    (service: AIService) => {
+      const next = toggleAITarget(activeTargets, service);
+      if (!next.length) {
+        onNotify('至少保留 1 个并发 AI 平台', { variant: 'warning', gather: false });
+        return;
+      }
+      onSetMultiEngineTargets(next);
+    },
+    [activeTargets, onNotify, onSetMultiEngineTargets]
   );
 
   // 全局快捷键绑定（默认 Tab + Tab 450ms 两步序列，以及任意自定义组合键）
@@ -415,7 +332,7 @@ export function OmniSearchHub({
   );
 
   useEffect(() => {
-    if (!parsedShortcut || parsedShortcut.length === 0) return;
+    if (!canMulti || panel || !parsedShortcut?.length) return;
     const matcher = createShortcutMatcher(parsedShortcut);
 
     const onWindowKeyDown = (event: KeyboardEvent) => {
@@ -438,28 +355,31 @@ export function OmniSearchHub({
       window.removeEventListener('keydown', onWindowKeyDown);
       matcher.reset();
     };
-  }, [parsedShortcut, multiEngineEnabled, handleMultiEngineToggle, focusTextarea]);
+  }, [canMulti, panel, parsedShortcut, multiEngineEnabled, handleMultiEngineToggle, focusTextarea]);
 
   // 选中历史记录：仅回填查询词并切换引擎/模式，绝不自动提交
   const handleSelectHistoryEntry = useCallback(
     (entry: SearchHistoryEntry) => {
       setQuery(entry.query);
       queryRef.current = entry.query;
-      onSelectEngine(entry.engine);
-      onSetMultiEngineEnabled(entry.multiEngine);
-      setHistoryOpen(false);
+      const available = entry.engine === 'default' || visibleAiServices.includes(entry.engine);
+      const restore = available && (!entry.multiEngine || canMulti);
+      onSelectEngine(restore ? entry.engine : 'default');
+      onSetMultiEngineEnabled(restore && entry.multiEngine);
+      onSelectWebSearchProvider('default');
+      setPanel(null);
       setHighlightedHistoryIndex(-1);
       requestAnimationFrame(() => {
         resizeTextarea();
         focusTextarea(true);
       });
     },
-    [focusTextarea, onSelectEngine, onSetMultiEngineEnabled, resizeTextarea]
+    [canMulti, visibleAiServices, focusTextarea, onSelectEngine, onSelectWebSearchProvider, onSetMultiEngineEnabled, resizeTextarea]
   );
 
   // 历史浮层右上角一键清空记录
   const handleClearHistory = useCallback(async () => {
-    setHistoryOpen(false);
+    setPanel(null);
     setHighlightedHistoryIndex(-1);
     if (onClearHistoryRequest) {
       onClearHistoryRequest();
@@ -482,21 +402,22 @@ export function OmniSearchHub({
       return;
     }
 
-    if (submittingRef.current || submitDeduperRef.current.shouldSkip(trimmed)) {
+    const destination = multiEngineEnabled ? activeTargets.join(',') : isWeb ? webSearchProvider : currentEngine;
+    if (submittingRef.current || submitDeduperRef.current.shouldSkip(`${destination}:${trimmed}`)) {
       return;
     }
 
     submittingRef.current = true;
     setSubmitting(true);
-    setHistoryOpen(false);
+    setPanel(null);
     setHighlightedHistoryIndex(-1);
-    lastSubmittedQueryRef.current = trimmed;
 
     try {
       if (multiEngineEnabled) {
-        const effectiveSelected = activeTargets.includes(currentEngine)
-          ? currentEngine
-          : activeTargets[0];
+        const effectiveSelected: AIService =
+          isAIService(currentEngine) && activeTargets.includes(currentEngine)
+            ? currentEngine
+            : activeTargets[0];
 
         if (searchHistoryEnabled) {
           void onRecordHistory(trimmed, effectiveSelected, true).catch(() => {});
@@ -519,12 +440,9 @@ export function OmniSearchHub({
           return;
         }
 
-        const batch = await resolveStartedBatch(outcome, trimmed);
-        onBatchStarted(batch);
-
         onNotify(outcome.summaryMessage, {
           variant:
-            outcome.failedEngines.length > 0 || outcome.manualEngines.length > 0
+            outcome.shouldOfferCopy
               ? 'warning'
               : 'success',
           duration: outcome.shouldOfferCopy ? 6000 : 4000,
@@ -534,14 +452,7 @@ export function OmniSearchHub({
             : undefined
         });
 
-        if (outcome.permissionWarning) {
-          onNotify(outcome.permissionWarning, {
-            variant: 'warning',
-            duration: 5000,
-            gather: false
-          });
-        }
-
+        if (outcome.shouldOfferCopy) return;
         setQuery('');
         queryRef.current = '';
         return;
@@ -554,26 +465,38 @@ export function OmniSearchHub({
 
       const outcome = await submitSingleEngineSearch({
         engine: currentEngine,
+        webSearchProvider,
         query: trimmed,
         recordHistory: false
       });
 
       if (!outcome.ok) {
         if (outcome.kind !== 'empty_query') {
-          onNotify(outcome.message, {
+          onNotify(outcome.message || '当前环境不支持浏览器默认搜索', {
             variant: 'warning',
-            duration: 6000,
-            gather: false,
-            action: outcome.copyableQuery
-              ? { label: '复制问题', onClick: () => copyQueryText(outcome.copyableQuery) }
-              : undefined
+            duration: 5000,
+            gather: false
           });
         }
         return;
       }
 
+      if (outcome.kind === 'ai_clipboard_opened') {
+        onNotify(outcome.message, {
+          variant: outcome.copied ? 'success' : 'warning',
+          duration: outcome.copied ? 4500 : 6000,
+          gather: false,
+          action: outcome.copied
+            ? undefined
+            : { label: '复制问题', onClick: () => copyQueryText(outcome.copyableQuery) }
+        });
+        if (!outcome.copied) return;
+      }
+
       setQuery('');
       queryRef.current = '';
+    } catch {
+      onNotify('无法打开新标签页，请稍后重试', { variant: 'error' });
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
@@ -582,9 +505,10 @@ export function OmniSearchHub({
     activeTargets,
     copyQueryText,
     currentEngine,
+    isWeb,
+    webSearchProvider,
     focusTextarea,
     multiEngineEnabled,
-    onBatchStarted,
     onNotify,
     onRecordHistory,
     searchHistoryEnabled,
@@ -597,12 +521,7 @@ export function OmniSearchHub({
       if (isComposingRef.current || isImeComposingEvent(e)) return;
 
       if (historyOpen) {
-        if (e.key === 'Escape') {
-          e.preventDefault();
-          setHistoryOpen(false);
-          setHighlightedHistoryIndex(-1);
-          return;
-        }
+        if (e.key === 'Escape') return;
         if (e.key === 'ArrowDown' && visibleHistory.length > 0) {
           e.preventDefault();
           setHighlightedHistoryIndex(prev => (prev + 1) % visibleHistory.length);
@@ -631,7 +550,7 @@ export function OmniSearchHub({
         searchHistoryEnabled
       ) {
         e.preventDefault();
-        setHistoryOpen(true);
+        setPanel('history');
         setHighlightedHistoryIndex(visibleHistory.length > 0 ? 0 : -1);
         return;
       }
@@ -666,19 +585,18 @@ export function OmniSearchHub({
     isComposingRef.current = false;
   }, []);
 
-  // 上层纯粹居中的 5 引擎 GlassTabs 选项
   const engineTabOptions = useMemo<GlassTabOption<SearchEngine>[]>(
     () =>
-      ENGINE_ORDER.map(engine => {
+      (['default', ...visibleAiServices] as const).map(engine => {
         const meta = ENGINE_METADATA[engine];
         return {
           value: engine,
-          label: <span className="hidden min-[480px]:inline">{meta.shortName}</span>,
+          label: <span className="hidden sm:inline">{engine === 'default' ? providerName : meta.shortName}</span>,
           icon: <EngineSvgIcon engine={engine} />,
-          'aria-label': meta.name
+          'aria-label': engine === 'default' ? providerName : meta.name
         };
       }),
-    []
+    [visibleAiServices, providerName]
   );
 
   const activeAccentColor = multiEngineEnabled
@@ -699,14 +617,15 @@ export function OmniSearchHub({
   );
 
   const multiEngineTitle = formattedShortcutHint
-    ? `多引擎并发搜索 (${formattedShortcutHint})`
-    : '多引擎并发搜索';
+    ? `多 AI 并发提问 (${formattedShortcutHint})`
+    : '多 AI 并发提问';
 
   return (
     <section
       ref={hubRef}
       aria-label="液态多维指令中枢"
       data-engine={currentEngine}
+      data-web-provider={webSearchProvider}
       data-multi-engine={multiEngineEnabled ? 'true' : 'false'}
       className="relative z-20 mx-auto flex w-full max-w-[720px] flex-col items-center gap-2"
     >
@@ -714,24 +633,37 @@ export function OmniSearchHub({
         {HUB_SHAKE_CSS}
       </style>
 
-      {/* 上层 · 纯粹居中的 5 引擎 GlassTabs（总宽约 520–560px，绝对水平居中） */}
-      <div className="flex w-full justify-center">
+      {visibleAiServices.length > 0 && (
         <GlassTabs<SearchEngine>
           aria-label="选择搜索引擎或 AI 助手"
           size="lg"
           value={currentEngine}
-          onValueChange={onSelectEngine}
+          onValueChange={engine => {
+            onSetMultiEngineEnabled(false);
+            onSelectEngine(engine);
+          }}
           options={engineTabOptions}
-          className={`max-w-full transition-[box-shadow,border-color] duration-200 [&_button[role=radio]]:px-3 min-[640px]:[&_button[role=radio]]:px-3.5 ${
+          className={`max-w-full transition-[box-shadow,border-color] duration-200 [&_[role=radio]]:gap-0 [&_[role=radio]]:px-3 sm:[&_[role=radio]]:gap-2 sm:[&_[role=radio]]:px-3.5 ${
             multiEngineEnabled
               ? 'ring-1 ring-indigo-500/35 shadow-[0_0_22px_rgba(79,70,229,0.16)] dark:ring-indigo-400/40 dark:shadow-[0_0_26px_rgba(99,102,241,0.22)]'
               : 'ring-1 ring-black/[0.04] dark:ring-white/[0.08]'
           }`}
         />
-      </div>
+      )}
 
       {/* 下层 · 绝对居中的 720px 自适应弹性液态搜索舱（初始 58px 高，圆角 28px） */}
-      <div ref={cabinWrapRef} data-qipage-search-cabin="" className="relative w-full">
+      <div
+        ref={cabinWrapRef}
+        data-qipage-search-cabin=""
+        className="relative w-full"
+        onKeyDown={event => {
+          if (!historyOpen || event.key !== 'Escape' || isImeComposingEvent(event)) return;
+          event.preventDefault();
+          setPanel(null);
+          setHighlightedHistoryIndex(-1);
+          focusTextarea();
+        }}
+      >
         <div
           style={cabinStyle}
           data-qipage-shake={shaking ? 'true' : undefined}
@@ -746,23 +678,77 @@ export function OmniSearchHub({
               : 'border-white/85 bg-white/82 shadow-[0_8px_26px_rgba(15,23,42,0.06),inset_0_1px_0_rgba(255,255,255,0.92)] hover:border-black/12 dark:border-white/14 dark:bg-slate-900/62 dark:shadow-[0_10px_28px_rgba(2,6,23,0.28),inset_0_1px_0_rgba(255,255,255,0.1)] dark:hover:border-white/22'
           } focus-within:border-[color:var(--qipage-cabin-focus-border)] focus-within:shadow-[0_10px_30px_rgba(15,23,42,0.08),0_0_0_4px_var(--qipage-cabin-focus-glow),inset_0_1px_0_rgba(255,255,255,0.92)] dark:focus-within:shadow-[0_12px_32px_rgba(2,6,23,0.34),0_0_0_4px_var(--qipage-cabin-focus-glow),inset_0_1px_0_rgba(255,255,255,0.12)]`}
         >
-          {/* 左侧 20px 搜索/AI 图标，与首行文字水平对齐 */}
-          <span
-            aria-hidden="true"
-            className={`mt-[19px] mr-3 ml-5 flex size-5 shrink-0 items-center justify-center transition-colors duration-200 ${
-              multiEngineEnabled
-                ? 'text-indigo-500 dark:text-indigo-400'
-                : 'text-neutral-500/80 dark:text-slate-300/75'
-            }`}
-          >
-            {multiEngineEnabled ? (
-              <HugeiconsIcon icon={Layers01Icon} className="size-5" />
-            ) : currentMeta.isAI ? (
-              <HugeiconsIcon icon={BubbleChatIcon} className="size-5" />
-            ) : (
-              <HugeiconsIcon icon={Search01Icon} className="size-5" />
-            )}
-          </span>
+          {isWeb ? (
+            <Menu
+              modal={false}
+              open={providerOpen}
+              onOpenChange={open => setPanel(previous => open ? 'provider' : previous === 'provider' ? null : previous)}
+            >
+              <MenuTrigger
+                aria-label={`切换网页搜索引擎，当前：${providerName}`}
+                title={webSearchProvider === 'default' ? '默认搜索 · 跟随浏览器设置' : `${providerName} · 仅当前标签页`}
+                className={`mt-[11px] mr-1.5 ml-3 inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-0.5 rounded-full px-2 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#3291FF] max-[420px]:mx-1 max-[420px]:px-1.5 ${
+                  providerOpen
+                    ? 'bg-black/[0.08] text-neutral-900 dark:bg-white/[0.14] dark:text-white'
+                    : 'bg-transparent text-neutral-600 hover:bg-black/[0.06] hover:text-neutral-900 dark:text-slate-200 dark:hover:bg-white/[0.1] dark:hover:text-white'
+                }`}
+              >
+                <ProviderBadge provider={webSearchProvider} />
+                <HugeiconsIcon
+                  icon={ArrowDown01Icon}
+                  aria-hidden="true"
+                  className={`size-3 opacity-75 transition-transform duration-150 ${providerOpen ? 'rotate-180' : ''}`}
+                />
+              </MenuTrigger>
+              <MenuContent
+                align="start"
+                sideOffset={16}
+                collisionPadding={12}
+                finalFocus={() => textareaRef.current}
+                aria-label="网页搜索引擎"
+                className="z-40 w-52 max-w-[calc(100vw-24px)] origin-[var(--transform-origin)] rounded-[22px] border border-black/[0.08] bg-white/92 p-1.5 text-sm text-neutral-900 shadow-[0_16px_40px_rgba(15,23,42,0.12)] backdrop-blur-xl transition-[opacity,transform] duration-150 ease-out outline-none data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0 motion-reduce:transition-none dark:border-white/[0.12] dark:bg-slate-900/88 dark:text-slate-100 dark:shadow-[0_18px_44px_rgba(2,6,23,0.48)]"
+              >
+                <div className="flex flex-col">
+                  {WEB_PROVIDER_ORDER.map(provider => {
+                    const { name } = WEB_SEARCH_PROVIDERS[provider];
+                    const selected = webSearchProvider === provider;
+                    return (
+                      <MenuItem
+                        key={provider}
+                        label={name}
+                        aria-current={selected}
+                        onSelect={() => onSelectWebSearchProvider(provider)}
+                        className={`flex cursor-pointer items-center gap-2.5 rounded-2xl px-3 font-medium whitespace-nowrap transition-colors duration-100 outline-none select-none data-[highlighted]:bg-black/[0.06] data-[highlighted]:text-neutral-950 dark:data-[highlighted]:bg-white/[0.1] dark:data-[highlighted]:text-white ${
+                          provider === 'default' ? 'h-13' : 'h-10'
+                        } ${selected ? 'text-blue-700 dark:text-blue-300' : ''}`}
+                      >
+                        <ProviderBadge provider={provider} />
+                        <span className="flex flex-1 flex-col">
+                          {name}
+                          {provider === 'default' && (
+                            <span className="text-xs font-normal text-neutral-500 dark:text-slate-400">
+                              跟随浏览器设置
+                            </span>
+                          )}
+                        </span>
+                        {selected && (
+                          <HugeiconsIcon
+                            icon={Tick02Icon}
+                            aria-hidden="true"
+                            className="size-4 shrink-0 text-blue-600 dark:text-blue-400"
+                          />
+                        )}
+                      </MenuItem>
+                    );
+                  })}
+                </div>
+              </MenuContent>
+            </Menu>
+          ) : (
+            <span aria-hidden="true" className={`mt-[19px] mr-3 ml-5 flex size-5 shrink-0 ${multiEngineEnabled ? 'text-indigo-500 dark:text-indigo-400' : 'text-neutral-500 dark:text-slate-300'}`}>
+              <HugeiconsIcon icon={multiEngineEnabled ? Layers01Icon : BubbleChatIcon} className="size-5" />
+            </span>
+          )}
 
           {/* 中间单/多行合一自适应 textarea（默认 1 行 58px，最高 200px） */}
           <textarea
@@ -774,7 +760,7 @@ export function OmniSearchHub({
               setQuery(next);
               queryRef.current = next;
               if (historyOpen) {
-                setHistoryOpen(false);
+                setPanel(null);
                 setHighlightedHistoryIndex(-1);
               }
             }}
@@ -784,16 +770,16 @@ export function OmniSearchHub({
             aria-label={
               multiEngineEnabled
                 ? '多引擎并发搜索输入框'
-                : `${currentMeta.name} 搜索输入框`
+                : `${isWeb ? providerName : currentMeta.name} 搜索输入框`
             }
             placeholder={placeholder}
             spellCheck={false}
             enterKeyHint="search"
-            className="qipage-scrollbar my-[17px] min-h-[24px] max-h-[166px] min-w-0 flex-1 resize-none bg-transparent text-[15px] leading-[24px] font-normal text-neutral-900 outline-none placeholder:text-neutral-500/72 dark:text-slate-50 dark:placeholder:text-slate-300/58"
+            className="qipage-scrollbar my-4 min-h-[24px] max-h-[166px] min-w-0 flex-1 resize-none bg-transparent text-[15px] leading-[24px] font-normal text-neutral-900 outline-none placeholder:truncate placeholder:text-neutral-600/85 max-[420px]:text-[13px] dark:text-slate-50 dark:placeholder:text-slate-300/80"
           />
 
           {/* 右侧内嵌极简 36×36 图标组（gap-1） */}
-          <div className="mb-[11px] ml-2 flex shrink-0 items-center gap-1 self-end pr-3">
+          <div className="mb-[10px] ml-2 flex shrink-0 items-center gap-1 self-end pr-3 max-[420px]:ml-0 max-[420px]:gap-0 max-[420px]:pr-1.5 max-[420px]:[&_button]:w-8">
             {/* 1. × 清空按钮：仅非空时柔和浮现 */}
             {query.length > 0 && (
               <button
@@ -820,11 +806,9 @@ export function OmniSearchHub({
                 aria-haspopup="listbox"
                 title="搜索历史"
                 onClick={() => {
-                  setHistoryOpen(prev => {
-                    const next = !prev;
-                    setHighlightedHistoryIndex(next && visibleHistory.length > 0 ? 0 : -1);
-                    return next;
-                  });
+                  setPanel(historyOpen ? null : 'history');
+                  setHighlightedHistoryIndex(!historyOpen && visibleHistory.length > 0 ? 0 : -1);
+                  focusTextarea();
                 }}
                 className={`inline-flex size-9 cursor-pointer items-center justify-center rounded-full transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#3291FF] ${
                   historyOpen
@@ -837,12 +821,13 @@ export function OmniSearchHub({
             )}
 
             {/* 3. ⧉ 多引擎并发切换按钮 */}
-            <button
+            {canMulti && <button
               type="button"
               role="switch"
               aria-checked={multiEngineEnabled}
               aria-label="多引擎并发搜索"
               title={multiEngineTitle}
+              data-multi-engine-toggle=""
               onClick={() => {
                 handleMultiEngineToggle(!multiEngineEnabled);
                 focusTextarea(false);
@@ -854,7 +839,7 @@ export function OmniSearchHub({
               }`}
             >
               <HugeiconsIcon icon={Copy01Icon} className="size-[18px]" />
-            </button>
+            </button>}
 
             {/* 4. → 唯一提交按钮（36×36 圆钮） */}
             <button
@@ -863,14 +848,14 @@ export function OmniSearchHub({
               aria-label={
                 multiEngineEnabled
                   ? '并发提问'
-                  : currentEngine === 'google'
+                  : currentEngine === 'default'
                     ? '搜索'
                     : '提问'
               }
               title={
                 multiEngineEnabled
                   ? '并发提问 (Enter)'
-                  : currentEngine === 'google'
+                  : currentEngine === 'default'
                     ? '搜索 (Enter)'
                     : '提问 (Enter)'
               }
@@ -890,6 +875,36 @@ export function OmniSearchHub({
             </button>
           </div>
         </div>
+
+        {/* 多 AI 并发目标选择条：仅在并发模式激活时柔和浮现 */}
+        {multiEngineEnabled && (
+          <div
+            data-multi-ai-targets=""
+            aria-label="多 AI 并发目标平台"
+            className="mt-2 flex flex-wrap items-center justify-center gap-1.5"
+          >
+            {visibleAiServices.map(service => {
+              const selected = activeTargets.includes(service);
+              const meta = ENGINE_METADATA[service];
+              return (
+                <button
+                  key={service}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => handleToggleAITarget(service)}
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium backdrop-blur-md transition-colors ${
+                    selected
+                      ? 'border-indigo-500/35 bg-indigo-500/14 text-indigo-700 dark:border-indigo-400/40 dark:bg-indigo-400/20 dark:text-indigo-200'
+                      : 'border-black/8 bg-white/55 text-neutral-500 hover:bg-white/80 dark:border-white/10 dark:bg-slate-900/45 dark:text-slate-400 dark:hover:bg-slate-900/65'
+                  }`}
+                >
+                  <EngineSvgIcon engine={service} className="size-3.5 shrink-0" />
+                  <span>{meta.shortName}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* 搜索历史下拉浮层：与 720px 搜索框严格等宽对齐 */}
         {historyOpen && searchHistoryEnabled && (

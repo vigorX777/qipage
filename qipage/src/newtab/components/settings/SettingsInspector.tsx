@@ -1,39 +1,32 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ChangeEvent,
-  type KeyboardEvent as ReactKeyboardEvent
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode
 } from 'react';
 import { HugeiconsIcon } from '@hugeicons/react';
 import {
   Alert02Icon,
   Cancel01Icon,
-  CloudIcon,
-  Delete02Icon,
+  ArrowDown01Icon,
   Download01Icon,
   Image01Icon,
   KeyboardIcon,
-  Location01Icon,
+  Tick02Icon,
   Upload01Icon,
   ViewIcon,
   ViewOffSlashIcon
 } from '@hugeicons/core-free-icons';
 import {
-  GlassButton,
   GlassSlideToConfirm,
-  GlassTabs,
   type GlassSlideToConfirmProps,
   type GlassTabOption
 } from '@/components/liquid-glass';
-import {
-  GlassAccordion,
-  GlassAccordionContent,
-  GlassAccordionItem,
-  GlassAccordionTrigger
-} from '@/components/liquid-glass/glass-accordion';
 import {
   GlassDialog,
   GlassDialogClose,
@@ -42,7 +35,6 @@ import {
   GlassDialogFooter,
   GlassDialogTitle
 } from '@/components/liquid-glass/glass-dialog';
-import { GlassInput } from '@/components/liquid-glass/glass-input';
 import { pullPage } from '@/components/liquid-glass/glass-sweep';
 import { RangeSlider } from '@/components/liquid-glass/controls/RangeSlider';
 import { Switch } from '@/components/liquid-glass/controls/Switch';
@@ -52,12 +44,13 @@ import {
   DEFAULT_GRADIENTS_DARK,
   DEFAULT_GRADIENTS_LIGHT
 } from '../../../storage/config';
+import { AI_SERVICES, ENGINE_METADATA } from '../../lib/search-actions';
+import { getSearchAvailability, toggleAITarget, toggleVisibleMultiTarget } from '../../../utils/ai-launch';
+import { EngineSvgIcon } from '../search/EngineSvgIcon';
 import { getWeatherProviderStatus } from '../../lib/weather-helpers';
 import { DENSITIES, selectedBackground } from '../../settings-options';
 import {
-  DEFAULT_SOFT_MIST_PRESET,
   SOFT_MIST_PRESETS,
-  findSoftMistPresetById,
   formatSoftMistChoice
 } from '../../soft-mist-presets';
 import {
@@ -87,7 +80,7 @@ function resolveBackgroundCategory(bgType: SettingsInspectorProps['config']['bgT
 }
 
 const THEME_OPTIONS: readonly GlassTabOption<ThemeMode>[] = [
-  { value: 'system', label: '自动外观' },
+  { value: 'system', label: '自动' },
   { value: 'light', label: '浅色' },
   { value: 'dark', label: '深色' }
 ];
@@ -143,6 +136,85 @@ function resolveDensityPreset(rows: number, columns: number): ShortcutDensityPre
   return 'balanced';
 }
 
+const SECTIONS = [
+  ['appearance', '外观'],
+  ['search', '搜索'],
+  ['home', '首页'],
+  ['data', '数据与帮助']
+] as const;
+type SectionId = typeof SECTIONS[number][0];
+const inset = 'rounded-2xl border border-[var(--qipage-panel-border)] bg-[var(--qipage-surface-subtle)]';
+const row = 'flex min-h-[44px] items-center justify-between gap-2 px-3.5 text-[13px] font-medium';
+const divided = 'divide-y divide-[var(--qipage-panel-border)]';
+const muted = 'text-xs font-normal leading-relaxed text-[var(--qipage-text-muted)]';
+const action = 'inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[var(--qipage-panel-border)] bg-[var(--qipage-panel-bg)] px-3 text-[13px] font-medium text-[var(--qipage-accent)] enabled:hover:bg-blue-500/10 disabled:cursor-not-allowed disabled:opacity-40';
+const field = 'flex min-h-9 items-center gap-2 rounded-xl border border-[var(--qipage-panel-border)] bg-[var(--qipage-panel-bg)] px-3 text-[13px] focus-within:border-blue-500';
+const track = 'flex items-center rounded-xl bg-slate-900/[0.055] p-[3px] dark:bg-black/20';
+const segment = 'min-h-8 min-w-0 flex-1 cursor-pointer rounded-[9px] text-[13px] font-medium whitespace-nowrap text-[var(--qipage-text-secondary)] hover:text-[var(--qipage-text)]';
+const selectedSegment = 'bg-white text-slate-950 shadow-[0_1px_3px_#0f172a14] dark:bg-slate-600 dark:text-white';
+
+function SettingSection({ id, children }: { id: SectionId; children: ReactNode }) {
+  return (
+    <section id={`settings-${id}`} data-testid={`settings-section-${id}`} aria-labelledby={`settings-title-${id}`}
+      className="space-y-3 pt-5 pb-2 last:min-h-full last:pb-6">
+      <h3 id={`settings-title-${id}`} className="px-1 text-base font-semibold">
+        {SECTIONS.find(([key]) => key === id)?.[1]}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
+function SwitchRow({ id, label, extra, checked, theme, onChange }: {
+  id: string;
+  label: string;
+  extra?: ReactNode;
+  checked: boolean;
+  theme: SettingsInspectorProps['effectiveTheme'];
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <div className={row}>
+      <span>{label}{extra}</span>
+      <Switch label="" aria-label={label} data-testid={`settings-${id}-toggle`} name={id}
+        checked={checked} onChange={onChange} size="sm" theme={theme} />
+    </div>
+  );
+}
+
+function Segments<Value extends string>({ id, label, value, options, onSelect, inline }: {
+  id: string;
+  label: string;
+  value: Value;
+  options: readonly GlassTabOption<Value>[];
+  onSelect: (value: Value) => void;
+  inline?: boolean;
+}) {
+  const group = (
+    <div role="radiogroup" aria-label={label} data-testid={`settings-${id}`}
+      className={`${track} ${inline ? 'w-[62%]' : ''}`}>
+      {options.map((option, index) => (
+        <button key={option.value} type="button" role="radio" aria-checked={option.value === value}
+          tabIndex={option.value === value ? 0 : -1} data-testid={`settings-${id}-${option.value}`}
+          className={`${segment} ${option.value === value ? selectedSegment : ''}`}
+          onClick={() => onSelect(option.value)}
+          onKeyDown={event => {
+            const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key];
+            if (!step) return;
+            event.preventDefault();
+            const next = (index + step + options.length) % options.length;
+            const buttons = event.currentTarget.parentElement?.querySelectorAll('button');
+            buttons?.[next].focus();
+            onSelect(options[next].value);
+          }}>
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+  return inline ? <div className={`${row} py-2`}>{label}{group}</div> : group;
+}
+
 /** 封装带 pullPage 物理倾伏联动的滑动确认条 */
 function SlideConfirmWithPull(props: GlassSlideToConfirmProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -189,11 +261,37 @@ export function SettingsInspector({
   onClearSearchHistory: _onClearSearchHistory,
   onNotify
 }: SettingsInspectorProps) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [activeSection, setActiveSection] = useState<SectionId>('appearance');
+  const [weatherExpanded, setWeatherExpanded] = useState(false);
+  const syncSection = useCallback(() => {
+    const root = scrollRef.current;
+    if (!root) return;
+    const top = root.getBoundingClientRect().top;
+    let current: SectionId = 'appearance';
+    for (const [key] of SECTIONS) {
+      const section = root.querySelector(`#settings-${key}`);
+      if (section && section.getBoundingClientRect().top <= top + 36) current = key;
+    }
+    setActiveSection(current);
+  }, []);
+
+  useLayoutEffect(() => {
+    const root = scrollRef.current;
+    if (!open || !root) {
+      setWeatherExpanded(false);
+      return;
+    }
+    syncSection();
+    const observer = new ResizeObserver(syncSection);
+    root.querySelectorAll('section').forEach(section => observer.observe(section));
+    return () => observer.disconnect();
+  }, [open, syncSection]);
   const themeAnchorRef = useRef<HTMLDivElement>(null);
   const wallpaperInputRef = useRef<HTMLInputElement>(null);
   const backupImportInputRef = useRef<HTMLInputElement>(null);
 
-  const selectedBg = useMemo(() => selectedBackground(config), [config]);
+  const selectedBg = selectedBackground(config);
   const [bgCategory, setBgCategory] = useState<BackgroundCategory>(() =>
     resolveBackgroundCategory(config.bgType)
   );
@@ -236,6 +334,7 @@ export function SettingsInspector({
     setWeatherProviderDraft(config.weatherProvider === 'qweather' ? 'qweather' : 'open-meteo');
     setQweatherKeyDraft(config.qweatherApiKey ?? '');
     setQweatherHostDraft(config.qweatherApiHost ?? '');
+    setShowApiKey(false);
     setWeatherTestState({ status: 'idle', message: '' });
   }, [config.weatherProvider, config.qweatherApiKey, config.qweatherApiHost, open]);
 
@@ -333,6 +432,10 @@ export function SettingsInspector({
     return parsed ? formatBinding(parsed) : '';
   }, [config.multiEngineShortcut]);
 
+  const { visibleAiServices, multiEngineTargets: activeMultiTargets, canMulti } = useMemo(
+    () => getSearchAvailability(config), [config]
+  );
+
   const clearRecordingTimer = useCallback(() => {
     if (recordTimerRef.current !== null) {
       window.clearTimeout(recordTimerRef.current);
@@ -346,6 +449,10 @@ export function SettingsInspector({
     setIsRecordingShortcut(false);
     setRecordingHint('');
   }, [clearRecordingTimer]);
+
+  useEffect(() => {
+    if (!canMulti || !open) cancelShortcutRecording();
+  }, [canMulti, open, cancelShortcutRecording]);
 
   const commitShortcutSteps = useCallback(
     async (steps: ShortcutStep[], inputEl?: HTMLInputElement | null) => {
@@ -528,22 +635,13 @@ export function SettingsInspector({
 
   const gradients = effectiveTheme === 'dark' ? DEFAULT_GRADIENTS_DARK : DEFAULT_GRADIENTS_LIGHT;
   const currentSolidColor = effectiveTheme === 'dark' ? config.bgColorDark : config.bgColorLight;
-  const activeMistPreset = useMemo(
-    () => findSoftMistPresetById(config.bgMistPreset ?? '') ?? DEFAULT_SOFT_MIST_PRESET,
-    [config.bgMistPreset]
-  );
-  const activeBgSummary = useMemo(() => {
-    if (config.bgType === 'mist') return `柔雾 · ${activeMistPreset.name}`;
-    if (config.bgType === 'image') return '本地壁纸';
-    if (config.bgType === 'gradient') {
-      const idx = Number(selectedBg);
-      return Number.isInteger(idx) && PRESET_GRADIENT_NAMES[idx]
-        ? `丝绸 · ${PRESET_GRADIENT_NAMES[idx]}`
-        : '自定义渐变';
-    }
-    return selectedBg === 'default' ? '默认纯色' : '自定义纯色';
-  }, [config.bgType, activeMistPreset.name, selectedBg]);
-
+  const gallery = bgCategory === 'mist'
+    ? SOFT_MIST_PRESETS.map(preset => ({
+        choice: formatSoftMistChoice(preset.id),
+        name: preset.name,
+        preview: effectiveTheme === 'dark' ? preset.previewDark : preset.previewLight
+      }))
+    : PRESET_GRADIENT_NAMES.map((name, index) => ({ choice: String(index), name, preview: gradients[index] }));
   const iconSizePreset = resolveIconSizePreset(config.layout.iconSize);
   const densityPreset = resolveDensityPreset(config.layout.rows, config.layout.columns);
   const iconRadiusPreset = resolveIconRadiusPreset(config.layout.iconRadius);
@@ -569,711 +667,286 @@ export function SettingsInspector({
           aria-label="设置检查器"
           className="fixed top-0 right-0 z-50 flex h-dvh w-[420px] max-w-[100vw] flex-col border-l border-[var(--qipage-panel-border)] bg-[var(--qipage-panel-bg-strong)] text-[var(--qipage-text)] shadow-[-12px_0_36px_rgba(15,23,42,0.1)] backdrop-blur-2xl dark:shadow-[-16px_0_48px_rgba(0,0,0,0.45)]"
         >
-          {/* 固定顶栏：纯粹标题「启页设置」与原生干净圆形关闭钮（避免与底层顶栏玻璃按钮跨层粘连） */}
-          <header className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--qipage-panel-border)] px-5">
-            <h2 className="text-base font-semibold tracking-tight">启页设置</h2>
-            <button
-              type="button"
-              aria-label="关闭设置"
-              onClick={() => onOpenChange(false)}
-              className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full bg-slate-900/[0.06] text-slate-600 transition-colors hover:bg-slate-900/[0.12] hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] dark:bg-white/[0.09] dark:text-slate-300 dark:hover:bg-white/[0.16] dark:hover:text-white"
-            >
+          <header className="flex h-14 shrink-0 items-center justify-between px-5">
+            <h2 className="text-lg font-semibold">设置</h2>
+            <button type="button" aria-label="关闭设置" data-testid="settings-close" onClick={() => onOpenChange(false)}
+              className="grid size-8 cursor-pointer place-items-center rounded-full bg-[var(--qipage-surface-subtle)] hover:bg-slate-500/15">
               <HugeiconsIcon icon={Cancel01Icon} className="size-4" />
             </button>
           </header>
-
-          {/* 独立滚动内容区：四段统一留白与左右对齐线 */}
-          <div className="qipage-scrollbar min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5">
-            {/* ================================================================
-             * 1. 外观段
-             * ================================================================ */}
-            <section aria-labelledby="settings-appearance-heading" className="space-y-4">
-              <h3
-                id="settings-appearance-heading"
-                className="text-xs font-semibold tracking-wider text-[var(--qipage-text-muted)] uppercase"
-              >
-                外观
-              </h3>
-
-              {/* 主题模式 GlassTabs */}
-              <div ref={themeAnchorRef} className="space-y-2">
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-sm font-medium">主题模式</span>
-                  <span className="text-xs text-[var(--qipage-text-muted)]">
-                    {config.theme === 'system'
-                      ? `跟随系统（当前${effectiveTheme === 'dark' ? '深色' : '浅色'}）`
-                      : config.theme === 'dark'
-                        ? '深色外观'
-                        : '浅色外观'}
-                  </span>
-                </div>
-                <GlassTabs<ThemeMode>
-                  aria-label="主题模式"
-                  size="md"
-                  value={config.theme}
-                  onValueChange={handleThemeChange}
-                  options={THEME_OPTIONS}
-                  className="w-full justify-between"
-                />
+          <nav aria-label="设置分区" data-testid="settings-nav" className="shrink-0 border-b border-[var(--qipage-panel-border)] px-4 pb-3">
+            <div className={track}>
+              {SECTIONS.map(([key, title]) => (
+                <button key={key} type="button" data-testid={`settings-nav-${key}`} aria-controls={`settings-${key}`}
+                  aria-label={title} aria-current={activeSection === key ? 'location' : undefined}
+                  className={`${segment} ${activeSection === key ? selectedSegment : ''}`}
+                  onClick={() => {
+                    const root = scrollRef.current;
+                    const section = root?.querySelector(`#settings-${key}`);
+                    if (!root || !section) return;
+                    root.scrollTo({
+                      top: root.scrollTop + section.getBoundingClientRect().top - root.getBoundingClientRect().top,
+                      behavior: reducedMotion ? 'auto' : 'smooth'
+                    });
+                  }}>
+                  {key === 'data' ? <>数据<span className="max-[359px]:hidden">与帮助</span></> : title}
+                </button>
+              ))}
+            </div>
+          </nav>
+          <div ref={scrollRef} data-testid="settings-scroll" onScroll={syncSection}
+            className="qipage-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 text-[13px]">
+            <SettingSection id="appearance">
+              <div className={inset} ref={themeAnchorRef}>
+                <Segments inline id="theme" label="主题模式" value={config.theme} options={THEME_OPTIONS} onSelect={handleThemeChange} />
               </div>
-
-              {/* 四类背景风格：呼吸柔雾（新） / 丝绸渐变（经典保留） / 纯色 / 壁纸 */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-sm font-medium">背景风格</span>
-                  <span className="text-xs text-[var(--qipage-text-muted)]">
-                    {activeBgSummary}
-                  </span>
+              <div className={inset}>
+                <h4 className={row}>背景</h4>
+                <div className="px-3 pb-3">
+                  <Segments id="background" label="背景类型" value={bgCategory} options={BACKGROUND_CATEGORY_OPTIONS} onSelect={setBgCategory} />
                 </div>
-
-                <GlassTabs<BackgroundCategory>
-                  aria-label="背景类型"
-                  size="sm"
-                  value={bgCategory}
-                  onValueChange={setBgCategory}
-                  options={BACKGROUND_CATEGORY_OPTIONS}
-                  className="w-full justify-between"
-                />
-
-                {/* 类型 1：呼吸柔雾（10 套 Air Bloom + 独立呼吸/鼠标跟随双开关） */}
+                {(bgCategory === 'mist' || bgCategory === 'silk') && (
+                  <div role="group" aria-label={bgCategory === 'mist' ? '柔雾背景画廊' : '丝绸背景画廊'}
+                    data-testid={`settings-${bgCategory}-gallery`} className="grid grid-cols-2 gap-2 px-3 pb-3">
+                    {gallery.map(({ name, choice, preview }) => (
+                      <button key={choice} type="button" aria-pressed={selectedBg === choice}
+                        data-testid={`settings-background-${choice}`} onClick={() => handleBackgroundCardClick(choice)}
+                        className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-[var(--qipage-panel-border)] bg-[var(--qipage-panel-bg)] px-2 text-xs font-medium hover:border-blue-400/60 aria-pressed:border-blue-500 aria-pressed:bg-blue-500/[0.07] aria-pressed:text-[var(--qipage-accent)]">
+                        <span className="h-7 w-[36%] shrink-0 rounded-lg ring-1 ring-black/5 ring-inset" style={{ background: preview }} />
+                        {name}
+                        {selectedBg === choice && <HugeiconsIcon icon={Tick02Icon} className="ml-auto size-4 max-[359px]:hidden" />}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {bgCategory === 'mist' && (
-                  <div className="space-y-3">
-                    <div
-                      className="grid grid-cols-2 gap-2"
-                      role="group"
-                      aria-label="柔雾背景画廊"
-                    >
-                      {SOFT_MIST_PRESETS.map(preset => {
-                        const choice = formatSoftMistChoice(preset.id);
-                        const active = config.bgType === 'mist' && selectedBg === choice;
+                  <div className={`${divided} border-t border-[var(--qipage-panel-border)]`}>
+                    <SwitchRow id="mist-breathing" label="持续呼吸" theme={effectiveTheme} checked={opticalPrefs.mistBreathing}
+                      onChange={mistBreathing => onUpdateOpticalPrefs({ mistBreathing })} />
+                    <SwitchRow id="mist-cursor-follow" label="鼠标微光" theme={effectiveTheme} checked={opticalPrefs.mistCursorFollow}
+                      onChange={mistCursorFollow => onUpdateOpticalPrefs({ mistCursorFollow })} />
+                    {reducedMotion && <p className={`${muted} px-3.5 py-2`}>系统已减弱动态效果</p>}
+                  </div>
+                )}
+                {bgCategory === 'solid' && (
+                  <div className={divided}>
+                    <button type="button" className={`${row} w-full cursor-pointer`} data-testid="settings-solid-default"
+                      aria-pressed={selectedBg === 'default'} onClick={() => handleBackgroundCardClick('default')}>
+                      默认纯色
+                      {selectedBg === 'default' && <HugeiconsIcon icon={Tick02Icon} className="ml-auto size-4 text-[var(--qipage-accent)]" />}
+                      <span className="size-6 rounded-full border border-[var(--qipage-panel-border)]"
+                        style={{ background: effectiveTheme === 'dark' ? DEFAULT_CONFIG.bgColorDark : DEFAULT_CONFIG.bgColorLight }} />
+                    </button>
+                    <label className={row}>
+                      自定义纯色
+                      <span className={`${muted} ml-auto font-mono`}>{currentSolidColor}</span>
+                      <input data-testid="settings-solid-color" type="color" className="size-7 cursor-pointer" value={currentSolidColor} onChange={handleCustomColorChange} />
+                    </label>
+                  </div>
+                )}
+                {bgCategory === 'image' && (
+                  <div className="space-y-3 px-3 pb-3" data-testid="settings-wallpaper">
+                    <div className="relative grid h-28 place-items-center overflow-hidden rounded-xl bg-[var(--qipage-surface-subtle)]">
+                      {wallpaper.objectUrl ? (
+                        <>
+                          <img src={wallpaper.objectUrl} alt="当前自定义壁纸预览" className="absolute inset-0 size-full object-cover" />
+                          <div className="absolute inset-0 bg-white dark:bg-black" style={{ opacity: (config.bgMaskOpacity ?? 0) / 100 }} />
+                        </>
+                      ) : <HugeiconsIcon icon={Image01Icon} className="size-7 opacity-40" />}
+                      <span className="absolute bottom-2 left-2 rounded-lg bg-[var(--qipage-panel-bg)] px-2 py-1 text-xs">
+                        {wallpaper.hasLocalWallpaper ? config.bgType === 'image' ? '正在使用' : '已保存在本机' : '未上传'}
+                      </span>
+                    </div>
+                    <input type="file" className="hidden" ref={wallpaperInputRef} data-testid="settings-wallpaper-file"
+                      accept="image/jpeg,image/png,image/webp,image/*" onChange={handleWallpaperFileChange} />
+                    <div className="grid auto-cols-fr grid-flow-col gap-2">
+                      <button type="button" className={action} data-testid="settings-wallpaper-upload" onClick={() => wallpaperInputRef.current?.click()}>上传</button>
+                      {wallpaper.hasLocalWallpaper && config.bgType !== 'image' && (
+                        <button type="button" className={action} data-testid="settings-wallpaper-reuse" onClick={() => void onUpdateConfig({ bgType: 'image' })}>复用</button>
+                      )}
+                      {wallpaper.hasLocalWallpaper && (
+                        <button type="button" className={action} data-testid="settings-wallpaper-remove" onClick={handleRemoveWallpaper}>移除</button>
+                      )}
+                    </div>
+                    {config.bgType === 'image' && (
+                      <div data-testid="settings-wallpaper-mask">
+                        <RangeSlider value={config.bgMaskOpacity ?? 0} min={0} max={100} step={1} label="壁纸遮罩浓度 (%)" showValue
+                          onChange={value => void onUpdateConfig({ bgMaskOpacity: Math.round(value) })}
+                          size="md" color="#2563eb" startIcon="sun" endIcon="moon" theme={effectiveTheme} />
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </SettingSection>
+            <SettingSection id="search">
+              <div className={inset}>
+                <h4 className={`${row} font-semibold`}>AI 助手</h4>
+                <SwitchRow id="search-tabs" label="显示搜索栏 AI 标签" theme={effectiveTheme} checked={config.searchTabsEnabled !== false}
+                  onChange={searchTabsEnabled => void onUpdateConfig({ searchTabsEnabled })} />
+                {config.searchTabsEnabled !== false && (
+                  <div role="group" aria-label="显示的 AI 标签" data-testid="settings-ai-list" className="px-3.5 pb-1">
+                    <div className={`${muted} flex items-center justify-between border-b border-[var(--qipage-panel-border)] py-1.5`}>
+                      <span>搜索栏显示</span><span className="w-16 text-right">多 AI 并发</span>
+                    </div>
+                    <div className={divided}>
+                      {AI_SERVICES.map(service => {
+                        const { name } = ENGINE_METADATA[service];
+                        const enabled = visibleAiServices.includes(service);
+                        const targets = toggleVisibleMultiTarget(config, service);
+                        const lastTarget = enabled && canMulti && !targets;
                         return (
-                          <button
-                            key={preset.id}
-                            type="button"
-                            aria-pressed={active}
-                            onClick={() => handleBackgroundCardClick(choice)}
-                            className={`group flex cursor-pointer items-center gap-2.5 rounded-2xl border p-2 text-left transition-all outline-none focus-visible:ring-2 focus-visible:ring-[#3291FF] ${
-                              active
-                                ? 'border-blue-500 bg-blue-500/[0.08] ring-1 ring-blue-500/40'
-                                : 'border-[var(--qipage-panel-border)] bg-[var(--qipage-surface-subtle)] hover:border-blue-400/50'
-                            }`}
-                          >
-                            <span
-                              className="block h-9 w-12 shrink-0 rounded-xl border border-black/10 dark:border-white/10"
-                              style={{
-                                background:
-                                  effectiveTheme === 'dark'
-                                    ? preset.previewDark
-                                    : preset.previewLight
-                              }}
-                            />
-                            <span className="min-w-0 flex-1">
-                              <span className="flex items-center gap-1.5">
-                                <span className="truncate text-xs font-medium">{preset.name}</span>
-                                {preset.recommended && (
-                                  <span className="shrink-0 rounded-full bg-blue-500/12 px-1.5 py-0.5 text-[10px] leading-none font-medium text-blue-600 dark:bg-blue-400/18 dark:text-blue-300">
-                                    推荐
-                                  </span>
-                                )}
+                          <div key={service} data-testid={`settings-ai-row-${service}`} className="flex items-center justify-between gap-2">
+                            <button type="button" role="checkbox" aria-checked={enabled} aria-label={name} data-testid={`settings-ai-display-${service}`}
+                              onClick={() => void onUpdateConfig({ enabledAiServices: toggleAITarget(visibleAiServices, service) })}
+                              className="flex min-h-12 flex-1 cursor-pointer items-center gap-2.5 text-[13px] font-medium hover:text-[var(--qipage-accent)]">
+                              <span className={`grid size-[18px] place-items-center rounded-full ${enabled ? 'bg-blue-600 text-white dark:bg-blue-500' : 'border border-slate-400'}`}>
+                                {enabled && <HugeiconsIcon icon={Tick02Icon} className="size-3.5" strokeWidth={2.5} />}
                               </span>
-                              <span className="block truncate text-[10.5px] text-[var(--qipage-text-muted)]">
-                                {preset.englishName}
-                              </span>
+                              <EngineSvgIcon engine={service} size={19} />
+                              {name}
+                            </button>
+                            <span className="flex w-16 justify-end" title={lastTarget ? '至少保留 1 个并发 AI 平台' : undefined}>
+                              <Switch size="sm" label="" aria-label={`${name} 参与多 AI 并发`} data-testid={`settings-ai-multi-${service}`}
+                                checked={activeMultiTargets.includes(service)} theme={effectiveTheme} disabled={!targets}
+                                onChange={() => targets && void onUpdateConfig({ multiEngineTargets: targets })} />
                             </span>
-                          </button>
+                          </div>
                         );
                       })}
                     </div>
-
-                    {/* 柔雾动态双独立开关 */}
-                    <div className="space-y-2.5 rounded-2xl border border-[var(--qipage-panel-border)] bg-[var(--qipage-surface-subtle)] p-3.5">
-                      <div
-                        data-mist-toggle="breathing"
-                        className="flex items-center justify-between gap-3"
-                      >
-                        <div className="min-w-0">
-                          <div className="text-xs font-medium">持续呼吸漂移</div>
-                          <p className="text-[11px] text-[var(--qipage-text-muted)]">
-                            柔雾全域缓慢流淌与呼吸，后台页自动休眠省电
-                          </p>
-                        </div>
-                        <Switch
-                          checked={opticalPrefs.mistBreathing}
-                          onChange={checked => onUpdateOpticalPrefs({ mistBreathing: checked })}
-                          label=""
-                          name="mist-breathing"
-                          size="sm"
-                          theme={effectiveTheme}
-                        />
-                      </div>
-
-                      <div
-                        data-mist-toggle="cursor-follow"
-                        className="flex items-center justify-between gap-3 border-t border-[var(--qipage-panel-border)] pt-2.5"
-                      >
-                        <div className="min-w-0">
-                          <div className="text-xs font-medium">鼠标跟随微光</div>
-                          <p className="text-[11px] text-[var(--qipage-text-muted)]">
-                            光标牵引雾流、激荡涟漪并唤醒局部呼吸
-                          </p>
-                        </div>
-                        <Switch
-                          checked={opticalPrefs.mistCursorFollow}
-                          onChange={checked => onUpdateOpticalPrefs({ mistCursorFollow: checked })}
-                          label=""
-                          name="mist-cursor-follow"
-                          size="sm"
-                          theme={effectiveTheme}
-                        />
-                      </div>
-
-                      {reducedMotion && (
-                        <p className="border-t border-[var(--qipage-panel-border)] pt-2 text-[11px] text-amber-600 dark:text-amber-300">
-                          系统已开启「减弱动态效果」，柔雾当前以静态呈现
-                        </p>
-                      )}
-                    </div>
+                    {!visibleAiServices.length && <p className={`${muted} py-2`}>未启用 AI 时仅保留网页搜索</p>}
                   </div>
                 )}
-
-                {/* 类型 2：经典丝绸渐变（原有 7 套完整保留） */}
-                {bgCategory === 'silk' && (
-                  <div
-                    className="grid grid-cols-3 gap-2.5"
-                    role="group"
-                    aria-label="丝绸背景画廊"
-                  >
-                    {PRESET_GRADIENT_NAMES.map((name, idx) => {
-                      const choice = String(idx);
-                      const active = config.bgType === 'gradient' && selectedBg === choice;
-                      return (
-                        <button
-                          key={name}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => handleBackgroundCardClick(choice)}
-                          className={`group flex cursor-pointer flex-col items-center gap-1.5 rounded-2xl border p-1.5 transition-all outline-none focus-visible:ring-2 focus-visible:ring-[#3291FF] ${
-                            active
-                              ? 'border-blue-500 bg-blue-500/[0.08] ring-1 ring-blue-500/40'
-                              : 'border-[var(--qipage-panel-border)] bg-[var(--qipage-surface-subtle)] hover:border-blue-400/50'
-                          }`}
-                        >
-                          <span
-                            className="block h-11 w-full rounded-xl border border-black/10 dark:border-white/10"
-                            style={{ background: gradients[idx] }}
-                          />
-                          <span className="text-xs font-medium">{name}</span>
+              </div>
+              <div className={inset}>
+                <h4 className={`${row} font-semibold`}>快捷与历史</h4>
+                <div className="space-y-2 px-3.5 pb-3">
+                  <label htmlFor="settings-shortcut" className="font-medium">多 AI 并发快捷键</label>
+                  {canMulti ? (
+                    <div className={`${field} mt-2`}>
+                      <HugeiconsIcon icon={KeyboardIcon} className="size-4 opacity-60" />
+                      <input id="settings-shortcut" data-testid="settings-shortcut" readOnly aria-label="多 AI 并发快捷键录入框"
+                        className="h-9 min-w-0 flex-1 cursor-pointer caret-transparent outline-none" placeholder="已禁用"
+                        value={isRecordingShortcut ? recordingHint || '请按下按键…' : formattedShortcut}
+                        onFocus={() => setIsRecordingShortcut(true)} onBlur={cancelShortcutRecording} onKeyDown={handleShortcutKeyDown} />
+                      {formattedShortcut && !isRecordingShortcut && (
+                        <button type="button" className="grid size-7 cursor-pointer place-items-center rounded-full hover:bg-slate-500/10"
+                          aria-label="清空并禁用多 AI 并发快捷键" data-testid="settings-shortcut-clear" onClick={handleClearShortcut}>
+                          <HugeiconsIcon icon={Cancel01Icon} className="size-4" />
                         </button>
-                      );
-                    })}
+                      )}
+                    </div>
+                  ) : <p className={muted}>启用至少 2 个 AI 后可用</p>}
+                  {isRecordingShortcut && <p className={muted}>请按下组合键或连按两键，按 Esc 取消</p>}
+                </div>
+                <div className="border-t border-[var(--qipage-panel-border)]">
+                  <SwitchRow id="history" label="保存搜索历史" theme={effectiveTheme} checked={config.searchHistoryEnabled !== false}
+                    extra={<span className="ml-2 font-mono text-[11px] text-[var(--qipage-text-muted)]">{searchHistoryCount}/100</span>}
+                    onChange={searchHistoryEnabled => void onUpdateConfig({ searchHistoryEnabled })} />
+                </div>
+              </div>
+            </SettingSection>
+            <SettingSection id="home">
+              <div className={inset}>
+                <h4 className={`${row} font-semibold`}>快捷入口</h4>
+                <div className={divided}>
+                  <Segments inline id="icon-size" label="图标大小" value={iconSizePreset} options={ICON_SIZE_OPTIONS}
+                    onSelect={value => void onUpdateLayout({ iconSize: Number(value) })} />
+                  <Segments inline id="density" label="网格密度" value={densityPreset} options={DENSITY_OPTIONS}
+                    onSelect={value => void onUpdateLayout(DENSITIES[value])} />
+                  <Segments inline id="icon-radius" label="圆角风格" value={iconRadiusPreset} options={ICON_RADIUS_OPTIONS}
+                    onSelect={value => void onUpdateLayout({ iconRadius: Number(value) })} />
+                </div>
+              </div>
+              <div className={inset}>
+                <h4 className={`${row} font-semibold`}>时钟与天气</h4>
+                <div className={divided}>
+                  <SwitchRow id="weather" label="显示天气与时钟" theme={effectiveTheme} checked={config.weatherEnabled !== false}
+                    onChange={weatherEnabled => void onUpdateConfig({ weatherEnabled })} />
+                  <div className={`${row} py-2.5`} data-testid="settings-weather-city">
+                    <div className="min-w-0">
+                      <div className="truncate" title={weatherStatus.cityLabel}><span className="sr-only">当前城市：</span>{weatherStatus.cityLabel}</div>
+                      <div className={muted}>{weatherStatus.isFallback ? '暂用 Open-Meteo' : weatherStatus.configuredName}
+                        {weatherStatus.statusLabel === '待配置' && ' · 待配置'}
+                      </div>
+                    </div>
+                    <button type="button" className={`${action} shrink-0`} data-testid="settings-weather-location"
+                      disabled={config.weatherEnabled === false} onClick={onOpenWeatherDialog}>更改位置</button>
                   </div>
-                )}
-
-                {/* 类型 3：纯色（默认极简底色 + 自定义深浅选色器） */}
-                {bgCategory === 'solid' && (
-                  <div className="space-y-3.5 rounded-2xl border border-[var(--qipage-panel-border)] bg-[var(--qipage-surface-subtle)] p-3.5">
-                    <button
-                      type="button"
-                      aria-pressed={selectedBg === 'default'}
-                      onClick={() => handleBackgroundCardClick('default')}
-                      className={`flex w-full cursor-pointer items-center gap-3 rounded-xl border p-2 text-left transition-all outline-none focus-visible:ring-2 focus-visible:ring-[#3291FF] ${
-                        selectedBg === 'default'
-                          ? 'border-blue-500 bg-blue-500/[0.08] ring-1 ring-blue-500/40'
-                          : 'border-[var(--qipage-panel-border)] bg-[var(--qipage-panel-bg)] hover:border-blue-400/50'
-                      }`}
-                    >
-                      <span
-                        className="block h-9 w-12 shrink-0 rounded-lg border border-black/10 dark:border-white/10"
-                        style={{
-                          background:
-                            effectiveTheme === 'dark'
-                              ? DEFAULT_CONFIG.bgColorDark
-                              : DEFAULT_CONFIG.bgColorLight
-                        }}
-                      />
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-xs font-medium">默认纯色</span>
-                        <span className="block text-[11px] text-[var(--qipage-text-muted)]">
-                          纯净极简底色，自动外观下跟随浏览器原色
-                        </span>
-                      </span>
+                  <div>
+                    <button type="button" className={`${row} w-full cursor-pointer`} data-testid="settings-weather-source"
+                      aria-expanded={weatherExpanded} onClick={() => setWeatherExpanded(previous => !previous)}>
+                      天气数据源
+                      <HugeiconsIcon icon={ArrowDown01Icon} className={`size-4 ${weatherExpanded ? 'rotate-180' : ''}`} />
                     </button>
-
-                    <div className="flex items-center justify-between gap-3 border-t border-[var(--qipage-panel-border)] pt-3">
-                      <label htmlFor="qipage-custom-color" className="text-xs font-medium">
-                        自定义纯色（{effectiveTheme === 'dark' ? '深色' : '浅色'}）
-                      </label>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs text-[var(--qipage-text-muted)] uppercase">
-                          {currentSolidColor}
-                        </span>
-                        <input
-                          id="qipage-custom-color"
-                          type="color"
-                          value={currentSolidColor}
-                          onChange={handleCustomColorChange}
-                          className="h-7 w-10 cursor-pointer rounded-lg border border-[var(--qipage-panel-border)] bg-transparent p-0.5"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* 类型 4：本地壁纸（上传 / 复用 / 移除 / 遮罩浓度） */}
-                {bgCategory === 'image' && (
-                  <div className="space-y-3 rounded-2xl border border-[var(--qipage-panel-border)] bg-[var(--qipage-surface-subtle)] p-3.5">
-                    <div className="space-y-2.5">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-medium">本地壁纸</span>
-                        <span className="text-[11px] text-[var(--qipage-text-muted)]">
-                          {wallpaper.hasLocalWallpaper
-                            ? config.bgType === 'image'
-                              ? '正在使用'
-                              : '已保存在本机'
-                            : '未上传'}
-                        </span>
-                      </div>
-
-                      {wallpaper.objectUrl && (
-                        <div className="relative h-24 w-full overflow-hidden rounded-xl border border-[var(--qipage-panel-border)]">
-                          <img
-                            src={wallpaper.objectUrl}
-                            alt="当前自定义壁纸预览"
-                            className="size-full object-cover"
-                          />
-                          <div
-                            aria-hidden="true"
-                            className="pointer-events-none absolute inset-0"
-                            style={{
-                              backgroundColor: effectiveTheme === 'dark' ? '#000000' : '#ffffff',
-                              opacity: (config.bgMaskOpacity ?? 0) / 100
-                            }}
-                          />
-                        </div>
-                      )}
-
-                      {!wallpaper.objectUrl && (
-                        <div className="flex h-20 w-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-black/15 text-[var(--qipage-text-muted)] dark:border-white/15">
-                          <HugeiconsIcon icon={Image01Icon} className="size-5 opacity-60" />
-                          <span className="text-[11px]">支持 JPG / PNG / WebP，本地离线存储</span>
-                        </div>
-                      )}
-
-                      <input
-                        ref={wallpaperInputRef}
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp,image/*"
-                        className="sr-only"
-                        onChange={e => void handleWallpaperFileChange(e)}
-                      />
-
-                      <div className="flex flex-wrap items-center gap-2">
-                        <GlassButton
-                          size="sm"
-                          material="tinted"
-                          className="bg-blue-600 text-white"
-                          icon={<HugeiconsIcon icon={Upload01Icon} />}
-                          iconPosition="start"
-                          onClick={() => wallpaperInputRef.current?.click()}
-                        >
-                          上传壁纸
-                        </GlassButton>
-
-                        {wallpaper.hasLocalWallpaper && config.bgType !== 'image' && (
-                          <GlassButton
-                            size="sm"
-                            material="tinted"
-                            className="bg-neutral-200 text-neutral-900 dark:bg-neutral-700 dark:text-white"
-                            onClick={() => void onUpdateConfig({ bgType: 'image' })}
-                          >
-                            复用已存壁纸
-                          </GlassButton>
-                        )}
-
-                        {wallpaper.hasLocalWallpaper && (
-                          <GlassButton
-                            size="sm"
-                            material="tinted"
-                            className="bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-200"
-                            icon={<HugeiconsIcon icon={Delete02Icon} />}
-                            iconPosition="start"
-                            onClick={() => void handleRemoveWallpaper()}
-                          >
-                            移除
-                          </GlassButton>
-                        )}
-                      </div>
-
-                      {/* 原生 WebGL2 RangeSlider：壁纸遮罩浓度 0-100% */}
-                      {config.bgType === 'image' && (
-                        <div className="rounded-xl border border-black/8 bg-neutral-200/55 px-3 py-2.5 dark:border-white/10 dark:bg-white/[0.06]">
-                          <RangeSlider
-                            value={config.bgMaskOpacity ?? 0}
-                            onChange={val => void onUpdateConfig({ bgMaskOpacity: Math.round(val) })}
-                            min={0}
-                            max={100}
-                            step={1}
-                            label="壁纸遮罩浓度 (%)"
-                            showValue
-                            size="md"
-                            color="#2563eb"
-                            startIcon="sun"
-                            endIcon="moon"
-                            theme={effectiveTheme}
-                          />
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </section>
-
-            <hr className="border-[var(--qipage-panel-border)]" />
-
-            {/* ================================================================
-             * 2. 快捷入口段
-             * ================================================================ */}
-            <section aria-labelledby="settings-shortcuts-heading" className="space-y-4">
-              <h3
-                id="settings-shortcuts-heading"
-                className="text-xs font-semibold tracking-wider text-[var(--qipage-text-muted)] uppercase"
-              >
-                快捷入口
-              </h3>
-
-              {/* 图标大小 */}
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-sm font-medium">图标大小</span>
-                <GlassTabs<IconSizePreset>
-                  aria-label="图标大小"
-                  size="sm"
-                  value={iconSizePreset}
-                  onValueChange={val => void onUpdateLayout({ iconSize: Number(val) })}
-                  options={ICON_SIZE_OPTIONS}
-                />
-              </div>
-
-              {/* 网格密度 */}
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-sm font-medium">网格密度</span>
-                <GlassTabs<ShortcutDensityPreset>
-                  aria-label="网格密度"
-                  size="sm"
-                  value={densityPreset}
-                  onValueChange={val => void onUpdateLayout(DENSITIES[val])}
-                  options={DENSITY_OPTIONS}
-                />
-              </div>
-
-              {/* 圆角风格 */}
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-sm font-medium">圆角风格</span>
-                <GlassTabs<IconRadiusPreset>
-                  aria-label="圆角风格"
-                  size="sm"
-                  value={iconRadiusPreset}
-                  onValueChange={val => void onUpdateLayout({ iconRadius: Number(val) })}
-                  options={ICON_RADIUS_OPTIONS}
-                />
-              </div>
-
-              {/* 多引擎快捷键单框录入（清空按钮内嵌对齐，无右侧悬浮断开小圆球） */}
-              <div className="space-y-2 pt-1">
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-sm font-medium">多引擎快捷键</span>
-                  <span className="text-xs text-[var(--qipage-text-muted)]">
-                    {isRecordingShortcut
-                      ? '按 Esc 取消'
-                      : formattedShortcut
-                        ? '点击重新录入'
-                        : '已禁用'}
-                  </span>
-                </div>
-                <GlassInput
-                  size="md"
-                  material="tinted"
-                  clearable={false}
-                  start={<HugeiconsIcon icon={KeyboardIcon} />}
-                  end={
-                    formattedShortcut && !isRecordingShortcut ? (
-                      <button
-                        type="button"
-                        aria-label="清空并禁用多引擎快捷键"
-                        title="禁用快捷键"
-                        onMouseDown={e => e.preventDefault()}
-                        onClick={e => {
-                          e.stopPropagation();
-                          void handleClearShortcut();
-                        }}
-                        className="inline-flex size-6 cursor-pointer items-center justify-center rounded-full text-neutral-500 transition-colors hover:bg-black/8 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-white/12 dark:hover:text-white"
-                      >
-                        <HugeiconsIcon icon={Cancel01Icon} className="size-3.5" />
-                      </button>
-                    ) : undefined
-                  }
-                  value={isRecordingShortcut ? recordingHint || '请按下按键…' : formattedShortcut}
-                  placeholder="已禁用（点击录入组合键或双键）"
-                  aria-label="多引擎快捷键录入框"
-                  className={`w-full bg-neutral-100 text-neutral-900 dark:bg-neutral-800 dark:text-white ${
-                    isRecordingShortcut ? 'ring-2 ring-blue-500/70' : ''
-                  }`}
-                  inputClassName="cursor-pointer caret-transparent"
-                  onFocus={() => {
-                    if (isRecordingShortcut) return;
-                    clearRecordingTimer();
-                    firstStepRef.current = null;
-                    setIsRecordingShortcut(true);
-                    setRecordingHint('请按下按键…');
-                  }}
-                  onClick={() => {
-                    if (isRecordingShortcut) return;
-                    clearRecordingTimer();
-                    firstStepRef.current = null;
-                    setIsRecordingShortcut(true);
-                    setRecordingHint('请按下按键…');
-                  }}
-                  onBlur={cancelShortcutRecording}
-                  onKeyDown={handleShortcutKeyDown}
-                />
-                <p className="text-[11px] leading-relaxed text-[var(--qipage-text-muted)]">
-                  支持组合键（如 Alt + Enter）、功能键（如 F6）或 450ms 两步按键序列（如 Tab + Tab）。
-                </p>
-              </div>
-
-              {/* 搜索历史开关（清空操作已收敛至搜索框历史浮层内） */}
-              <div className="flex items-center justify-between gap-3 pt-1">
-                <div className="min-w-0">
-                  <div className="text-sm font-medium">保存搜索历史</div>
-                  <p className="text-xs text-[var(--qipage-text-muted)]">
-                    本机最多保留 100 条，当前已存 {searchHistoryCount} 条
-                  </p>
-                </div>
-                <Switch
-                  checked={config.searchHistoryEnabled !== false}
-                  onChange={checked => void onUpdateConfig({ searchHistoryEnabled: checked })}
-                  label=""
-                  size="sm"
-                  theme={effectiveTheme}
-                />
-              </div>
-            </section>
-
-            <hr className="border-[var(--qipage-panel-border)]" />
-
-            {/* ================================================================
-             * 3. 天气段
-             * ================================================================ */}
-            <section aria-labelledby="settings-weather-heading" className="space-y-4">
-              <h3
-                id="settings-weather-heading"
-                className="text-xs font-semibold tracking-wider text-[var(--qipage-text-muted)] uppercase"
-              >
-                天气
-              </h3>
-
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-sm font-medium">显示天气与时钟</span>
-                <Switch
-                  checked={config.weatherEnabled !== false}
-                  onChange={checked => void onUpdateConfig({ weatherEnabled: checked })}
-                  label=""
-                  size="sm"
-                  theme={effectiveTheme}
-                />
-              </div>
-
-              <div className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--qipage-panel-border)] bg-[var(--qipage-surface-subtle)] px-3.5 py-2.5">
-                <div className="min-w-0 space-y-0.5">
-                  <div className="flex items-center gap-1.5 text-sm font-medium">
-                    <HugeiconsIcon icon={Location01Icon} className="size-4 shrink-0 opacity-75" />
-                    <span className="truncate">{weatherStatus.cityLabel}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 text-xs text-[var(--qipage-text-muted)]">
-                    <HugeiconsIcon icon={CloudIcon} className="size-3.5 shrink-0" />
-                    <span>{weatherStatus.summaryTag}</span>
-                  </div>
-                </div>
-                <GlassButton
-                  size="sm"
-                  material="tinted"
-                  disabled={config.weatherEnabled === false}
-                  className="bg-neutral-200 text-neutral-900 dark:bg-neutral-700 dark:text-white"
-                  onClick={onOpenWeatherDialog}
-                >
-                  更改位置
-                </GlassButton>
-              </div>
-
-              {/* 高级数据源设置：官方 GlassAccordion variant="tiles" */}
-              <GlassAccordion variant="tiles">
-                <GlassAccordionItem value="weather-advanced">
-                  <GlassAccordionTrigger className="py-3 text-sm hover:no-underline">
-                    <span>高级数据源配置</span>
-                  </GlassAccordionTrigger>
-                  <GlassAccordionContent className="pb-4 text-current">
-                    <div className="space-y-3.5 pt-1 text-[var(--qipage-text)]">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-medium">气象数据源</span>
-                        <GlassTabs<WeatherProviderType>
-                          aria-label="气象数据源"
-                          size="sm"
-                          value={weatherProviderDraft}
-                          onValueChange={val => {
-                            setWeatherProviderDraft(val);
+                    {weatherExpanded && (
+                      <div className="space-y-3 px-3.5 pb-3.5">
+                        <Segments id="weather-provider" label="气象数据源" value={weatherProviderDraft} options={WEATHER_PROVIDER_OPTIONS}
+                          onSelect={value => {
+                            setWeatherProviderDraft(value);
                             setWeatherTestState({ status: 'idle', message: '' });
-                          }}
-                          options={WEATHER_PROVIDER_OPTIONS}
-                        />
-                      </div>
-
-                      {weatherProviderDraft === 'qweather' && (
-                        <div className="space-y-3">
-                          <div className="space-y-1.5">
-                            <label className="block text-xs font-medium text-[var(--qipage-text-secondary)]">
-                              和风天气 API Key
-                            </label>
-                            <GlassInput
-                              size="md"
-                              material="tinted"
-                              clearable={false}
-                              type={showApiKey ? 'text' : 'password'}
-                              value={qweatherKeyDraft}
-                              onValueChange={val => setQweatherKeyDraft(val)}
-                              placeholder="输入 API Key"
-                              autoComplete="off"
-                              className="w-full bg-neutral-100 text-neutral-900 dark:bg-neutral-800 dark:text-white"
-                              end={
-                                <button
-                                  type="button"
-                                  aria-label={showApiKey ? '隐藏 API Key' : '显示 API Key'}
-                                  onClick={e => {
-                                    e.stopPropagation();
-                                    setShowApiKey(prev => !prev);
-                                  }}
-                                  className="inline-flex cursor-pointer items-center justify-center rounded-full p-1 hover:opacity-100"
-                                >
-                                  <HugeiconsIcon
-                                    icon={showApiKey ? ViewOffSlashIcon : ViewIcon}
-                                    className="size-4"
-                                  />
-                                </button>
-                              }
-                            />
-                          </div>
-
-                          <div className="space-y-1.5">
-                            <label className="block text-xs font-medium text-[var(--qipage-text-secondary)]">
-                              专属 API Host
-                            </label>
-                            <GlassInput
-                              size="md"
-                              material="tinted"
-                              clearable={false}
-                              value={qweatherHostDraft}
-                              onValueChange={val => setQweatherHostDraft(val)}
-                              placeholder="如 xxxxx.re.qweatherapi.com"
-                              autoComplete="off"
-                              className="w-full bg-neutral-100 text-neutral-900 dark:bg-neutral-800 dark:text-white"
-                            />
-                          </div>
+                          }} />
+                        {weatherProviderDraft === 'qweather' && (
+                          <>
+                            <label htmlFor="settings-weather-key" className="block">和风天气 API Key</label>
+                            <div className={field}>
+                              <input type={showApiKey ? 'text' : 'password'} value={qweatherKeyDraft} autoComplete="off" placeholder="输入 API Key"
+                                id="settings-weather-key" data-testid="settings-weather-key" className="h-9 min-w-0 flex-1 outline-none"
+                                onChange={event => setQweatherKeyDraft(event.target.value)} />
+                              <button type="button" aria-label={showApiKey ? '隐藏 API Key' : '显示 API Key'} data-testid="settings-weather-key-visibility"
+                                className="grid size-7 cursor-pointer place-items-center" onClick={() => setShowApiKey(previous => !previous)}>
+                                <HugeiconsIcon icon={showApiKey ? ViewOffSlashIcon : ViewIcon} className="size-4" />
+                              </button>
+                            </div>
+                            <label htmlFor="settings-weather-host" className="block">专属 API Host</label>
+                            <input id="settings-weather-host" data-testid="settings-weather-host" className={`${field} w-full outline-none focus:border-blue-500`}
+                              value={qweatherHostDraft} onChange={event => setQweatherHostDraft(event.target.value)}
+                              autoComplete="off" placeholder="如 xxxxx.re.qweatherapi.com" />
+                          </>
+                        )}
+                        {weatherTestState.message && (
+                          <p role="status" className={weatherTestState.status === 'success' ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'}>
+                            {weatherTestState.message}
+                          </p>
+                        )}
+                        <div className="grid grid-cols-2 gap-2">
+                          <button type="button" className={action} data-testid="settings-weather-test" onClick={handleTestWeather}>连接测试</button>
+                          <button type="button" className={action} data-testid="settings-weather-save" onClick={handleSaveWeatherProvider}>保存并应用</button>
                         </div>
-                      )}
-
-                      {weatherTestState.message && (
-                        <p
-                          className={`rounded-xl px-3 py-2 text-xs leading-relaxed ${
-                            weatherTestState.status === 'success'
-                              ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
-                              : 'bg-rose-500/12 text-rose-700 dark:text-rose-300'
-                          }`}
-                        >
-                          {weatherTestState.message}
-                        </p>
-                      )}
-
-                      <div className="flex items-center justify-end gap-2 pt-1">
-                        <GlassButton
-                          size="md"
-                          material="tinted"
-                          className="bg-neutral-200 text-neutral-900 dark:bg-neutral-700 dark:text-white"
-                          onClick={handleTestWeather}
-                        >
-                          连接测试
-                        </GlassButton>
-                        <GlassButton
-                          size="md"
-                          material="tinted"
-                          className="bg-blue-600 text-white"
-                          onClick={handleSaveWeatherProvider}
-                        >
-                          保存并应用
-                        </GlassButton>
                       </div>
-                    </div>
-                  </GlassAccordionContent>
-                </GlassAccordionItem>
-              </GlassAccordion>
-            </section>
-
-            <hr className="border-[var(--qipage-panel-border)]" />
-
-            {/* ================================================================
-             * 4. 配置迁移段（官方 GlassAccordion variant="tiles"）
-             * ================================================================ */}
-            <section aria-labelledby="settings-migration-heading" className="space-y-4 pb-4">
-              <h3
-                id="settings-migration-heading"
-                className="text-xs font-semibold tracking-wider text-[var(--qipage-text-muted)] uppercase"
-              >
-                配置迁移
-              </h3>
-
-              <input
-                ref={backupImportInputRef}
-                type="file"
-                accept=".json,application/json"
-                className="sr-only"
-                onChange={e => void handleImportFileChange(e)}
-              />
-
-              <GlassAccordion variant="tiles">
-                <GlassAccordionItem value="backup-migration">
-                  <GlassAccordionTrigger className="py-3 text-sm hover:no-underline">
-                    <span>导出与导入配置备份</span>
-                  </GlassAccordionTrigger>
-                  <GlassAccordionContent className="pb-4 text-current">
-                    <div className="space-y-3 pt-1 text-[var(--qipage-text)]">
-                      <p className="text-xs leading-relaxed text-[var(--qipage-text-secondary)]">
-                        导出的 JSON 包含快捷方式、自定义图标、外观配色、天气设置与结果区尺寸偏好；不包含本地壁纸图片与搜索历史。
-                      </p>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <GlassButton
-                          size="md"
-                          material="tinted"
-                          className="bg-neutral-200 text-neutral-900 dark:bg-neutral-700 dark:text-white"
-                          icon={<HugeiconsIcon icon={Download01Icon} />}
-                          iconPosition="start"
-                          onClick={handleExportBackup}
-                        >
-                          导出配置
-                        </GlassButton>
-                        <GlassButton
-                          size="md"
-                          material="tinted"
-                          className="bg-blue-600 text-white"
-                          icon={<HugeiconsIcon icon={Upload01Icon} />}
-                          iconPosition="start"
-                          onClick={() => backupImportInputRef.current?.click()}
-                        >
-                          导入配置
-                        </GlassButton>
-                      </div>
-                    </div>
-                  </GlassAccordionContent>
-                </GlassAccordionItem>
-              </GlassAccordion>
-            </section>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </SettingSection>
+            <SettingSection id="data">
+              <div className={`${inset} px-3.5 pb-3.5`}>
+                <h4 className="flex min-h-11 items-center font-semibold">配置备份</h4>
+                <input ref={backupImportInputRef} type="file" className="hidden" data-testid="settings-import-file"
+                  accept=".json,application/json" onChange={handleImportFileChange} />
+                <div className="grid grid-cols-2 gap-2">
+                  <button type="button" className={action} data-testid="settings-export" onClick={handleExportBackup}>
+                    <HugeiconsIcon icon={Download01Icon} className="size-4" />导出配置
+                  </button>
+                  <button type="button" className={action} data-testid="settings-import" onClick={() => backupImportInputRef.current?.click()}>
+                    <HugeiconsIcon icon={Upload01Icon} className="size-4" />导入配置
+                  </button>
+                </div>
+                <p className={`${muted} mt-2.5`}>导出配置不含和风天气 API Key、本地壁纸与搜索历史。</p>
+              </div>
+              <div className={inset}>
+                <h4 className={`${row} font-semibold`}>帮助与关于</h4>
+                <div className="px-3.5 pb-3.5">
+                  <h5 className="mb-1 font-medium">书签栏显示说明</h5>
+                  <p className={muted}>Chrome 148+ 使用扩展新标签页时，原生「仅在新标签页显示书签栏」可能不生效。可按 <kbd className="whitespace-nowrap text-[var(--qipage-text-secondary)]">⌘/Ctrl + Shift + B</kbd> 切换，或将书签栏设为始终显示。</p>
+                </div>
+                <div className={`${row} border-t border-[var(--qipage-panel-border)] text-[var(--qipage-text-muted)]`}>
+                  本地优先 · 零追踪
+                  <span data-testid="settings-version" className="font-mono text-xs">v{globalThis.chrome?.runtime?.getManifest?.().version || '3.3.0'}</span>
+                </div>
+              </div>
+            </SettingSection>
           </div>
         </aside>
       )}

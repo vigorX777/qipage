@@ -11,12 +11,10 @@ import { WeatherDialog } from './components/weather/WeatherDialog';
 import { OmniSearchHub } from './components/search/OmniSearchHub';
 import { CrystalShortcutDock } from './components/shortcuts/CrystalShortcutDock';
 import { ShortcutEditorDialog } from './components/shortcuts/ShortcutEditorDialog';
-import { MultiEngineStudio } from './components/studio/MultiEngineStudio';
 import { SettingsInspector } from './components/settings/SettingsInspector';
-import { summarizeBatchProgress } from './lib/markdown-parser';
 import { computeStageVerticalLayout, type StageVerticalLayout } from '../utils/layout';
 import type { QipageToastOptions, ShortcutEditorState, ShowToastFn } from './types-ui';
-import type { ShortcutItem } from '../types';
+import type { ShortcutItem, WebSearchProvider } from '../types';
 
 function triggerJsonDownload(filename: string, content: string): void {
   const blob = new Blob([content], { type: 'application/json;charset=utf-8' });
@@ -32,6 +30,12 @@ function triggerJsonDownload(filename: string, content: string): void {
 
 export function App() {
   const store = useQipageStore();
+  const [webSearchProvider, setWebSearchProvider] = useState<WebSearchProvider>('default');
+  const brandState = {
+    currentEngine: store.currentEngine,
+    multiEngineEnabled: store.multiEngineEnabled,
+    webSearchProvider
+  };
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [weatherDialogOpen, setWeatherDialogOpen] = useState(false);
@@ -41,10 +45,10 @@ export function App() {
     shortcut: null
   });
 
-  const notifiedBatchIdsRef = useRef<Set<string>>(new Set());
   const mainRef = useRef<HTMLElement>(null);
   const heroRef = useRef<HTMLDivElement>(null);
   const shortcutsContentRef = useRef<HTMLDivElement>(null);
+  const previousTabsHeight = useRef<number | null>(null);
   const [stageLayout, setStageLayout] = useState<StageVerticalLayout | null>(null);
   const [heroMotionReady, setHeroMotionReady] = useState(false);
 
@@ -92,23 +96,6 @@ export function App() {
         break;
     }
   }, []);
-
-  // 五引擎并发批次全部完成时发送一次轻量静默提示
-  useEffect(() => {
-    const batch = store.resultState.batch;
-    if (!batch) return;
-    if (notifiedBatchIdsRef.current.has(batch.batchId)) return;
-
-    const progress = summarizeBatchProgress(batch);
-    if (!progress.isLive && progress.completed > 0) {
-      notifiedBatchIdsRef.current.add(batch.batchId);
-      showToast('多引擎回答已就绪', {
-        description: `已完成 ${progress.completed}/${progress.total} 个引擎的结果采集`,
-        variant: 'success',
-        gather: false
-      });
-    }
-  }, [store.resultState.batch, showToast]);
 
   // 弹窗与检查器互斥开启，保持界面层叠干净
   const openSettings = useCallback(() => {
@@ -238,13 +225,13 @@ export function App() {
     [openWeatherDialog, openSettings, openCreateShortcut, store, showToast]
   );
 
-  const { readingLayoutActive, shortcutsHidden } = store;
-  const zenCentered = !readingLayoutActive && shortcutsHidden;
+  const { shortcutsHidden } = store;
+  const zenCentered = shortcutsHidden;
   const hasShortcuts = store.config.shortcuts.length > 0;
+  const hasSearchTabs = store.visibleAiServices.length > 0;
 
   // 自适应主舞台垂直定位：常规态按视口与快捷方式实际高度做光学居中，居中态/无快捷方式时对齐搜索舱中线
   useLayoutEffect(() => {
-    if (readingLayoutActive) return;
     const computeLayout = () => {
       const mainEl = mainRef.current;
       const heroEl = heroRef.current;
@@ -253,10 +240,11 @@ export function App() {
       const heroRect = heroEl.getBoundingClientRect();
       if (heroRect.height <= 0) return;
       const cabinEl = heroEl.querySelector<HTMLElement>('[data-qipage-search-cabin]');
+      const hubEl = cabinEl?.offsetParent;
       const brandEl = heroEl.querySelector<HTMLElement>('[data-qipage-brand-toggle]');
       const baselineCabinHeight = 58;
-      const cabinTopOffset = cabinEl
-        ? cabinEl.getBoundingClientRect().top - heroRect.top
+      const cabinTopOffset = cabinEl && hubEl
+        ? hubEl.getBoundingClientRect().top - heroRect.top + cabinEl.offsetTop
         : Math.max(0, heroRect.height - baselineCabinHeight);
       const baselineHeroHeight = cabinEl
         ? cabinTopOffset + baselineCabinHeight
@@ -291,6 +279,18 @@ export function App() {
     };
 
     computeLayout();
+    const cabin = heroRef.current?.querySelector<HTMLElement>('[data-qipage-search-cabin]');
+    if (cabin) {
+      const delta = (previousTabsHeight.current ?? cabin.offsetTop) - cabin.offsetTop;
+      previousTabsHeight.current = cabin.offsetTop;
+      if (delta && heroMotionReady && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        for (const element of [cabin, shortcutsContentRef.current]) {
+          element?.animate([{ translate: `0 ${delta}px` }, { translate: '0 0' }], {
+            duration: 560, easing: 'cubic-bezier(0.22,1,0.36,1)'
+          });
+        }
+      }
+    }
     window.addEventListener('resize', computeLayout);
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(computeLayout) : null;
     const brandEl = heroRef.current?.querySelector<HTMLElement>('[data-qipage-brand-toggle]');
@@ -301,8 +301,9 @@ export function App() {
       ro?.disconnect();
     };
   }, [
-    readingLayoutActive,
     zenCentered,
+    heroMotionReady,
+    hasSearchTabs,
     hasShortcuts,
     store.currentEngine,
     store.config.shortcuts.length,
@@ -322,9 +323,7 @@ export function App() {
         mistBreathing={store.opticalPrefs.mistBreathing}
         mistCursorFollow={store.opticalPrefs.mistCursorFollow}
         wallpaperUrl={store.wallpaper.objectUrl}
-        currentEngine={store.currentEngine}
-        multiEngineEnabled={store.multiEngineEnabled}
-        readingLayoutActive={readingLayoutActive}
+        {...brandState}
         zenCentered={zenCentered}
         brandHaloOffsetY={stageLayout?.brandHaloOffsetY ?? null}
       />
@@ -335,7 +334,6 @@ export function App() {
         effectiveTheme={store.effectiveTheme}
         opticalPrefs={store.opticalPrefs}
         weather={store.weather}
-        readingLayoutActive={readingLayoutActive}
         onOpenCreateShortcut={openCreateShortcut}
         onToggleTheme={store.toggleThemeQuickly}
         onOpenSettings={openSettings}
@@ -348,12 +346,12 @@ export function App() {
         onOpenWeatherDialog={openWeatherDialog}
       />
 
-      {/* 核心垂直中轴主舞台：BrandHeroTitle + OmniSearchHub → CrystalShortcutDock → MultiEngineStudio */}
+      {/* 核心垂直中轴主舞台：BrandHeroTitle + OmniSearchHub → CrystalShortcutDock */}
       <main
         ref={mainRef}
         data-zen-centered={zenCentered ? 'true' : undefined}
         style={
-          !readingLayoutActive && stageLayout !== null
+          stageLayout !== null
             ? { paddingTop: `${stageLayout.paddingTop}px` }
             : undefined
         }
@@ -362,11 +360,9 @@ export function App() {
             ? 'transition-[padding-top,gap] duration-[560ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none'
             : ''
         } ${
-          readingLayoutActive
-            ? 'gap-5 pt-2 sm:pt-3'
-            : zenCentered
-              ? 'gap-0 pt-[clamp(140px,24vh,260px)]'
-              : 'gap-11 pt-[clamp(24px,12vh,220px)] sm:pt-[clamp(28px,16vh,360px)]'
+          zenCentered
+            ? 'gap-0 pt-[clamp(140px,24vh,260px)]'
+            : 'gap-11 pt-[clamp(24px,12vh,220px)] sm:pt-[clamp(28px,16vh,360px)]'
         }`}
       >
         {/* 场景 2：品牌商标大字（点击切换隐藏/显示快捷方式）+ 绝对居中双层极简搜索舱 */}
@@ -375,29 +371,26 @@ export function App() {
           data-qipage-hero=""
           className="flex w-full max-w-[720px] flex-col items-center"
         >
-          {!readingLayoutActive && (
-            <BrandHeroTitle
-              currentEngine={store.currentEngine}
-              effectiveTheme={store.effectiveTheme}
-              shortcutsHidden={shortcutsHidden}
-              onToggleShortcuts={store.toggleShortcutsHidden}
-            />
-          )}
+          <BrandHeroTitle
+            {...brandState}
+            effectiveTheme={store.effectiveTheme}
+            shortcutsHidden={shortcutsHidden}
+            onToggleShortcuts={store.toggleShortcutsHidden}
+          />
 
           <OmniSearchHub
             config={store.config}
             effectiveTheme={store.effectiveTheme}
-            currentEngine={store.currentEngine}
-            multiEngineEnabled={store.multiEngineEnabled}
+            {...brandState}
+            onSelectWebSearchProvider={setWebSearchProvider}
+            visibleAiServices={store.visibleAiServices}
             multiEngineTargets={store.multiEngineTargets}
             shortcuts={store.config.shortcuts}
             searchHistory={store.searchHistory}
-            readingLayoutActive={readingLayoutActive}
             onSelectEngine={store.setCurrentEngine}
             onSetMultiEngineEnabled={store.setMultiEngineEnabled}
             onSetMultiEngineTargets={store.setMultiEngineTargets}
             onRecordHistory={store.recordSearchHistory}
-            onBatchStarted={store.acceptResultBatch}
             onExecuteCommand={handleExecuteCommand}
             onClearHistoryRequest={handleClearHistoryInline}
             onNotify={showToast}
@@ -431,7 +424,6 @@ export function App() {
                 shortcuts={store.config.shortcuts}
                 layout={store.config.layout}
                 effectiveTheme={store.effectiveTheme}
-                readingLayoutActive={readingLayoutActive}
                 onReorderShortcuts={store.reorderShortcuts}
                 onEditShortcut={openEditShortcut}
                 onUpdateShortcutBg={handleUpdateShortcutBg}
@@ -441,25 +433,6 @@ export function App() {
             </div>
           </div>
         </div>
-
-        {/* 场景 4：多引擎并发结果工作区 */}
-        {store.resultState.batch && (
-          <MultiEngineStudio
-            resultState={store.resultState}
-            effectiveTheme={store.effectiveTheme}
-            appVersion={store.appVersion}
-            onSetCollapsed={store.setResultCollapsed}
-            onSetViewMode={store.setResultViewMode}
-            onSetFocusedEngine={store.setFocusedResultEngine}
-            onUpdatePreferences={store.updateResultPreferences}
-            onOpenOriginalTab={store.openResultTab}
-            onRefreshAll={store.refreshAllResults}
-            onReCollectEngine={store.reCollectSingleResult}
-            onClearBatch={store.clearResultBatch}
-            onGetDiagnosticsReport={store.getDiagnosticsReport}
-            onNotify={showToast}
-          />
-        )}
       </main>
 
       {/* 场景 5：唯一精修 Apple Weather 440px 单卡气象台 */}
@@ -485,7 +458,7 @@ export function App() {
         onNotify={showToast}
       />
 
-      {/* 场景 7：右侧 420px 启页设置检查器 */}
+      {/* 场景 7：右侧 420px 设置检查器 */}
       <SettingsInspector
         open={settingsOpen}
         onOpenChange={setSettingsOpen}

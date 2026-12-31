@@ -4,7 +4,6 @@ import { ENGINE_METADATA, type EngineSvgData } from '../../lib/search-actions';
 
 export interface EngineSvgIconProps {
   engine: SearchEngine;
-  /** `'icon'` 用于选项卡、历史、结果卡与列表；`'hero'` 用于品牌景深舞台彩色渐变图标 */
   variant?: 'icon' | 'hero';
   /** 可选固定像素宽高；省略时由外层 CSS（如 GlassTabs `[&_svg]:size-4`）统一控制 */
   size?: number;
@@ -16,7 +15,7 @@ export interface EngineSvgIconProps {
  * 基于 `ENGINE_METADATA` 的五引擎内联 SVG 渲染器。
  *
  * 为每个挂载实例生成唯一 `<linearGradient>` ID，避免同页多处渲染（选项卡、
- * 历史列表、下拉浮层、结果工作区）时发生 SVG 渐变 ID 冲突，同时完全兼容
+ * 历史列表、下拉浮层）时发生 SVG 渐变 ID 冲突，同时完全兼容
  * Liquid Glass `dom-snapshot.ts` 的 Canvas2D SVG 采样链路。
  */
 export function EngineSvgIcon({
@@ -66,7 +65,7 @@ export function EngineSvgIcon({
           originalGradientRef && uniqueGradientId && path.fill === originalGradientRef
             ? `url(#${uniqueGradientId})`
             : path.fill;
-        return <path key={index} d={path.d} fill={resolvedFill} />;
+        return <path key={index} d={path.d} fill={resolvedFill} fillRule={engine === 'default' ? 'evenodd' : undefined} />;
       })}
     </svg>
   );

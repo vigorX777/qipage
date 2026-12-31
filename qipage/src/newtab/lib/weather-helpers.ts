@@ -5,17 +5,18 @@ import {
   clearCustomLocation,
   clearWeatherCache,
   createGradientString,
-  DEFAULT_LOCATION,
   detectLocation,
   fetchWeather,
   getCachedWeather,
   getRecentCities,
   getSavedLocation,
+  KNOWN_CITIES,
   POPULAR_CITIES,
   recordRecentCity,
   removeRecentCity,
   saveCustomLocation,
   searchCityLocation,
+  searchLocalCities,
   testWeatherProvider,
   type DailyForecastItem,
   type LocationResult,
@@ -41,8 +42,8 @@ export const WEATHER_PROVIDER_NAMES: Record<WeatherProviderType, string> = {
 };
 
 export {
+  KNOWN_CITIES,
   POPULAR_CITIES,
-  DEFAULT_LOCATION,
   getCachedWeather,
   clearWeatherCache,
   getRecentCities,
@@ -51,6 +52,7 @@ export {
   getSavedLocation,
   saveCustomLocation,
   clearCustomLocation,
+  searchLocalCities,
   type LocationResult,
   type WeatherData,
   type DailyForecastItem,
@@ -234,7 +236,7 @@ export function getWeatherProviderStatus(
     config.weatherProvider === 'qweather' ? 'qweather' : 'open-meteo';
   const configuredName = WEATHER_PROVIDER_NAMES[configuredProvider];
   const savedLocation = getSavedLocation();
-  const cityLabel = savedLocation?.city || weatherData?.city || '尚未获取位置';
+  const cityLabel = savedLocation?.city || weatherData?.city || '未选择城市';
   const fallbackNotice = weatherData?.fallbackNotice?.trim() || null;
 
   let statusLabel: WeatherProviderStatusCode;
@@ -368,6 +370,7 @@ export function buildForecastBarRows(data: WeatherData): ForecastBarRow[] {
 
 export type LoadWeatherOutcome =
   | { status: 'disabled'; data: null; fromCache: false; fallbackNotice: null }
+  | { status: 'unconfigured'; data: null; fromCache: false; fallbackNotice: null }
   | { status: 'ok'; data: WeatherData; fromCache: boolean; fallbackNotice: string | null }
   | { status: 'error'; data: null; fromCache: false; fallbackNotice: null; error: string };
 
@@ -375,7 +378,7 @@ export type LoadWeatherOutcome =
  * 加载当前天气：
  * - 天气功能关闭时直接返回 `disabled`；
  * - 非强制刷新时优先命中匹配当前数据源的 30 分钟本地缓存；
- * - 否则按“自定义城市 → 原生定位 → 广州天河兜底”获取位置并拉取对应气象源（和风失败自动降级 Open-Meteo 并附带 `fallbackNotice`）。
+ * - 仅在用户已有已选城市时拉取最新天气；无已选城市且无缓存时返回 `unconfigured`，绝不静默定位。
  */
 export async function loadCurrentWeather(
   config: WeatherConfigSlice,
@@ -386,9 +389,10 @@ export async function loadCurrentWeather(
   }
 
   const provider: WeatherProviderType = config.weatherProvider || 'open-meteo';
+  const location = getSavedLocation();
   if (!options?.forceRefresh) {
     const cached = getCachedWeather(provider);
-    if (cached) {
+    if (cached && (!location || (location.lat === cached.lat && location.lon === cached.lon && location.city === cached.city))) {
       return {
         status: 'ok',
         data: cached,
@@ -398,14 +402,11 @@ export async function loadCurrentWeather(
     }
   }
 
+  if (!location) {
+    return { status: 'unconfigured', data: null, fromCache: false, fallbackNotice: null };
+  }
+
   try {
-    const location = await detectLocation({
-      weatherOptions: {
-        provider: config.weatherProvider,
-        qweatherApiKey: config.qweatherApiKey,
-        qweatherApiHost: config.qweatherApiHost
-      }
-    });
     const data = await fetchWeather(location.lat, location.lon, location.city, {
       provider: config.weatherProvider,
       qweatherApiKey: config.qweatherApiKey,
@@ -440,11 +441,12 @@ export async function selectWeatherCity(
 }
 
 /**
- * 实时探测设备当前位置（失败返回 error 而不清除用户已有城市），成功后再清除手动覆盖并刷新天气。
+ * 仅由用户点击触发：实时探测设备当前位置，成功后持久化坐标并刷新天气，失败不清除已有城市。
  */
 export async function relocateWeather(
-  config: WeatherConfigSlice
-): Promise<LoadWeatherOutcome> {
+  config: WeatherConfigSlice,
+  isCurrent: () => boolean = () => true
+): Promise<LoadWeatherOutcome | null> {
   if (config.weatherEnabled === false) {
     return { status: 'disabled', data: null, fromCache: false, fallbackNotice: null };
   }
@@ -459,15 +461,11 @@ export async function relocateWeather(
       strict: true,
       weatherOptions
     });
-    clearCustomLocation();
-    recordRecentCity(location);
-    const data = await fetchWeather(location.lat, location.lon, location.city, weatherOptions);
-    return {
-      status: 'ok',
-      data,
-      fromCache: false,
-      fallbackNotice: data.fallbackNotice?.trim() || null
-    };
+    if (!location) {
+      return { status: 'error', data: null, fromCache: false, fallbackNotice: null, error: '无法获取当前位置' };
+    }
+    if (!isCurrent()) return null;
+    return selectWeatherCity(location, config);
   } catch (err) {
     return {
       status: 'error',
@@ -484,7 +482,7 @@ export type CitySearchOutcome =
   | { ok: false; results: []; error: string };
 
 /**
- * 城市/区县关键词搜索（内置常用城市优先，其次 Nominatim，最后降级 Open-Meteo Geocoding）。
+ * 显式触发的全球城市搜索（仅在用户按回车或点击搜索按钮时调用 Open-Meteo Geocoding）。
  */
 export async function searchWeatherCities(query: string): Promise<CitySearchOutcome> {
   const trimmed = query.trim();
@@ -541,12 +539,13 @@ export async function verifyWeatherProviderConfig(
   }
 
   try {
-    const loc = options.currentWeather || (await detectLocation());
+    const saved = getSavedLocation();
+    const loc = options.currentWeather || saved;
     const result = await testWeatherProvider(options.provider, {
       ...normalizedCredentials,
-      lat: loc.lat,
-      lon: loc.lon,
-      cityName: loc.city
+      lat: loc?.lat,
+      lon: loc?.lon,
+      cityName: loc?.city
     });
     if (!result.success) {
       return {

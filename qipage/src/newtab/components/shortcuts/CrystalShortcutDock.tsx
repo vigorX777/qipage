@@ -155,7 +155,6 @@ export function CrystalShortcutDock({
   shortcuts,
   layout,
   effectiveTheme,
-  readingLayoutActive,
   onReorderShortcuts,
   onEditShortcut,
   onUpdateShortcutBg,
@@ -823,7 +822,6 @@ export function CrystalShortcutDock({
       <section
         ref={containerRef}
         aria-label="快捷方式"
-        data-reading-layout={readingLayoutActive ? 'true' : undefined}
         className="mx-auto w-full max-w-[960px] px-4"
       >
         <div role="status" aria-live="polite" className="sr-only">
@@ -837,7 +835,6 @@ export function CrystalShortcutDock({
     <section
       ref={containerRef}
       aria-label="快捷方式"
-      data-reading-layout={readingLayoutActive ? 'true' : undefined}
       className="mx-auto flex w-full max-w-[960px] flex-col items-center px-4 transition-opacity duration-300"
     >
       <div role="status" aria-live="polite" className="sr-only">

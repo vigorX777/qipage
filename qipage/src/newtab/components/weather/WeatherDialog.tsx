@@ -25,6 +25,7 @@ import {
   getRecentCityChips,
   getWeatherIconDescriptor,
   removeRecentCity,
+  searchLocalCities,
   searchWeatherCities,
   type LocationResult
 } from '../../lib/weather-helpers';
@@ -186,7 +187,7 @@ export function WeatherDialog({
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
-  const [searchResults, setSearchResults] = useState<LocationResult[]>([]);
+  const [remoteResults, setRemoteResults] = useState<LocationResult[] | null>(null);
   const [searchNotice, setSearchNotice] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [relocating, setRelocating] = useState(false);
@@ -196,53 +197,57 @@ export function WeatherDialog({
   );
   const searchSeqRef = useRef(0);
 
-  // 打开弹窗或天气城市变化时同步已保存/使用过的城市列表；关闭时复位折叠搜索态
+  // 打开弹窗或天气城市变化时同步已保存/使用过的城市列表；未选城时自动展开搜索栏方便选择
   useEffect(() => {
     if (open) {
       setRecentCities(getRecentCities());
+      if (!weather.data && !weather.customLocation) {
+        setSearchOpen(true);
+      }
     } else {
+      searchSeqRef.current += 1;
       setSearchOpen(false);
       setQuery('');
-      setSearchResults([]);
+      setRemoteResults(null);
       setSearchNotice(null);
       setSearching(false);
     }
-  }, [open, weather.data?.city, weather.customLocation]);
+  }, [open, weather.data, weather.customLocation]);
 
-  // 260ms 防抖城市搜索（防竞态乱序）
-  useEffect(() => {
+  // 输入时仅同步过滤本地内置城市库，绝不自动发起外部网络请求
+  const localMatches = useMemo(() => searchLocalCities(query), [query]);
+  const displayResults = remoteResults ?? localMatches;
+
+  const handleQueryChange = (next: string) => {
+    searchSeqRef.current += 1;
+    setQuery(next);
+    setRemoteResults(null);
+    setSearchNotice(null);
+    setSearching(false);
+  };
+
+  // 仅在用户按回车或点击搜索按钮时调用 Open-Meteo Geocoding API 搜索全球城市
+  const handleExplicitRemoteSearch = async () => {
     const trimmed = query.trim();
-    if (!trimmed) {
-      searchSeqRef.current += 1;
-      setSearchResults([]);
-      setSearchNotice(null);
-      setSearching(false);
-      return;
-    }
-
+    if (!trimmed || searching) return;
     const seq = ++searchSeqRef.current;
     setSearching(true);
     setSearchNotice(null);
-
-    const timer = window.setTimeout(() => {
-      void searchWeatherCities(trimmed).then(outcome => {
-        if (seq !== searchSeqRef.current) return;
-        setSearching(false);
-        if (!outcome.ok) {
-          setSearchResults([]);
-          setSearchNotice(outcome.error);
-          return;
-        }
-        setSearchResults(outcome.results);
-        setSearchNotice(outcome.emptyMessage ?? null);
-      });
-    }, 260);
-
-    return () => window.clearTimeout(timer);
-  }, [query]);
+    const outcome = await searchWeatherCities(trimmed);
+    if (seq !== searchSeqRef.current) return;
+    setSearching(false);
+    if (!outcome.ok) {
+      setRemoteResults([]);
+      setSearchNotice(outcome.error);
+      return;
+    }
+    setRemoteResults(outcome.results);
+    setSearchNotice(outcome.emptyMessage ?? null);
+  };
 
   const data = weather.data;
-  const activeCity = data?.city || weather.customLocation?.city || '尚未定位';
+  const activeCity = data?.city || weather.customLocation?.city || '选择城市';
+  const isQWeather = data?.providerId === 'qweather';
   const iconDesc = data
     ? getWeatherIconDescriptor(
         data.conditionType,
@@ -272,7 +277,7 @@ export function WeatherDialog({
       await onSelectCity(location);
       setRecentCities(getRecentCities());
       setQuery('');
-      setSearchResults([]);
+      setRemoteResults(null);
       setSearchNotice(null);
       setSearchOpen(false);
       onNotify(`天气城市已切换为 ${location.city}`, {
@@ -308,7 +313,9 @@ export function WeatherDialog({
     setRelocating(true);
     try {
       const located = await onRelocate();
+      if (!located) return;
       setRecentCities(getRecentCities());
+      handleQueryChange('');
       setSearchOpen(false);
       onNotify(
         located?.city ? `已定位至 ${located.city}` : '已重新定位当前位置',
@@ -375,7 +382,7 @@ export function WeatherDialog({
               type="button"
               aria-label="刷新天气数据"
               title="刷新天气"
-              disabled={isBusy}
+              disabled={isBusy || !weather.customLocation}
               onClick={() => void handleRefresh()}
               data-glass-pick=""
               className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full opacity-65 transition-colors hover:bg-current/10 hover:opacity-100 focus-visible:outline-2 focus-visible:outline-[#3291FF] disabled:cursor-not-allowed disabled:opacity-40"
@@ -388,9 +395,18 @@ export function WeatherDialog({
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
-            <span className="hidden text-[11px] font-normal opacity-45 sm:inline">
-              {data?.providerName || 'Open-Meteo'}
-            </span>
+            {isQWeather ? (
+              <span className="text-[11px] font-normal opacity-55">和风天气</span>
+            ) : (
+              <a
+                href="https://open-meteo.com/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[11px] font-normal opacity-55 underline-offset-2 transition-opacity hover:underline hover:opacity-85"
+              >
+                Open-Meteo (CC BY 4.0)
+              </a>
+            )}
 
             <button
               type="button"
@@ -421,37 +437,48 @@ export function WeatherDialog({
         {/* 按需折叠的城市搜索与快捷城市条（默认收起，不常驻占用视觉空间） */}
         {searchOpen && (
           <div className="flex flex-col gap-2 border-b border-current/10 pb-3">
-            <GlassInput
-              size="sm"
-              autoFocus
-              value={query}
-              onValueChange={next => setQuery(next)}
-              placeholder="搜索城市或区县（如：北京、杭州、东京）…"
-              aria-label="搜索天气城市"
-              clearLabel="清除城市搜索"
-              start={<HugeiconsIcon icon={Search01Icon} />}
-              className="w-full"
-              onKeyDown={event => {
-                if (event.key === 'Enter' && searchResults.length > 0) {
-                  event.preventDefault();
-                  void handleSelectLocation(searchResults[0]);
-                }
-              }}
-            />
+            <div className="flex items-center gap-1.5">
+              <GlassInput
+                size="sm"
+                autoFocus
+                value={query}
+                onValueChange={handleQueryChange}
+                placeholder="输入城市筛选本地库，回车搜索全球城市…"
+                aria-label="搜索天气城市"
+                clearLabel="清除城市搜索"
+                start={<HugeiconsIcon icon={Search01Icon} />}
+                className="min-w-0 flex-1"
+                onKeyDown={event => {
+                  if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+                    event.preventDefault();
+                    void handleExplicitRemoteSearch();
+                  }
+                }}
+              />
+              <button
+                type="button"
+                disabled={!query.trim() || searching}
+                onClick={() => void handleExplicitRemoteSearch()}
+                data-weather-city-search-btn=""
+                className="inline-flex h-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-current/10 px-3 text-xs font-medium transition-colors hover:bg-current/16 focus-visible:outline-2 focus-visible:outline-[#3291FF] disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                {searching ? '搜索中' : '搜索'}
+              </button>
+            </div>
 
             {query.trim() !== '' ? (
               <div className="max-h-36 overflow-y-auto rounded-2xl bg-current/[0.05] p-1 qipage-scrollbar">
                 {searching ? (
                   <div className="px-3 py-2 text-xs opacity-60">
-                    正在检索匹配城市…
+                    正在通过 Open-Meteo 检索全球城市…
                   </div>
-                ) : searchResults.length > 0 ? (
+                ) : displayResults.length > 0 ? (
                   <ul
                     className="flex flex-col gap-0.5"
                     role="listbox"
                     aria-label="城市搜索结果"
                   >
-                    {searchResults.map(loc => {
+                    {displayResults.map(loc => {
                       const pending = selectingCity === loc.city;
                       return (
                         <li key={`${loc.city}-${loc.lat}-${loc.lon}`}>
@@ -483,7 +510,12 @@ export function WeatherDialog({
                   </ul>
                 ) : (
                   <div className="px-3 py-2 text-xs opacity-60">
-                    {searchNotice || '未找到匹配城市'}
+                    {searchNotice || '本地未匹配，按回车或点击「搜索」查询全球城市'}
+                  </div>
+                )}
+                {!searching && remoteResults === null && displayResults.length > 0 && (
+                  <div className="border-t border-current/8 px-2.5 pt-1.5 pb-1 text-[11px] opacity-55">
+                    按回车或点击「搜索」可通过 Open-Meteo 查询更多全球城市
                   </div>
                 )}
               </div>
@@ -662,13 +694,39 @@ export function WeatherDialog({
               )}
             </>
           ) : (
-            <div className="flex flex-col items-center justify-center gap-2 py-10 text-center text-sm opacity-70">
+            <div className="flex flex-col items-center justify-center gap-3 py-8 text-center text-sm">
               {weather.loading ? (
-                <span>正在加载天气数据…</span>
+                <span className="opacity-70">正在加载天气数据…</span>
               ) : weather.error ? (
-                <span>{weather.error}</span>
+                <span className="opacity-75">{weather.error}</span>
               ) : (
-                <span>暂无天气信息，点击右上角搜索切换城市</span>
+                <>
+                  <span className="opacity-70">
+                    请选择城市或点击定位查看实时天气与 7 日预报
+                  </span>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSearchOpen(true)}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-current/10 px-3.5 py-1.5 text-xs font-medium transition-colors hover:bg-current/16 focus-visible:outline-2 focus-visible:outline-[#3291FF]"
+                    >
+                      <HugeiconsIcon icon={Search01Icon} className="size-3.5" />
+                      <span>选择城市</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={relocating}
+                      onClick={() => void handleRelocate()}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-current/10 px-3.5 py-1.5 text-xs font-medium transition-colors hover:bg-current/16 focus-visible:outline-2 focus-visible:outline-[#3291FF] disabled:opacity-45"
+                    >
+                      <HugeiconsIcon
+                        icon={Navigation03Icon}
+                        className={`size-3.5 ${relocating ? 'animate-spin' : ''}`}
+                      />
+                      <span>{relocating ? '定位中…' : '使用当前位置'}</span>
+                    </button>
+                  </div>
+                </>
               )}
             </div>
           )}

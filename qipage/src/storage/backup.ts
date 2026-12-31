@@ -12,14 +12,7 @@ import {
 import { normalizeLayout } from '../utils/layout';
 import { isValidUrl, normalizeUrl } from '../utils/url';
 import { formatBinding, parseShortcut } from '../newtab/shortcut-binding';
-import {
-  MAX_RESULT_FONT_SIZE,
-  MAX_RESULT_HEIGHT,
-  MIN_RESULT_FONT_SIZE,
-  MIN_RESULT_HEIGHT,
-  MIN_RESULT_WIDTH,
-  type ResultViewPreferences
-} from '../newtab/result-workspace';
+import { normalizeEnabledAiServices, normalizeMultiEngineTargets } from '../utils/ai-launch';
 import type {
   BackgroundType,
   LibrarySelection,
@@ -36,7 +29,6 @@ export const MAX_BACKUP_FILE_BYTES = 10 * 1024 * 1024;
 export const MAX_SHORTCUTS = 500;
 const MAX_CUSTOM_ICON_LENGTH = 2 * 1024 * 1024;
 const MAX_GRADIENT_LENGTH = 2000;
-const MAX_RESULT_WIDTH = 4000;
 
 const VALID_THEMES: ReadonlySet<string> = new Set<ThemeMode>(['light', 'dark', 'system']);
 const VALID_BG_TYPES: ReadonlySet<string> = new Set<BackgroundType>(['solid', 'gradient', 'mist', 'image', 'browser']);
@@ -72,7 +64,6 @@ export interface QipageBackupPayload {
   exportedAt: string;
   config: UserConfig;
   customLocation: LocationResult | null;
-  resultViewPreferences: ResultViewPreferences;
 }
 
 export interface BackupImportSummary {
@@ -85,14 +76,12 @@ export interface BackupImportSummary {
   weatherLabel: string;
   hasQWeatherCredentials: boolean;
   customLocationCity: string | null;
-  hasResultViewPreferences: boolean;
   warnings: string[];
 }
 
 export interface ParsedBackupImport {
   config: UserConfig;
   customLocation: LocationResult | null;
-  resultViewPreferences: ResultViewPreferences;
   summary: BackupImportSummary;
 }
 
@@ -198,21 +187,6 @@ function sanitizeLocation(value: unknown): LocationResult | null {
   return { city, lat, lon };
 }
 
-function sanitizeResultPreferences(value: unknown): ResultViewPreferences {
-  if (!isPlainObject(value)) return {};
-  const result: ResultViewPreferences = {};
-  if (typeof value.width === 'number' && Number.isFinite(value.width)) {
-    result.width = Math.min(MAX_RESULT_WIDTH, Math.max(MIN_RESULT_WIDTH, Math.round(value.width)));
-  }
-  if (typeof value.height === 'number' && Number.isFinite(value.height)) {
-    result.height = Math.min(MAX_RESULT_HEIGHT, Math.max(MIN_RESULT_HEIGHT, Math.round(value.height)));
-  }
-  if (typeof value.fontSize === 'number' && Number.isFinite(value.fontSize)) {
-    result.fontSize = Math.min(MAX_RESULT_FONT_SIZE, Math.max(MIN_RESULT_FONT_SIZE, Math.round(value.fontSize)));
-  }
-  return result;
-}
-
 function sanitizeQWeatherHost(raw: unknown): { host: string; invalid: boolean } {
   if (raw === undefined || raw === null || raw === '') return { host: '', invalid: false };
   if (typeof raw !== 'string') return { host: '', invalid: true };
@@ -268,13 +242,12 @@ function describeWeather(config: UserConfig): string {
 
 /**
  * 构建可导出的配置快照：
- * 包含全部配置项、快捷方式（含自定义图标）、和风天气凭据、自定义天气城市与结果区排版偏好；
- * 明确不包含本地壁纸图片与搜索历史。
+ * 包含配置项、快捷方式（含自定义图标）与自定义天气城市；
+ * 明确不包含和风天气 API Key、本地壁纸图片与搜索历史。
  */
 export function createBackupPayload(params: {
   config: UserConfig;
   customLocation: LocationResult | null;
-  resultViewPreferences: ResultViewPreferences;
   appVersion: string;
   now?: Date;
 }): QipageBackupPayload {
@@ -290,10 +263,13 @@ export function createBackupPayload(params: {
     bgMistPreset: normalized.bgMistPreset,
     bgMaskOpacity: normalized.bgMaskOpacity,
     multiEngineShortcut: normalized.multiEngineShortcut,
+    multiEngineTargets: normalizeMultiEngineTargets(normalized.multiEngineTargets),
+    searchTabsEnabled: normalized.searchTabsEnabled,
+    enabledAiServices: normalized.enabledAiServices,
     searchHistoryEnabled: normalized.searchHistoryEnabled,
     weatherEnabled: normalized.weatherEnabled,
     weatherProvider: normalized.weatherProvider,
-    qweatherApiKey: normalized.qweatherApiKey,
+    qweatherApiKey: '',
     qweatherApiHost: normalized.qweatherApiHost,
     shortcuts: structuredClone(normalized.shortcuts)
   };
@@ -304,8 +280,7 @@ export function createBackupPayload(params: {
     appVersion: params.appVersion || 'unknown',
     exportedAt: (params.now ?? new Date()).toISOString(),
     config: exportConfig,
-    customLocation: sanitizeLocation(params.customLocation),
-    resultViewPreferences: sanitizeResultPreferences(params.resultViewPreferences)
+    customLocation: sanitizeLocation(params.customLocation)
   };
 }
 
@@ -314,10 +289,8 @@ export function serializeBackup(payload: QipageBackupPayload): string {
 }
 
 export function createBackupFilename(now = new Date()): string {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  const datePart = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`;
-  const timePart = `${pad(now.getHours())}${pad(now.getMinutes())}`;
-  return `qipage-config-${datePart}-${timePart}.json`;
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `qi-config-${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}.json`;
 }
 
 /**
@@ -343,13 +316,13 @@ export function parseBackupJson(rawText: string, options: ParseBackupOptions = {
     throw new Error('配置文件格式无效');
   }
   if (parsed.app !== BACKUP_APP) {
-    throw new Error('不是有效的启页配置文件');
+    throw new Error('不是有效的「启」配置文件');
   }
   if (typeof parsed.schemaVersion !== 'number' || !Number.isInteger(parsed.schemaVersion)) {
     throw new Error('配置文件缺少有效的格式版本号');
   }
   if (parsed.schemaVersion > BACKUP_SCHEMA_VERSION) {
-    throw new Error(`配置文件版本（v${parsed.schemaVersion}）高于当前启页支持的版本，请先更新扩展`);
+    throw new Error(`配置文件版本（v${parsed.schemaVersion}）高于当前「启」支持的版本，请先更新扩展`);
   }
   if (parsed.schemaVersion < 1) {
     throw new Error('配置文件版本不受支持');
@@ -474,6 +447,16 @@ export function parseBackupJson(rawText: string, options: ParseBackupOptions = {
     warnings.push('和风天气凭据不完整，天气源已自动切换为 Open-Meteo');
   }
 
+  const multiEngineTargets = normalizeMultiEngineTargets(
+    Array.isArray(rawConfig.multiEngineTargets) ? rawConfig.multiEngineTargets : undefined
+  );
+  if (rawConfig.searchTabsEnabled !== undefined && typeof rawConfig.searchTabsEnabled !== 'boolean') {
+    throw new Error('搜索栏 AI 标签开关格式无效');
+  }
+  if (rawConfig.enabledAiServices !== undefined && !Array.isArray(rawConfig.enabledAiServices)) {
+    throw new Error('搜索栏 AI 标签列表格式无效');
+  }
+
   const config = normalizeConfig({
     layout: normalizeLayout(isPlainObject(rawConfig.layout) ? rawConfig.layout : {}),
     ...(options.localWallpaperRevision ? { wallpaperRevision: options.localWallpaperRevision } : {}),
@@ -486,6 +469,9 @@ export function parseBackupJson(rawText: string, options: ParseBackupOptions = {
     bgMistPreset,
     bgMaskOpacity,
     multiEngineShortcut: shortcutResult.value,
+    multiEngineTargets,
+    searchTabsEnabled: rawConfig.searchTabsEnabled,
+    enabledAiServices: normalizeEnabledAiServices(rawConfig.enabledAiServices),
     searchHistoryEnabled: rawConfig.searchHistoryEnabled !== false,
     weatherEnabled,
     weatherProvider,
@@ -495,7 +481,6 @@ export function parseBackupJson(rawText: string, options: ParseBackupOptions = {
   });
 
   const customLocation = sanitizeLocation(parsed.customLocation);
-  const resultViewPreferences = sanitizeResultPreferences(parsed.resultViewPreferences);
   const exportedAt = typeof parsed.exportedAt === 'string' && !Number.isNaN(Date.parse(parsed.exportedAt))
     ? parsed.exportedAt
     : null;
@@ -513,14 +498,12 @@ export function parseBackupJson(rawText: string, options: ParseBackupOptions = {
     weatherLabel: describeWeather(config),
     hasQWeatherCredentials: Boolean(config.qweatherApiKey && config.qweatherApiHost),
     customLocationCity: customLocation?.city ?? null,
-    hasResultViewPreferences: Object.keys(resultViewPreferences).length > 0,
     warnings
   };
 
   return {
     config,
     customLocation,
-    resultViewPreferences,
     summary
   };
 }

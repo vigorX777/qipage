@@ -151,19 +151,46 @@ describe('weather utility module', () => {
       saveCachedWeather(expiredData);
       expect(getCachedWeather()).toBeNull();
     });
+
+    it('accepts valid weather without a saved city and rejects incomplete cache data', async () => {
+      const { loadCurrentWeather } = await import('../src/newtab/lib/weather-helpers');
+      saveCachedWeather(mockData);
+      expect(await loadCurrentWeather({})).toMatchObject({ status: 'ok', fromCache: true, data: mockData });
+      saveCachedWeather({ ...mockData, daily: null } as unknown as WeatherData);
+      expect(await loadCurrentWeather({})).toMatchObject({ status: 'unconfigured', data: null });
+    });
   });
 
   describe('location management and defaults', () => {
-    it('defaults to 广州天河 when no geolocation and no custom location', async () => {
-      const { detectLocation, DEFAULT_LOCATION } = await import('../src/utils/weather');
-      expect(DEFAULT_LOCATION.city).toBe('广州天河');
-      expect(DEFAULT_LOCATION.lat).toBeCloseTo(23.1271, 2);
-      expect(DEFAULT_LOCATION.lon).toBeCloseTo(113.3564, 2);
+    it('returns null on fresh install without calling geolocation or falling back to 广州天河', async () => {
+      const { detectLocation } = await import('../src/utils/weather');
+      const { loadCurrentWeather } = await import('../src/newtab/lib/weather-helpers');
+      const getCurrentPosition = vi.fn();
+      const fetchSpy = vi.fn();
+      vi.stubGlobal('navigator', { geolocation: { getCurrentPosition } });
+      vi.stubGlobal('fetch', fetchSpy);
 
       const loc = await detectLocation();
-      expect(loc.city).toBe('广州天河');
-      expect(loc.lat).toBeCloseTo(23.1271, 2);
-      expect(loc.lon).toBeCloseTo(113.3564, 2);
+      expect(loc).toBeNull();
+      expect(getCurrentPosition).not.toHaveBeenCalled();
+
+      const outcome = await loadCurrentWeather({
+        weatherEnabled: true,
+        weatherProvider: 'open-meteo',
+        qweatherApiKey: '',
+        qweatherApiHost: ''
+      });
+      expect(outcome).toEqual({
+        status: 'unconfigured',
+        data: null,
+        fromCache: false,
+        fallbackNotice: null
+      });
+      expect(getCurrentPosition).not.toHaveBeenCalled();
+      expect(fetchSpy).not.toHaveBeenCalled();
+
+      vi.unstubAllGlobals();
+      vi.stubGlobal('localStorage', mockLocalStorage);
     });
 
     it('persists and retrieves custom location correctly', async () => {
@@ -182,11 +209,42 @@ describe('weather utility module', () => {
       expect(getSavedLocation()).toBeNull();
     });
 
-    it('searches popular preset cities instantly', async () => {
-      const { searchCityLocation } = await import('../src/utils/weather');
-      const results = await searchCityLocation('广州');
-      expect(results.length).toBeGreaterThan(0);
-      expect(results.some(r => r.city.includes('广州'))).toBe(true);
+    it('filters built-in cities locally with zero network requests and queries Open-Meteo on explicit search', async () => {
+      const { searchLocalCities, searchCityLocation } = await import('../src/utils/weather');
+      const fetchSpy = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          results: [{ name: '苏黎世', admin1: '苏黎世州', latitude: 47.3769, longitude: 8.5417 }]
+        })
+      });
+      vi.stubGlobal('fetch', fetchSpy);
+
+      const local = searchLocalCities('广州');
+      expect(local.length).toBeGreaterThan(0);
+      expect(local.some(r => r.city.includes('广州'))).toBe(true);
+      expect(fetchSpy).not.toHaveBeenCalled();
+
+      const remote = await searchCityLocation('苏黎世');
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      const calledUrl = String(fetchSpy.mock.calls[0][0]);
+      expect(calledUrl).toContain('geocoding-api.open-meteo.com');
+      expect(calledUrl).not.toContain('nominatim.openstreetmap.org');
+      expect(remote.some(r => r.city === '苏黎世 · 苏黎世州')).toBe(true);
+
+      vi.unstubAllGlobals();
+      vi.stubGlobal('localStorage', mockLocalStorage);
+    });
+
+    it('retains local matches on geocoder failure and distinguishes offline from no results', async () => {
+      const { searchWeatherCities } = await import('../src/newtab/lib/weather-helpers');
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 503 }));
+      try {
+        expect(await searchWeatherCities('杭州')).toMatchObject({ ok: true, results: [{ city: '杭州' }] });
+        expect(await searchWeatherCities('不存在的城市')).toMatchObject({ ok: false, error: expect.stringContaining('网络') });
+      } finally {
+        vi.unstubAllGlobals();
+        vi.stubGlobal('localStorage', mockLocalStorage);
+      }
     });
 
     it('keeps only saved/used cities without default presets and supports removal', async () => {
@@ -222,14 +280,9 @@ describe('weather utility module', () => {
         .mockImplementationOnce((ok) =>
           ok({ coords: { latitude: 35.6895, longitude: 139.6917 } })
         );
+      const fetchSpy = vi.fn();
       vi.stubGlobal('navigator', { geolocation: { getCurrentPosition } });
-      vi.stubGlobal(
-        'fetch',
-        vi.fn().mockResolvedValue({
-          ok: true,
-          json: async () => ({ address: { city: '东京都' }, display_name: '东京都, 日本' })
-        })
-      );
+      vi.stubGlobal('fetch', fetchSpy);
 
       const loc = await detectLocation({ forceLive: true, strict: true });
       expect(getCurrentPosition).toHaveBeenCalledTimes(2);
@@ -241,10 +294,40 @@ describe('weather utility module', () => {
         enableHighAccuracy: true,
         maximumAge: 0
       });
-      expect(loc.city).toBe('东京都');
-      expect(loc.lat).toBeCloseTo(35.6895, 3);
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(loc?.city).toBe('东京');
+      expect(loc?.lat).toBeCloseTo(35.6895, 3);
       vi.unstubAllGlobals();
       vi.stubGlobal('localStorage', mockLocalStorage);
+    });
+
+    it('uses the configured QWeather geo endpoint only after an explicit location request', async () => {
+      const { detectLocation } = await import('../src/utils/weather');
+      const getCurrentPosition = vi.fn(success => success({ coords: { latitude: 30.27, longitude: 120.15 } }));
+      const request = vi.fn().mockResolvedValue({
+        ok: true, json: async () => ({ code: '200', location: [{ adm2: '杭州', name: '西湖区' }] })
+      });
+      vi.stubGlobal('navigator', { geolocation: { getCurrentPosition } });
+      vi.stubGlobal('fetch', request);
+      const weatherOptions = {
+        provider: 'qweather' as const, qweatherApiKey: 'fixture-key', qweatherApiHost: 'fixture.xy.qweatherapi.com'
+      };
+      try {
+        expect(await detectLocation({ weatherOptions })).toBeNull();
+        expect(getCurrentPosition).not.toHaveBeenCalled();
+        expect(request).not.toHaveBeenCalled();
+        expect(await detectLocation({ forceLive: true, weatherOptions })).toEqual({
+          city: '杭州西湖', lat: 30.27, lon: 120.15
+        });
+        expect(request).toHaveBeenCalledTimes(1);
+        expect(request).toHaveBeenCalledWith(
+          'https://fixture.xy.qweatherapi.com/geo/v2/city/lookup?location=120.15,30.27&lang=zh',
+          expect.objectContaining({ headers: { 'X-QW-Api-Key': 'fixture-key' }, redirect: 'error' })
+        );
+      } finally {
+        vi.unstubAllGlobals();
+        vi.stubGlobal('localStorage', mockLocalStorage);
+      }
     });
 
     it('strict live geolocation throws clear error on permission denied instead of falling back to 广州天河', async () => {
@@ -261,14 +344,16 @@ describe('weather utility module', () => {
     it('strict live geolocation never lies with 广州天河 when reverse geocode fails on distant coordinates', async () => {
       const { detectLocation } = await import('../src/utils/weather');
       const getCurrentPosition = vi.fn((ok) =>
-        ok({ coords: { latitude: 47.6062, longitude: -122.3321 } })
+        ok({ coords: { latitude: 64.1466, longitude: -21.9426 } })
       );
       vi.stubGlobal('navigator', { geolocation: { getCurrentPosition } });
-      vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('network down')));
+      const fetchSpy = vi.fn();
+      vi.stubGlobal('fetch', fetchSpy);
 
       const loc = await detectLocation({ forceLive: true, strict: true });
-      expect(loc.city).toBe('当前位置');
-      expect(loc.lat).toBeCloseTo(47.6062, 3);
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(loc?.city).toBe('当前位置');
+      expect(loc?.lat).toBeCloseTo(64.1466, 3);
       vi.unstubAllGlobals();
       vi.stubGlobal('localStorage', mockLocalStorage);
     });
