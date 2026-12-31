@@ -4,11 +4,11 @@
 
 [v3.5.0](CHANGELOG.md#v350---2026-12-31) · [MIT License](LICENSE) · [隐私政策 / Privacy](PRIVACY.md) · [更新日志](CHANGELOG.md) · [安装与使用](#安装与使用)
 
-![启浅色新标签页：冰川雾背景、「破晓折光 · 启」光学字标、常规引擎切换按钮、AI 标签栏与常用网站](docs/assets/overview-light.png)
+![启浅色新标签页：冰川雾背景、「冰川晨曦 · Qi」字标、常规引擎切换按钮、六项胶囊栏与自适应玻璃快捷磁贴](docs/assets/overview-light.png)
 
 | 深色模式 · 多 AI 并发提问 | 外观分区 · 10 套柔雾背景 | 搜索分区 · 合并 AI 清单与快捷键 |
 | :---: | :---: | :---: |
-| [![深色柔雾主题下激活多 AI 并发模式，下方显示四个目标平台](docs/assets/overview-dark.png)](docs/assets/overview-dark.png) | [![420px 设置侧栏外观分区：四区锚点条、主题模式、10 套柔雾预设与动态开关](docs/assets/settings-mist.png)](docs/assets/settings-mist.png) | [![420px 设置侧栏搜索分区：AI 标签总开关、四行双列 AI 清单与并发快捷键](docs/assets/settings-search.png)](docs/assets/settings-search.png) |
+| [![深色柔雾主题下激活多 AI 并发模式，下方显示五个目标平台](docs/assets/overview-dark.png)](docs/assets/overview-dark.png) | [![420px 设置侧栏外观分区：四区锚点条、主题模式、10 套柔雾预设与动态开关](docs/assets/settings-mist.png)](docs/assets/settings-mist.png) | [![420px 设置侧栏搜索分区：AI 标签总开关、五行双列 AI 清单与并发快捷键](docs/assets/settings-search.png)](docs/assets/settings-search.png) |
 
 ## 为什么选择启
 
