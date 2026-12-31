@@ -310,7 +310,8 @@ const AI_WORDMARK_WIDTH: Record<Exclude<SearchEngine, 'default'>, number> = {
   chatgpt: 312,
   grok: 176,
   gemini: 246,
-  deepseek: 354
+  deepseek: 354,
+  claude: 252
 };
 
 function QiWatermark({ effectiveTheme }: { effectiveTheme: EffectiveTheme }) {
@@ -491,7 +492,7 @@ export interface BrandHeroTitleProps extends BrandState {
 }
 
 /**
- * 可点击的首页朦胧品牌商标大字（与下方 5 引擎 GlassTabs 自然叠合 ~14px 产生真实折射景深）：
+ * 可点击的首页朦胧品牌商标大字（与下方引擎 GlassTabs 自然叠合 ~14px 产生真实折射景深）：
  * 点击即可快速隐藏下方快捷方式并整体居中聚焦搜索，再次点击恢复显示快捷方式。
  */
 export function BrandHeroTitle({

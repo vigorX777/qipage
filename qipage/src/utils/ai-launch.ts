@@ -4,7 +4,8 @@ export const AI_SERVICES: readonly AIService[] = [
   'chatgpt',
   'grok',
   'gemini',
-  'deepseek'
+  'deepseek',
+  'claude'
 ] as const;
 
 export const ENGINE_ORDER: readonly SearchEngine[] = ['default', ...AI_SERVICES];
@@ -13,7 +14,8 @@ const AI_LAUNCH_CONFIGS: Record<AIService, { baseUrl: string; supportsQueryParam
   chatgpt: { baseUrl: 'https://chatgpt.com/', supportsQueryParam: true },
   grok: { baseUrl: 'https://grok.com/', supportsQueryParam: true },
   gemini: { baseUrl: 'https://gemini.google.com/app', supportsQueryParam: false },
-  deepseek: { baseUrl: 'https://chat.deepseek.com/', supportsQueryParam: false }
+  deepseek: { baseUrl: 'https://chat.deepseek.com/', supportsQueryParam: false },
+  claude: { baseUrl: 'https://claude.ai/new', supportsQueryParam: false }
 };
 
 const VALID_AI_SET: ReadonlySet<string> = new Set<AIService>(AI_SERVICES);
@@ -48,9 +50,9 @@ export function getSearchAvailability(config: Pick<UserConfig, 'searchTabsEnable
 
 /**
  * 规范化并发 AI 目标列表：
- * - 仅保留合法的 4 家 AI（过滤 `'default'` / 旧版 `'google'` / 非法值）；
+ * - 仅保留合法的 AI 平台（过滤 `'default'` / 旧版 `'google'` / 非法值）；
  * - 去重并按固定顺序排列；
- * - 若为空则默认返回全部 4 家 AI。
+ * - 若为空则默认返回全部 AI 平台。
  */
 export function normalizeMultiEngineTargets(targets?: unknown): AIService[] {
   const ordered = normalizeEnabledAiServices(targets);
@@ -77,7 +79,7 @@ export function toggleVisibleMultiTarget(
 /**
  * 为 AI 平台构造方案 A 目标 URL：
  * - ChatGPT / Grok 支持公开 `?q=` 参数直带问题；
- * - Gemini / DeepSeek 打开官方入口页（不伪造未证实深链），由调用方配合剪贴板复制。
+ * - Gemini / DeepSeek / Claude 打开官方入口页（不伪造未证实深链），由调用方配合剪贴板复制。
  */
 export function buildAILaunchTarget(
   service: AIService,

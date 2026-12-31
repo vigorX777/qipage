@@ -76,7 +76,7 @@ describe('config backup export & import', () => {
     delete payload.config.enabledAiServices;
     const legacy = parseBackupJson(serializeBackup(payload)).config;
     expect(legacy).toMatchObject({
-      searchTabsEnabled: true, enabledAiServices: ['chatgpt', 'grok', 'gemini', 'deepseek']
+      searchTabsEnabled: true, enabledAiServices: ['chatgpt', 'grok', 'gemini', 'deepseek', 'claude']
     });
     expect(legacy.shortcuts).toEqual(payload.config.shortcuts);
     const parse = (fields: object) => parseBackupJson(JSON.stringify({

@@ -1,5 +1,5 @@
 import type { ShortcutLayout } from '../utils/layout';
-export type SearchEngine = 'default' | 'chatgpt' | 'grok' | 'gemini' | 'deepseek';
+export type SearchEngine = 'default' | 'chatgpt' | 'grok' | 'gemini' | 'deepseek' | 'claude';
 export type AIService = Exclude<SearchEngine, 'default'>;
 export type WebSearchProvider = 'default' | 'google' | 'bing' | 'baidu' | 'duckduckgo';
 

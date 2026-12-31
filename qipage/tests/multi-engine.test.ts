@@ -11,6 +11,7 @@ import {
   toggleVisibleMultiTarget
 } from '../src/utils/ai-launch';
 import {
+  MULTI_ENGINE_PLACEHOLDER,
   getSearchPlaceholder,
   submitMultiEngineSearch,
   submitSingleEngineSearch
@@ -22,15 +23,18 @@ describe('Default Search & Scheme A Multi-AI Dispatch', () => {
     vi.unstubAllGlobals();
   });
 
-  it('maintains fixed sequence with default search first and 4 pure AI services', () => {
-    expect(ENGINE_ORDER).toEqual(['default', 'chatgpt', 'grok', 'gemini', 'deepseek']);
-    expect(AI_SERVICES).toEqual(['chatgpt', 'grok', 'gemini', 'deepseek']);
+  it('maintains fixed sequence with default search first and 5 pure AI services', () => {
+    expect(ENGINE_ORDER).toEqual(['default', 'chatgpt', 'grok', 'gemini', 'deepseek', 'claude']);
+    expect(AI_SERVICES).toEqual(['chatgpt', 'grok', 'gemini', 'deepseek', 'claude']);
     expect(normalizeSearchEngine('google')).toBe('default');
     expect(normalizeSearchEngine('default')).toBe('default');
     expect(normalizeSearchEngine('deepseek')).toBe('deepseek');
+    expect(normalizeSearchEngine('claude')).toBe('claude');
+    expect(MULTI_ENGINE_PLACEHOLDER).toBe('同时向 5 个 AI 平台并发提问...');
+    expect(getSearchPlaceholder('default', true, AI_SERVICES)).toBe(MULTI_ENGINE_PLACEHOLDER);
   });
 
-  it('filters out default/google from multi-engine targets and defaults to all 4 AIs when empty', () => {
+  it('filters out default/google from multi-engine targets and defaults to all 5 AIs when empty', () => {
     expect(normalizeMultiEngineTargets(['google', 'chatgpt', 'default', 'deepseek'])).toEqual([
       'chatgpt',
       'deepseek'
@@ -39,13 +43,15 @@ describe('Default Search & Scheme A Multi-AI Dispatch', () => {
       'chatgpt',
       'grok',
       'gemini',
-      'deepseek'
+      'deepseek',
+      'claude'
     ]);
     expect(normalizeMultiEngineTargets(undefined)).toEqual([
       'chatgpt',
       'grok',
       'gemini',
-      'deepseek'
+      'deepseek',
+      'claude'
     ]);
   });
 
@@ -122,11 +128,11 @@ describe('Default Search & Scheme A Multi-AI Dispatch', () => {
   it('separates AI visibility from dispatch and preserves hidden target preferences', () => {
     const config = {
       enabledAiServices: toggleAITarget(AI_SERVICES, 'grok'),
-      multiEngineTargets: normalizeMultiEngineTargets(['chatgpt', 'grok', 'deepseek'])
+      multiEngineTargets: normalizeMultiEngineTargets(['chatgpt', 'grok', 'deepseek', 'claude'])
     };
     expect(toggleVisibleMultiTarget(config, 'grok')).toBeNull();
     expect(toggleVisibleMultiTarget(config, 'gemini')).toEqual(AI_SERVICES);
-    expect(toggleVisibleMultiTarget(config, 'chatgpt')).toEqual(['grok', 'deepseek']);
+    expect(toggleVisibleMultiTarget(config, 'chatgpt')).toEqual(['grok', 'deepseek', 'claude']);
     expect(toggleVisibleMultiTarget({ ...config, multiEngineTargets: ['chatgpt', 'grok'] }, 'chatgpt')).toBeNull();
     expect(toggleVisibleMultiTarget({ ...config, searchTabsEnabled: false }, 'chatgpt')).toBeNull();
     expect(toggleVisibleMultiTarget({ enabledAiServices: ['gemini'] }, 'gemini')).toBeNull();
@@ -218,7 +224,7 @@ describe('Default Search & Scheme A Multi-AI Dispatch', () => {
     expect(request).not.toHaveBeenCalled();
   });
 
-  it('launches ChatGPT/Grok with URL query param and Gemini/DeepSeek with base URL plus clipboard copy', async () => {
+  it('launches ChatGPT/Grok with URL query param and Gemini/DeepSeek/Claude with base URL plus clipboard copy', async () => {
     expect(buildAILaunchTarget('chatgpt', '什么是 Rust?')).toEqual({
       url: 'https://chatgpt.com/?q=%E4%BB%80%E4%B9%88%E6%98%AF%20Rust%3F',
       supportsQueryParam: true
@@ -233,6 +239,10 @@ describe('Default Search & Scheme A Multi-AI Dispatch', () => {
     });
     expect(buildAILaunchTarget('deepseek', 'hello')).toEqual({
       url: 'https://chat.deepseek.com/',
+      supportsQueryParam: false
+    });
+    expect(buildAILaunchTarget('claude', 'hello')).toEqual({
+      url: 'https://claude.ai/new',
       supportsQueryParam: false
     });
 
@@ -257,6 +267,22 @@ describe('Default Search & Scheme A Multi-AI Dispatch', () => {
     expect(writeText).toHaveBeenCalledWith('解释一下事件循环');
     expect(tabsCreate).toHaveBeenCalledWith({ url: 'https://chat.deepseek.com/', active: true });
 
+    const claudeOutcome = await submitSingleEngineSearch({
+      engine: 'claude',
+      query: '总结架构取舍',
+      recordHistory: false
+    });
+    expect(claudeOutcome).toMatchObject({
+      ok: true,
+      kind: 'ai_clipboard_opened',
+      engine: 'claude',
+      url: 'https://claude.ai/new',
+      copied: true,
+      message: '已打开 Claude 并复制问题，粘贴即可发送'
+    });
+    expect(writeText).toHaveBeenCalledWith('总结架构取舍');
+    expect(tabsCreate).toHaveBeenCalledWith({ url: 'https://claude.ai/new', active: true });
+
     writeText.mockRejectedValueOnce(new Error('clipboard blocked'));
     const geminiOutcome = await submitSingleEngineSearch({
       engine: 'gemini',
@@ -278,7 +304,7 @@ describe('Default Search & Scheme A Multi-AI Dispatch', () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     const sendMessage = vi.fn().mockImplementation(async (msg: RuntimeMessage) => {
       expect(msg.type).toBe('OPEN_MULTI_AI_TABS');
-      expect(msg.targets).toEqual(['chatgpt', 'grok', 'gemini', 'deepseek']);
+      expect(msg.targets).toEqual(['chatgpt', 'grok', 'gemini', 'deepseek', 'claude']);
       return {
         success: true,
         targets: msg.targets,
@@ -286,7 +312,8 @@ describe('Default Search & Scheme A Multi-AI Dispatch', () => {
           chatgpt: { opened: true, tabId: 1, url: 'https://chatgpt.com/?q=test', supportsQueryParam: true },
           grok: { opened: true, tabId: 2, url: 'https://grok.com/?q=test', supportsQueryParam: true },
           gemini: { opened: true, tabId: 3, url: 'https://gemini.google.com/app', supportsQueryParam: false },
-          deepseek: { opened: true, tabId: 4, url: 'https://chat.deepseek.com/', supportsQueryParam: false }
+          deepseek: { opened: true, tabId: 4, url: 'https://chat.deepseek.com/', supportsQueryParam: false },
+          claude: { opened: true, tabId: 5, url: 'https://claude.ai/new', supportsQueryParam: false }
         }
       };
     });
@@ -300,7 +327,7 @@ describe('Default Search & Scheme A Multi-AI Dispatch', () => {
     const outcome = await submitMultiEngineSearch({
       query: '什么是量化投资？',
       selectedEngine: 'default',
-      targetEngines: ['google', 'chatgpt', 'grok', 'gemini', 'deepseek'],
+      targetEngines: ['google', 'chatgpt', 'grok', 'gemini', 'deepseek', 'claude'],
       recordHistory: false
     });
 
@@ -310,11 +337,11 @@ describe('Default Search & Scheme A Multi-AI Dispatch', () => {
     expect(outcome).toMatchObject({
       ok: true,
       kind: 'dispatched',
-      openedCount: 4,
+      openedCount: 5,
       failedEngines: [],
       copied: true,
-      targetEngines: ['chatgpt', 'grok', 'gemini', 'deepseek'],
-      summaryMessage: '已向 4 个 AI 平台打开页面，并复制问题便于粘贴'
+      targetEngines: ['chatgpt', 'grok', 'gemini', 'deepseek', 'claude'],
+      summaryMessage: '已向 5 个 AI 平台打开页面，并复制问题便于粘贴'
     });
   });
 

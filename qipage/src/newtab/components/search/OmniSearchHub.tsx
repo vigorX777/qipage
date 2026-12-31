@@ -591,7 +591,7 @@ export function OmniSearchHub({
         const meta = ENGINE_METADATA[engine];
         return {
           value: engine,
-          label: <span className="hidden sm:inline">{engine === 'default' ? providerName : meta.shortName}</span>,
+          label: <span className="hidden md:inline">{engine === 'default' ? providerName : meta.shortName}</span>,
           icon: <EngineSvgIcon engine={engine} />,
           'aria-label': engine === 'default' ? providerName : meta.name
         };
@@ -643,7 +643,7 @@ export function OmniSearchHub({
             onSelectEngine(engine);
           }}
           options={engineTabOptions}
-          className={`max-w-full transition-[box-shadow,border-color] duration-200 [&_[role=radio]]:gap-0 [&_[role=radio]]:px-3 sm:[&_[role=radio]]:gap-2 sm:[&_[role=radio]]:px-3.5 ${
+          className={`max-w-full transition-[box-shadow,border-color] duration-200 [&_[role=radio]]:gap-0 [&_[role=radio]]:px-3 md:[&_[role=radio]]:gap-2 md:[&_[role=radio]]:px-3.5 ${
             multiEngineEnabled
               ? 'ring-1 ring-indigo-500/35 shadow-[0_0_22px_rgba(79,70,229,0.16)] dark:ring-indigo-400/40 dark:shadow-[0_0_26px_rgba(99,102,241,0.22)]'
               : 'ring-1 ring-black/[0.04] dark:ring-white/[0.08]'

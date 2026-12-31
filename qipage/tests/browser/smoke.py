@@ -14,6 +14,7 @@ from playwright.sync_api import sync_playwright, expect
 from fixtures import FixtureServer
 
 ROOT = Path(__file__).resolve().parents[2]
+MANIFEST_VERSION = json.loads((ROOT / 'public' / 'manifest.json').read_text(encoding='utf-8'))['version']
 ARTIFACTS_ENV = os.environ.get('QIPAGE_SMOKE_ARTIFACTS_DIR')
 ARTIFACTS = Path(ARTIFACTS_ENV) if ARTIFACTS_ENV else None
 if ARTIFACTS:
@@ -76,7 +77,7 @@ def verify_settings_nav(page):
     expect(scroll.locator(':scope > section')).to_have_count(4)
     for old in ['跟随系统（当前', '柔雾 ·', '推荐', '点击重新录入', '本机最多保留', '高级数据源配置', '导出与导入配置备份']:
         expect(scroll).not_to_contain_text(old)
-    expect(page.get_by_test_id('settings-version')).to_have_text('v3.3.0')
+    expect(page.get_by_test_id('settings-version')).to_have_text(f'v{MANIFEST_VERSION}')
     expect(page.get_by_test_id('settings-mist-gallery').get_by_role('button')).to_have_count(10)
     expect(page.get_by_test_id('settings-nav-appearance')).to_have_attribute('aria-current', 'location')
     for key in ['search', 'home', 'data', 'appearance']:
@@ -178,7 +179,7 @@ def verify_web_providers(page):
         verify_settings_nav(page)
         checklist = page.get_by_role('group', name='显示的 AI 标签')
         checklist.scroll_into_view_if_needed()
-        expect(checklist.get_by_role('checkbox')).to_have_count(4)
+        expect(checklist.get_by_role('checkbox')).to_have_count(5)
         assert checklist.evaluate("""group => [...group.querySelectorAll('[role=checkbox]')].every(el => {
             const label = el.getBoundingClientRect();
             const toggle = el.parentElement.querySelector('[role=switch]').getBoundingClientRect();
@@ -363,19 +364,21 @@ def verify_ai_tabs(page):
     expect(textarea).to_be_visible()
     assert_web_only()
     assert_centered()
-    assert stored(page)['enabledAiServices'] == ['chatgpt', 'grok', 'gemini', 'deepseek']
+    assert stored(page)['enabledAiServices'] == ['chatgpt', 'grok', 'gemini', 'deepseek', 'claude']
     settings()
     toggle.click()
-    expect(tabs.get_by_role('radio')).to_have_count(5)
+    expect(tabs.get_by_role('radio')).to_have_count(6)
     expect(hub).to_have_attribute('data-engine', 'default')
     assert_centered()
     checklist = inspector.get_by_test_id('settings-ai-list')
-    expect(checklist.locator('[data-testid^="settings-ai-row-"]')).to_have_count(4)
-    expect(checklist.get_by_role('checkbox')).to_have_count(4)
-    expect(checklist.get_by_role('switch')).to_have_count(4)
+    expect(checklist.locator('[data-testid^="settings-ai-row-"]')).to_have_count(5)
+    expect(checklist.get_by_role('checkbox')).to_have_count(5)
+    expect(checklist.get_by_role('switch')).to_have_count(5)
     flip('DeepSeek')
     expect(checklist.get_by_role('switch', name='DeepSeek 参与多 AI 并发')).to_be_disabled()
     flip('Grok')
+    flip('Claude')
+    expect(checklist.get_by_role('switch', name='Claude 参与多 AI 并发')).to_be_disabled()
     expect(tabs.get_by_role('radio')).to_have_count(3)
     expect(shortcut).to_be_visible()
     shortcut.focus()
@@ -386,13 +389,13 @@ def verify_ai_tabs(page):
     gemini = checklist.get_by_role('switch', name='Gemini 参与多 AI 并发')
     gemini.click()
     wait_js(page, """async () => (await chrome.storage.local.get('qipage_user_config'))
-        .qipage_user_config.multiEngineTargets.join() === 'chatgpt,deepseek'""")
+        .qipage_user_config.multiEngineTargets.join() === 'chatgpt,deepseek,claude'""")
     expect(chat).to_be_disabled()
     expect(gemini).to_have_attribute('aria-checked', 'false')
     assert stored(page)['enabledAiServices'] == ['chatgpt', 'gemini']
     gemini.click()
     wait_js(page, """async () => (await chrome.storage.local.get('qipage_user_config'))
-        .qipage_user_config.multiEngineTargets.join() === 'chatgpt,gemini,deepseek'""")
+        .qipage_user_config.multiEngineTargets.join() === 'chatgpt,gemini,deepseek,claude'""")
     expect(chat).to_be_enabled()
     passed('merged AI rows: hidden switch disabled, independent persisted targets, last-visible protection and shortcut Escape')
     close()
@@ -454,13 +457,13 @@ def verify_ai_tabs(page):
     assert_web_only()
     assert stored(page)['searchTabsEnabled'] and stored(page)['enabledAiServices'] == []
     settings()
-    for name in ['Gemini', 'DeepSeek', 'Grok', 'ChatGPT']:
+    for name in ['Gemini', 'DeepSeek', 'Grok', 'ChatGPT', 'Claude']:
         flip(name)
-    expect(tabs.get_by_role('radio')).to_have_count(5)
+    expect(tabs.get_by_role('radio')).to_have_count(6)
     expect(multi).to_have_attribute('aria-checked', 'false')
     close()
-    wait_js(page, "async () => (await chrome.storage.local.get('qipage_user_config')).qipage_user_config.enabledAiServices.length === 4")
-    assert stored(page)['multiEngineTargets'] == ['chatgpt', 'gemini', 'deepseek']
+    wait_js(page, "async () => (await chrome.storage.local.get('qipage_user_config')).qipage_user_config.enabledAiServices.length === 5")
+    assert stored(page)['multiEngineTargets'] == ['chatgpt', 'gemini', 'deepseek', 'claude']
     passed('2/1/0 AI tabs, target intersection, shortcut gating, history fallback and persisted empty selection')
 
 
@@ -716,11 +719,11 @@ with TemporaryDirectory(prefix='qipage-qa-') as profile, FixtureServer() as site
         retry.click()
         wait_js(page, "window.__copiedTexts.includes('clipboard fallback')")
 
-        # Multi-AI concurrent dispatch: pure 4 AIs, zero host permission prompts
+        # Multi-AI concurrent dispatch: pure 5 AIs, zero host permission prompts
         multi_sw = page.locator('[data-multi-engine-toggle]')
         multi_sw.click()
         expect(multi_sw).to_have_attribute('aria-checked', 'true')
-        expect(page.locator('[data-multi-ai-targets] button')).to_have_count(4)
+        expect(page.locator('[data-multi-ai-targets] button')).to_have_count(5)
         worker.evaluate("""() => {
             self.requestedTabs = [];
             const create = chrome.tabs.create.bind(chrome.tabs);
@@ -730,30 +733,30 @@ with TemporaryDirectory(prefix='qipage-qa-') as profile, FixtureServer() as site
             };
         }""")
         initial_ids = page.evaluate("async () => (await chrome.tabs.query({})).map(tab => tab.id)")
-        ta.fill('四个 AI 并发提问测试')
+        ta.fill('五个 AI 并发提问测试')
         page.keyboard.press('Enter')
         wait_js(page, 'window.__multiCalls.length === 1')
         multi_msg = page.evaluate('window.__multiCalls[0]')
-        assert multi_msg['targets'] == ['chatgpt', 'grok', 'gemini', 'deepseek'], multi_msg
+        assert multi_msg['targets'] == ['chatgpt', 'grok', 'gemini', 'deepseek', 'claude'], multi_msg
         assert page.evaluate('window.__permRequests') == 0
-        assert '四个 AI 并发提问测试' in page.evaluate('window.__copiedTexts')
-        expect(page.locator('body')).to_contain_text('已向 4 个 AI 平台打开页面')
+        assert '五个 AI 并发提问测试' in page.evaluate('window.__copiedTexts')
+        expect(page.locator('body')).to_contain_text('已向 5 个 AI 平台打开页面')
         requested = worker.evaluate('self.requestedTabs')
-        encoded = quote('四个 AI 并发提问测试')
+        encoded = quote('五个 AI 并发提问测试')
         assert [tab['url'] for tab in requested] == [
             f'https://chatgpt.com/?q={encoded}', f'https://grok.com/?q={encoded}',
-            'https://gemini.google.com/app', 'https://chat.deepseek.com/'
+            'https://gemini.google.com/app', 'https://chat.deepseek.com/', 'https://claude.ai/new'
         ]
         assert all(not tab['active'] for tab in requested)
-        verify_background_tabs(page, initial_ids, 4)
+        verify_background_tabs(page, initial_ids, 5)
         page.locator('[data-multi-ai-targets]').get_by_role('button', name='Grok').click()
         wait_js(page, """async () => (await chrome.storage.local.get('qipage_user_config'))
-            .qipage_user_config?.multiEngineTargets?.join() === 'chatgpt,gemini,deepseek'""")
+            .qipage_user_config?.multiEngineTargets?.join() === 'chatgpt,gemini,deepseek,claude'""")
         ta.fill('subset')
         ta.press('Enter')
-        expect(page.locator('body')).to_contain_text('已向 3 个 AI 平台打开页面')
-        assert page.evaluate('window.__multiCalls[1].targets') == ['chatgpt', 'gemini', 'deepseek']
-        verify_background_tabs(page, initial_ids, 7)
+        expect(page.locator('body')).to_contain_text('已向 4 个 AI 平台打开页面')
+        assert page.evaluate('window.__multiCalls[1].targets') == ['chatgpt', 'gemini', 'deepseek', 'claude']
+        verify_background_tabs(page, initial_ids, 9)
         assert page.evaluate('window.__permRequests') == 0
 
         multi_sw.click()
@@ -863,11 +866,11 @@ with TemporaryDirectory(prefix='qipage-qa-') as profile, FixtureServer() as site
         exported = json.loads(export_text)
         assert exported['app'] == 'qipage' and 'webSearchProvider' not in exported['config']
         assert exported['config']['searchTabsEnabled'] is True
-        assert exported['config']['enabledAiServices'] == ['chatgpt', 'grok', 'gemini', 'deepseek']
+        assert exported['config']['enabledAiServices'] == ['chatgpt', 'grok', 'gemini', 'deepseek', 'claude']
         assert exported['config']['qweatherApiKey'] == ''
         assert 'fixture-key' not in export_text
         assert 'resultViewPreferences' not in exported and 'Legacy Google History' not in export_text
-        assert exported['config']['multiEngineTargets'] == ['chatgpt', 'gemini', 'deepseek']
+        assert exported['config']['multiEngineTargets'] == ['chatgpt', 'gemini', 'deepseek', 'claude']
 
         # Switch back to Open-Meteo cleanly
         inspector.locator('[aria-label="气象数据源"]').get_by_role('radio', name='Open-Meteo').click()
@@ -967,7 +970,7 @@ with TemporaryDirectory(prefix='qipage-qa-') as profile, FixtureServer() as site
         expect(page.locator('[data-qipage-weather-trigger]')).to_contain_text('东京')
         assert page.evaluate('window.__geoCalls') == 0
         page.locator('[data-multi-engine-toggle]').click()
-        expect(page.locator('[data-multi-ai-targets] [aria-pressed=true]')).to_have_count(3)
+        expect(page.locator('[data-multi-ai-targets] [aria-pressed=true]')).to_have_count(4)
         passed('browser restart preserves v3.3.0 config, shortcuts and order')
     finally:
         context.close()

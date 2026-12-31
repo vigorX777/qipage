@@ -26,7 +26,7 @@ describe('config persistence', () => {
     stored.qipage_user_config = { shortcuts, multiEngineTargets: ['grok'], theme: 'dark' };
     expect(await getConfig()).toMatchObject({
       shortcuts, multiEngineTargets: ['grok'], theme: 'dark', searchTabsEnabled: true,
-      enabledAiServices: ['chatgpt', 'grok', 'gemini', 'deepseek']
+      enabledAiServices: ['chatgpt', 'grok', 'gemini', 'deepseek', 'claude']
     });
     await saveConfig({ searchTabsEnabled: false, enabledAiServices: ['deepseek', 'grok', 'grok'] });
     expect(await getConfig()).toMatchObject({
@@ -39,7 +39,14 @@ describe('config persistence', () => {
     expect(await getConfig()).toMatchObject({ searchTabsEnabled: true, enabledAiServices: [] });
     expect(normalizeConfig({ enabledAiServices: ['unknown'] as never }).enabledAiServices).toEqual([]);
     expect(normalizeConfig({ enabledAiServices: null as never }).enabledAiServices).toEqual([]);
-    expect(normalizeConfig({ enabledAiServices: undefined }).enabledAiServices).toHaveLength(4);
+    expect(normalizeConfig({ enabledAiServices: undefined }).enabledAiServices).toHaveLength(5);
+    expect(normalizeConfig({
+      enabledAiServices: ['chatgpt', 'grok', 'gemini', 'deepseek'],
+      multiEngineTargets: ['chatgpt', 'grok', 'gemini', 'deepseek']
+    })).toMatchObject({
+      enabledAiServices: ['chatgpt', 'grok', 'gemini', 'deepseek'],
+      multiEngineTargets: ['chatgpt', 'grok', 'gemini', 'deepseek']
+    });
   });
   it('normalizes legacy backgrounds and default layout', () => {
     const config = normalizeConfig({ bgColor: '#010101' });
@@ -128,13 +135,13 @@ describe('config persistence', () => {
   });
 
   it('normalizes multiEngineTargets to valid AI services and filters legacy google values', () => {
-    expect(normalizeConfig().multiEngineTargets).toEqual(['chatgpt', 'grok', 'gemini', 'deepseek']);
+    expect(normalizeConfig().multiEngineTargets).toEqual(['chatgpt', 'grok', 'gemini', 'deepseek', 'claude']);
     expect(
       normalizeConfig({ multiEngineTargets: ['google', 'chatgpt', 'deepseek'] as never }).multiEngineTargets
     ).toEqual(['chatgpt', 'deepseek']);
     expect(
       normalizeConfig({ multiEngineTargets: ['google'] as never }).multiEngineTargets
-    ).toEqual(['chatgpt', 'grok', 'gemini', 'deepseek']);
+    ).toEqual(['chatgpt', 'grok', 'gemini', 'deepseek', 'claude']);
   });
 
   it('migrates a legacy engine without resetting icons, layout or an intentionally empty dock', () => {

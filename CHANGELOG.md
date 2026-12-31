@@ -7,6 +7,15 @@
 
 ---
 
+## [v3.4.0] - 2026-12-31
+
+### 新功能与体验优化
+- **新增 Claude 第 5 家 AI 平台（共 6 档）**：支持默认搜索 + ChatGPT / Grok / Gemini / DeepSeek / Claude；复用本地 `simple-icons.json` 官方图标路径与陶土珊瑚橙浅深色视觉契约（`#d97757` / `#e89275`），补齐 `OpticalBackdropStage` Claude 顶标宽度（`252`）与环境光晕。
+- **零权限方案 A 分发**：Claude 入口设为 `https://claude.ai/new`（`supportsQueryParam: false`），不申请额外权限、不注入脚本，单选或并发时自动复制问题到剪贴板便于粘贴发送。
+- **动态文案与窄屏防溢出**：多 AI 并发占位符改为基于 `AI_SERVICES.length` 动态生成；6 项 `GlassTabs` 文字展开断点由 `sm:`（640px）调整为 `md:`（768px），消除 `640px–767px` 区间水平溢出。
+- **存量配置兼容策略**：缺省配置默认展开全部 5 家 AI；若已显式保存旧 4 家 `enabledAiServices` / `multiEngineTargets` 数组则原样保留、不静默覆写。
+- **测试与冒烟同步**：更新单测与 `tests/browser/smoke.py` 断言（版本号改为从 `public/manifest.json` 动态读取），覆盖 5 家 AI、Claude 顶标与并发流程。
+
 ## [v3.3.1] - 2026-12-31
 
 ### 视觉优化与样式统一

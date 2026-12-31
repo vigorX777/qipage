@@ -45,6 +45,11 @@ describe('transient search brand', () => {
     const single = renderBrand({ currentEngine: 'deepseek', webSearchProvider: 'bing' });
     expect(single.mark).toContain('data-qipage-brand-wordmark="deepseek"');
     expect(single).toEqual(renderBrand({ currentEngine: 'deepseek' }));
+    const claude = renderBrand({ currentEngine: 'claude', webSearchProvider: 'google' });
+    expect(claude.mark).toContain('data-qipage-brand-wordmark="claude"');
+    expect(claude.mark).toContain('>Claude</text>');
+    expect(claude).toEqual(renderBrand({ currentEngine: 'claude' }));
+    expect(claude.backdrop).not.toBe(renderBrand().backdrop);
     const multi = renderBrand({ multiEngineEnabled: true, currentEngine: 'grok', webSearchProvider: 'baidu' });
     expect(multi.mark).toContain('data-qipage-brand-wordmark="qi"');
     expect(multi).toEqual(renderBrand({ multiEngineEnabled: true }));

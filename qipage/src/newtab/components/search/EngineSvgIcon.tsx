@@ -12,7 +12,7 @@ export interface EngineSvgIconProps {
 }
 
 /**
- * 基于 `ENGINE_METADATA` 的五引擎内联 SVG 渲染器。
+ * 基于 `ENGINE_METADATA` 的多引擎内联 SVG 渲染器。
  *
  * 为每个挂载实例生成唯一 `<linearGradient>` ID，避免同页多处渲染（选项卡、
  * 历史列表、下拉浮层）时发生 SVG 渐变 ID 冲突，同时完全兼容
