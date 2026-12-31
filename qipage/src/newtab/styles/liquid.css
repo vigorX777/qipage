@@ -67,38 +67,6 @@ html[data-theme="dark"] {
   }
 }
 
-.qi-glint {
-  opacity: 0;
-  transform-origin: 72px 56px;
-  transform: rotate(42deg);
-}
-
-@keyframes qi-sunrise {
-  from { transform: translateX(0); }
-  to { transform: translateX(240px); }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .qi-sweep {
-    animation: qi-sunrise 1050ms cubic-bezier(.35, .15, .3, 1) 100ms 1;
-  }
-}
-
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .qi-crystal, .qi-glint {
-    transition: transform 260ms ease-out, opacity 260ms ease-out;
-  }
-
-  [data-qipage-brand-toggle]:hover .qi-crystal {
-    transform: perspective(500px) translateY(-2px) rotateX(calc(var(--qi-y, 0) * -5deg)) rotateY(calc(var(--qi-x, 0) * 6deg));
-  }
-
-  [data-qipage-brand-toggle]:hover .qi-glint {
-    opacity: .5;
-    transform: translateX(calc(var(--qi-x, 0) * 56px)) rotate(calc(42deg + var(--qi-y, 0) * 19deg));
-  }
-}
-
 /* ============================================================================
  * 1. 数字翻滚时钟（tabular-nums 机械/光学逐位滚动）
  * ============================================================================ */

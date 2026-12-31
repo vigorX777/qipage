@@ -4,15 +4,15 @@ import { BrandHeroTitle, OpticalBackdropStage } from '../src/newtab/components/s
 import { DEFAULT_CONFIG } from '../src/storage/config';
 import type { BrandState } from '../src/newtab/types-ui';
 
-function renderBrand(overrides: Partial<BrandState> = {}) {
+function renderBrand(overrides: Partial<BrandState> = {}, effectiveTheme: 'light' | 'dark' = 'light') {
   const state: BrandState = {
     currentEngine: 'default', multiEngineEnabled: false, webSearchProvider: 'default', ...overrides
   };
   const mark = renderToStaticMarkup(
-    <BrandHeroTitle {...state} effectiveTheme="light" shortcutsHidden={false} onToggleShortcuts={() => {}} />
+    <BrandHeroTitle {...state} effectiveTheme={effectiveTheme} shortcutsHidden={false} onToggleShortcuts={() => {}} />
   );
   const backdrop = renderToStaticMarkup(
-    <OpticalBackdropStage {...state} config={DEFAULT_CONFIG} effectiveTheme="light" opticalGrid={false}
+    <OpticalBackdropStage {...state} config={DEFAULT_CONFIG} effectiveTheme={effectiveTheme} opticalGrid={false}
       mistBreathing={false} mistCursorFollow={false} wallpaperUrl={null} />
   );
   return { mark, backdrop };
@@ -22,12 +22,19 @@ describe('transient search brand', () => {
   it('pairs each provider with its own mark and ambient light, returning to Qi by default', () => {
     const initial = renderBrand();
     expect(initial.mark).toContain('data-qipage-brand-wordmark="qi"');
-    expect(initial.mark).toContain('启');
+    expect(initial.mark).toContain('>Qi</text>');
+    expect(initial.mark).toContain('cx="256" cy="147" r="118"');
+    expect(initial.mark).not.toContain('qi-glyph');
+    expect(initial.mark).not.toContain('>启</text>');
     const lights = new Set([initial.backdrop]);
     for (const webSearchProvider of ['google', 'bing', 'baidu', 'duckduckgo'] as const) {
       const { mark, backdrop } = renderBrand({ webSearchProvider });
+      const dark = renderBrand({ webSearchProvider }, 'dark');
       expect(mark).toContain(`data-qipage-brand-wordmark="${webSearchProvider}"`);
       expect(mark).not.toContain('qi-glyph');
+      expect(mark).not.toContain('qi-badge-light');
+      expect(dark.mark).not.toContain('qi-badge-light');
+      expect(dark.mark).not.toBe(mark);
       lights.add(backdrop);
     }
     expect(lights.size).toBe(5);

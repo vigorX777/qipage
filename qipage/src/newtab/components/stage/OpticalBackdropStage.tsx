@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useId, useMemo, useState, type CSSProperties } from 'react';
 import {
   DEFAULT_CONFIG,
   DEFAULT_GRADIENTS_DARK,
@@ -314,58 +314,95 @@ const AI_WORDMARK_WIDTH: Record<Exclude<SearchEngine, 'default'>, number> = {
 };
 
 function QiWatermark({ effectiveTheme }: { effectiveTheme: EffectiveTheme }) {
-  const dark = effectiveTheme === 'dark';
-  const colors = dark
-    ? ['#ffffff', '#d8f5ff', '#8dc9fe', '#ebfaff', '#acdaff', '#899ef6']
-    : ['#182f86', '#2858bb', '#5299ea', '#97ddff', '#498de7', '#3048ac'];
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const isDark = effectiveTheme === 'dark';
+  const topColor = isDark ? '#93c5fd' : '#3b82f6';
+  const midColor = isDark ? '#a5b4fc' : '#4f46e5';
+  const botColor = isDark ? '#818cf8' : '#6366f1';
+  const topA = isDark ? 0.82 : 0.74;
+  const midA = isDark ? 0.5 : 0.44;
+  const botA = 0.05;
+  const fadeId = `qi-clover-fade-${uid}`;
+  const maskId = `qi-clover-mask-${uid}`;
+  const textGradId = `qi-wordmark-${uid}`;
+
   return (
-    <div data-glass-in="" data-qipage-brand-wordmark="qi" className="qi-crystal relative h-full">
-      <svg viewBox="0 0 144 128" aria-hidden="true" className="h-full w-auto overflow-visible"
-        style={{ color: colors[0] }}>
+    <div
+      data-glass-in=""
+      data-qipage-brand-wordmark="qi"
+      className="inline-flex h-full max-w-[calc(100vw-64px)] items-center gap-2 sm:gap-2.5"
+    >
+      <svg
+        viewBox="0 0 512 512"
+        width={68}
+        height={68}
+        fill="none"
+        aria-hidden="true"
+        className="size-[46px] shrink-0 sm:size-[68px]"
+      >
         <defs>
-          <radialGradient id="qi-core">
-            <stop stopColor={dark ? '#86dfff' : '#ffffff'} stopOpacity={dark ? 0.28 : 0.94} />
-            <stop offset="54%" stopColor={dark ? '#4f9cff' : '#cbf4ff'} stopOpacity={dark ? 0.19 : 0.54} />
-            <stop offset="100%" stopColor={dark ? '#446dff' : '#d4f2ff'} stopOpacity="0" />
-          </radialGradient>
-          <linearGradient id="qi-body" x1="8%" y1="0%" x2="82%" y2="100%">
-            {['0%', '28%', '47%', '48%', '63%', '100%'].map((offset, index) => (
-              <stop key={offset} offset={offset} stopColor={colors[index]} />
-            ))}
+          <linearGradient id={`qi-p-top-${uid}`} x1="138" y1="29" x2="374" y2="265" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#34d399" />
+            <stop offset="100%" stopColor="#06b6d4" />
           </linearGradient>
-          <linearGradient id="qi-rim" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop stopColor="#ffffff" />
-            <stop offset="55%" stopColor="#ffffff" stopOpacity="0.55" />
-            <stop offset="100%" stopColor="#ffffff" stopOpacity="0.04" />
+          <linearGradient id={`qi-p-right-${uid}`} x1="247" y1="138" x2="483" y2="374" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#38bdf8" />
+            <stop offset="100%" stopColor="#4f46e5" />
           </linearGradient>
-          <linearGradient id="qi-light">
-            <stop stopColor="#ffffff" stopOpacity="0" />
-            <stop offset="50%" stopColor="#ffffff" stopOpacity="0.85" />
-            <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+          <linearGradient id={`qi-p-bottom-${uid}`} x1="138" y1="247" x2="374" y2="483" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#818cf8" />
+            <stop offset="100%" stopColor="#ec4899" />
           </linearGradient>
-          <filter id="qi-depth" x="-50%" y="-50%" width="200%" height="200%">
-            <feDropShadow dx="0" dy="1.3" stdDeviation="0.4" floodColor={dark ? '#549be4' : '#1c4a9d'} floodOpacity="0.45" />
-            <feDropShadow dx="0" dy="5" stdDeviation="5" floodColor={dark ? '#86e6ff' : '#305ccc'} floodOpacity="0.22" />
-          </filter>
-          <clipPath id="qi-face"><use href="#qi-glyph" /></clipPath>
+          <linearGradient id={`qi-p-left-${uid}`} x1="29" y1="138" x2="265" y2="374" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#fbbf24" />
+            <stop offset="100%" stopColor="#fb7185" />
+          </linearGradient>
+          <linearGradient id={fadeId} x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#ffffff" stopOpacity={isDark ? 0.88 : 0.8} />
+            <stop offset="56%" stopColor="#ffffff" stopOpacity={isDark ? 0.56 : 0.5} />
+            <stop offset="100%" stopColor="#ffffff" stopOpacity={0.12} />
+          </linearGradient>
+          <mask id={maskId}>
+            <rect x="0" y="0" width="512" height="512" fill={`url(#${fadeId})`} />
+            <path
+              d="M256 189 C263 229 283 249 323 256 C283 263 263 283 256 323 C249 283 229 263 189 256 C229 249 249 229 256 189 Z"
+              fill="#000000"
+            />
+          </mask>
         </defs>
-        <ellipse cx="72" cy="56" rx="100" ry="75" fill="url(#qi-core)" />
-        <g filter="url(#qi-depth)">
-          <text id="qi-glyph" x="72" y="89" textAnchor="middle" fontSize="94" fontWeight="700"
-            fontFamily='"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif'
-            fill="url(#qi-body)" stroke="url(#qi-rim)" strokeWidth="0.85">启</text>
+        <g mask={`url(#${maskId})`}>
+          <circle cx="256" cy="147" r="118" fill={`url(#qi-p-top-${uid})`} fillOpacity="0.86" />
+          <circle cx="365" cy="256" r="118" fill={`url(#qi-p-right-${uid})`} fillOpacity="0.86" />
+          <circle cx="256" cy="365" r="118" fill={`url(#qi-p-bottom-${uid})`} fillOpacity="0.86" />
+          <circle cx="147" cy="256" r="118" fill={`url(#qi-p-left-${uid})`} fillOpacity="0.86" />
         </g>
-        <g clipPath="url(#qi-face)">
-          <g transform="skewX(-26)">
-            <rect className="qi-sweep" x="-60" width="54" height="122" fill="url(#qi-light)" />
-          </g>
-          <rect className="qi-glint" x="39" y="-40" width="66" height="200" fill="url(#qi-light)" opacity="0" />
-        </g>
-        <g transform="translate(116 16)">
-          <circle r="15" fill="url(#qi-core)" />
-          <path d="M0 -10 Q1 -1 8 0 Q1 1 0 10 Q-1 1 -8 0 Q-1 -1 0 -10" fill={dark ? '#edffff' : '#509cff'} />
-          <circle r="1.5" fill="white" />
-        </g>
+      </svg>
+      <svg
+        viewBox="0 0 88 102"
+        width={88}
+        height={102}
+        aria-hidden="true"
+        className="h-[66px] w-auto min-w-0 sm:h-[94px]"
+      >
+        <defs>
+          <linearGradient id={textGradId} x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor={topColor} stopOpacity={topA} />
+            <stop offset="56%" stopColor={midColor} stopOpacity={midA} />
+            <stop offset="100%" stopColor={botColor} stopOpacity={botA} />
+          </linearGradient>
+        </defs>
+        <text
+          x="50%"
+          y="78"
+          textAnchor="middle"
+          fill={`url(#${textGradId})`}
+          fontSize="76"
+          fontWeight="700"
+          letterSpacing="-0.03em"
+          fontFamily='-apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", system-ui, sans-serif'
+        >
+          Qi
+        </text>
       </svg>
     </div>
   );
@@ -467,7 +504,6 @@ export function BrandHeroTitle({
 }: BrandHeroTitleProps) {
   const engine = multiEngineEnabled ? 'default' : currentEngine;
   const provider = multiEngineEnabled ? 'default' : webSearchProvider;
-  const showQi = engine === 'default' && provider === 'default';
   const label = shortcutsHidden ? '点击恢复显示快捷方式' : '点击隐藏快捷方式并居中搜索栏';
 
   return (
@@ -478,26 +514,17 @@ export function BrandHeroTitle({
       aria-label={label}
       title={shortcutsHidden ? '点击显示快捷方式' : '点击隐藏快捷方式'}
       onClick={onToggleShortcuts}
-      onPointerMove={event => {
-        if (!showQi || event.pointerType === 'touch' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-        const button = event.currentTarget;
-        const bounds = button.getBoundingClientRect();
-        button.style.setProperty('--qi-x', String(2 * (event.clientX - bounds.left) / bounds.width - 1));
-        button.style.setProperty('--qi-y', String(2 * (event.clientY - bounds.top) / bounds.height - 1));
-      }}
-      onPointerLeave={event => {
-        event.currentTarget.style.removeProperty('--qi-x');
-        event.currentTarget.style.removeProperty('--qi-y');
-      }}
       className="relative z-0 -mb-[14px] inline-flex h-[94px] cursor-pointer items-center justify-center rounded-3xl px-4 select-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#3291FF] sm:-mb-[16px] sm:h-[122px]"
     >
       {engine !== 'default' ? (
         <SingleEngineWatermark key={`${engine}-${effectiveTheme}`} engine={engine} effectiveTheme={effectiveTheme} />
       ) : provider !== 'default' ? (
-        <span key={provider} data-glass-in="" data-qipage-brand-wordmark={provider} className="inline-flex h-full items-center pb-4">
-          <WebProviderMark provider={provider} />
+        <span key={`${provider}-${effectiveTheme}`} data-glass-in="" data-qipage-brand-wordmark={provider} className="inline-flex h-full items-center">
+          <WebProviderMark provider={provider} effectiveTheme={effectiveTheme} />
         </span>
-      ) : <QiWatermark effectiveTheme={effectiveTheme} />}
+      ) : (
+        <QiWatermark key={`qi-${effectiveTheme}`} effectiveTheme={effectiveTheme} />
+      )}
     </button>
   );
 }

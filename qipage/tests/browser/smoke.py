@@ -112,18 +112,14 @@ def verify_web_providers(page):
     def geometry():
         return [round(brand.bounding_box()['height']), round(hub.bounding_box()['y'])]
 
-    expect(qi).to_have_text('启')
-    assert qi.locator('.qi-sweep').evaluate("""el => {
-        const style = getComputedStyle(el);
-        return style.animationName === 'qi-sunrise' && style.animationIterationCount === '1';
-    }""")
+    expect(qi).to_have_text('Qi')
+    expect(qi.locator('svg')).to_have_count(2)
     page.emulate_media(reduced_motion='reduce')
     brand.hover()
-    assert qi.locator('.qi-sweep').evaluate("el => getComputedStyle(el).animationName === 'none'")
     assert qi.evaluate("el => getComputedStyle(el).transform === 'none'")
     page.mouse.move(10, 10)
     page.emulate_media(reduced_motion='no-preference')
-    passed('Qi glyph, single entrance sweep and static reduced-motion hover')
+    passed('Qi prism clover + pinyin wordmark lockup and static reduced-motion hover')
     expect(hub).to_have_attribute('data-web-provider', 'default')
     expect(textarea).to_have_attribute('placeholder', '搜索网页或输入网址...')
     page.evaluate("""() => {
@@ -221,12 +217,14 @@ def verify_web_providers(page):
     samples = []
     for theme, label in [('light', '浅色'), ('dark', '深色'), ('light', '浅色')]:
         switch_theme(theme, label)
-        samples.append((ambient(), qi.evaluate("""el => ['qi-body', 'qi-core', 'qi-rim'].map(id =>
-            [...el.querySelectorAll(`#${id} stop`)].map(stop => getComputedStyle(stop).stopColor))"""),
+        samples.append((ambient(), qi.evaluate("""el => [
+            [...el.querySelectorAll('linearGradient[id^="qi-wordmark-"] stop')].map(stop => getComputedStyle(stop).stopColor),
+            [...el.querySelectorAll('linearGradient[id^="qi-clover-fade-"] stop')].map(stop => getComputedStyle(stop).stopOpacity)
+        ]"""),
             trigger.evaluate("el => getComputedStyle(el).color")))
     assert samples[0] == samples[2] and samples[0][0] != samples[1][0], samples
     assert all(samples[0][1][index] != samples[1][1][index] for index in [0, 1]), samples
-    passed('same-page light -> dark -> light Qi fill, core, rim, ambient and drawer theme')
+    passed('same-page light -> dark -> light Qi wordmark fill, clover fade, ambient and drawer theme')
 
     for step_theme, step_label, pick_label, expected_provider in [
         ('light', '浅色', 'DuckDuckGo', 'duckduckgo'),
@@ -280,7 +278,9 @@ def verify_web_providers(page):
         expect(menu).not_to_be_visible()
         expect(hub).to_have_attribute('data-web-provider', provider)
         expect(textarea).to_have_attribute('placeholder', f'使用 {label} 搜索或输入网址...')
-        expect(brand.locator(f'[data-qipage-brand-wordmark="{provider}"] svg')).to_be_visible()
+        provider_svgs = brand.locator(f'[data-qipage-brand-wordmark="{provider}"] svg')
+        expect(provider_svgs).to_have_count(1 if provider == 'google' else 2)
+        expect(provider_svgs.first).to_be_visible()
         assert geometry() == initial_geometry, (provider, geometry(), initial_geometry)
         assert ambient() not in backgrounds
         backgrounds.add(ambient())
@@ -298,12 +298,12 @@ def verify_web_providers(page):
             trigger.click()
             menu.get_by_role('menuitem', name='默认搜索').click()
             expect(hub).to_have_attribute('data-web-provider', 'default')
-            expect(qi).to_have_text('启')
+            expect(qi).to_have_text('Qi')
     assert not page.evaluate('window.__browserCalls')
     assert 'webSearchProvider' not in (stored(page) or {})
     page.reload(wait_until='domcontentloaded')
     expect(hub).to_have_attribute('data-web-provider', 'default')
-    expect(qi).to_have_text('启')
+    expect(qi).to_have_text('Qi')
     expect(textarea).to_have_attribute('placeholder', '搜索网页或输入网址...')
     assert page.evaluate('window.__geoCalls') == 0
     passed('Bing/Baidu/Google/DuckDuckGo encoded searches, direct URLs and ephemeral selection')
@@ -404,7 +404,7 @@ def verify_ai_tabs(page):
     page.keyboard.press('Tab')
     page.keyboard.press('Tab')
     expect(multi).to_have_attribute('aria-checked', 'true')
-    expect(brand.locator('[data-qipage-brand-wordmark="qi"]')).to_have_text('启')
+    expect(brand.locator('[data-qipage-brand-wordmark="qi"]')).to_have_text('Qi')
     expect(hub.locator('[data-multi-ai-targets] button')).to_have_text(['ChatGPT', 'Gemini'])
     expect(textarea).to_have_attribute('placeholder', '同时向 2 个已选 AI 平台并发提问...')
     settings()
@@ -441,7 +441,7 @@ def verify_ai_tabs(page):
         expect(hub).to_have_attribute('data-engine', 'default')
         expect(hub).to_have_attribute('data-multi-engine', 'false')
         expect(hub).to_have_attribute('data-web-provider', 'default')
-        expect(brand.locator('[data-qipage-brand-wordmark="qi"]')).to_have_text('启')
+        expect(brand.locator('[data-qipage-brand-wordmark="qi"]')).to_have_text('Qi')
     settings()
     flip('ChatGPT')
     expect(inspector).to_contain_text('未启用 AI 时仅保留网页搜索')
@@ -617,7 +617,7 @@ with TemporaryDirectory(prefix='qipage-qa-') as profile, FixtureServer() as site
         brand_btn = page.locator('[data-qipage-brand-toggle]')
         expect(brand_btn.locator('[data-qipage-brand-wordmark="qi"]')).to_be_visible()
         brand_text = brand_btn.inner_text()
-        assert brand_text.strip() == '启', brand_text
+        assert brand_text.strip() == 'Qi', brand_text
         for obsolete in ['QiPage', '启页', 'Google']:
             assert obsolete not in page.locator('body').inner_text()
         assert page.evaluate('window.__geoCalls') == 0, 'Fresh install must never call geolocation silently'
@@ -646,7 +646,7 @@ with TemporaryDirectory(prefix='qipage-qa-') as profile, FixtureServer() as site
         }""")
         assert sym['tabsErr'] <= 2 and sym['capErr'] <= 2 and sym['scErr'] <= 2, sym
         assert sym['topRightBtns'] == 3 and not sym['hasGrid'], sym
-        passed('fresh install 启 brand, zero silent geolocation, no Guangzhou fallback & centerline symmetry')
+        passed('fresh install Qi brand, zero silent geolocation, no Guangzhou fallback & centerline symmetry')
         verify_web_providers(page)
 
         # 2. Default search calls chrome.search.query & AI Scheme A single + multi-AI dispatch (zero permissions)

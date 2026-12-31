@@ -2,7 +2,7 @@
 
 一个本地优先的 Chrome 新标签页：沿用你习惯的搜索引擎，把常用网站、天气和四个 AI 入口放在一起。
 
-[v3.3.0](CHANGELOG.md#v330---2026-12-31) · [MIT License](LICENSE) · [隐私政策 / Privacy](PRIVACY.md) · [更新日志](CHANGELOG.md) · [安装与使用](#安装与使用)
+[v3.3.1](CHANGELOG.md#v331---2026-12-31) · [MIT License](LICENSE) · [隐私政策 / Privacy](PRIVACY.md) · [更新日志](CHANGELOG.md) · [安装与使用](#安装与使用)
 
 ![启浅色新标签页：冰川雾背景、「破晓折光 · 启」光学字标、常规引擎切换按钮、AI 标签栏与常用网站](docs/assets/overview-light.png)
 
