@@ -232,6 +232,7 @@ export interface CrystalShortcutDockProps {
   shortcuts: ShortcutItem[];
   layout: ShortcutLayout;
   effectiveTheme: EffectiveTheme;
+  bgType?: BackgroundType;
   onReorderShortcuts: (nextShortcuts: ShortcutItem[]) => Promise<void> | void;
   onEditShortcut: (shortcut: ShortcutItem) => void;
   onUpdateShortcutBg: (id: string, bgColor?: string) => Promise<void> | void;

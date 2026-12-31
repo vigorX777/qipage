@@ -155,6 +155,7 @@ export function CrystalShortcutDock({
   shortcuts,
   layout,
   effectiveTheme,
+  bgType,
   onReorderShortcuts,
   onEditShortcut,
   onUpdateShortcutBg,
@@ -902,6 +903,8 @@ export function CrystalShortcutDock({
                   libraryIcon={item.libraryIcon}
                   bgColor={item.bgColor}
                   effectiveTheme={effectiveTheme}
+                  bgType={bgType}
+                  suspendBlur={anyDragging}
                   size={layout.iconSize}
                   radiusPercent={layout.iconRadius}
                   interactive={!anyDragging}
@@ -1041,6 +1044,7 @@ export function CrystalShortcutDock({
               libraryIcon={draggedItem.libraryIcon}
               bgColor={draggedItem.bgColor}
               effectiveTheme={effectiveTheme}
+              bgType={bgType}
               size={layout.iconSize}
               radiusPercent={layout.iconRadius}
             />

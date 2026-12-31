@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
-import type { LibrarySelection } from '@/types';
+import type { BackgroundType, LibrarySelection } from '@/types';
 import type { EffectiveTheme } from '../../types-ui';
 import {
   resolveLibraryIconDataUrl,
@@ -14,6 +14,8 @@ export interface ShortcutIconViewProps {
   libraryIcon?: LibrarySelection;
   bgColor?: string;
   effectiveTheme: EffectiveTheme;
+  bgType?: BackgroundType;
+  suspendBlur?: boolean;
   /** 图标底座尺寸（px），默认 52 */
   size?: number;
   /** 图标圆角百分比（0..50），默认 33 */
@@ -37,6 +39,8 @@ export function ShortcutIconView({
   libraryIcon,
   bgColor,
   effectiveTheme,
+  bgType = 'mist',
+  suspendBlur = false,
   size = 52,
   radiusPercent = 33,
   interactive = false,
@@ -128,6 +132,8 @@ export function ShortcutIconView({
     return interactive ? 'scale-100 group-hover/tile:scale-[1.05]' : 'scale-100';
   }, [plan.scaleRule.variant, interactive]);
 
+  const isImageBackdrop = bgType === 'image';
+
   const boxStyle = useMemo<CSSProperties>(() => {
     const base: CSSProperties = {
       width: size,
@@ -143,32 +149,59 @@ export function ShortcutIconView({
         backgroundColor: plan.bgColorValue,
       };
     }
-    const reflection =
-      effectiveTheme === 'dark'
-        ? 'rgba(255, 255, 255, 0.18)'
-        : 'rgba(255, 255, 255, 0.96)';
-    const surface =
-      effectiveTheme === 'dark'
-        ? 'rgba(255, 255, 255, 0.11)'
-        : 'rgba(255, 255, 255, 0.84)';
+    const isDark = effectiveTheme === 'dark';
+    const reflection = isDark
+      ? isImageBackdrop
+        ? 'rgba(255, 255, 255, 0.20)'
+        : 'rgba(255, 255, 255, 0.28)'
+      : isImageBackdrop
+        ? 'rgba(255, 255, 255, 0.86)'
+        : 'rgba(255, 255, 255, 0.78)';
+    const sheen = isDark
+      ? isImageBackdrop
+        ? 'linear-gradient(160deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.03) 52%, rgba(255, 255, 255, 0.08) 100%)'
+        : 'linear-gradient(155deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.04) 44%, rgba(255, 255, 255, 0.02) 68%, rgba(255, 255, 255, 0.12) 100%)'
+      : isImageBackdrop
+        ? 'linear-gradient(160deg, rgba(255, 255, 255, 0.52) 0%, rgba(255, 255, 255, 0.08) 52%, rgba(255, 255, 255, 0.24) 100%)'
+        : 'linear-gradient(155deg, rgba(255, 255, 255, 0.68) 0%, rgba(255, 255, 255, 0.10) 46%, rgba(255, 255, 255, 0.04) 70%, rgba(255, 255, 255, 0.38) 100%)';
+    const surface = isDark
+      ? isImageBackdrop
+        ? 'rgba(24, 32, 48, 0.48)'
+        : 'rgba(255, 255, 255, 0.08)'
+      : isImageBackdrop
+        ? 'rgba(255, 255, 255, 0.72)'
+        : 'rgba(255, 255, 255, 0.36)';
+    const backdrop = suspendBlur
+      ? undefined
+      : isImageBackdrop
+        ? 'blur(12px) saturate(1.4)'
+        : isDark
+          ? 'blur(8px) saturate(1.65)'
+          : 'blur(8px) saturate(1.7)';
     return {
       ...base,
       ['--tile-specular-x' as string]: '18%',
-      backgroundImage: `radial-gradient(ellipse 72% 48% at var(--tile-specular-x, 18%) 0%, ${reflection}, transparent 74%)`,
+      backgroundImage: `radial-gradient(ellipse 80% 52% at var(--tile-specular-x, 18%) 0%, ${reflection}, transparent 72%), ${sheen}`,
       backgroundColor: surface,
+      backdropFilter: backdrop,
+      WebkitBackdropFilter: backdrop,
     };
-  }, [size, radiusPercent, plan.isTransparentBg, plan.hasCustomSolidBg, plan.bgColorValue, effectiveTheme]);
+  }, [size, radiusPercent, plan.isTransparentBg, plan.hasCustomSolidBg, plan.bgColorValue, effectiveTheme, isImageBackdrop, suspendBlur]);
 
   const boxSurfaceClass = plan.isTransparentBg
     ? 'border border-transparent bg-transparent shadow-none'
     : plan.hasCustomSolidBg
       ? 'border border-black/[0.06] shadow-[0_2px_8px_rgba(15,23,42,0.06),inset_0_1px_0_rgba(255,255,255,0.42)] dark:border-white/[0.12] dark:shadow-[0_4px_12px_rgba(0,0,0,0.22),inset_0_1px_0_rgba(255,255,255,0.12)]'
-      : 'border border-black/[0.055] shadow-[0_2px_8px_rgba(15,23,42,0.045),0_1px_2px_rgba(15,23,42,0.03),inset_0_1px_0_rgba(255,255,255,0.92)] backdrop-blur-md dark:border-white/[0.13] dark:shadow-[0_3px_12px_rgba(0,0,0,0.22),inset_0_1px_0_rgba(255,255,255,0.16)]';
+      : isImageBackdrop
+        ? 'border border-white/[0.82] shadow-[0_4px_14px_rgba(15,23,42,0.10),inset_0_1px_0_rgba(255,255,255,0.95),inset_0_-1px_1px_rgba(15,23,42,0.05)] dark:border-white/[0.22] dark:shadow-[0_4px_14px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.24),inset_0_-1px_1px_rgba(255,255,255,0.08)]'
+        : 'border border-white/[0.78] shadow-[0_4px_14px_rgba(15,23,42,0.065),0_1px_2px_rgba(15,23,42,0.04),inset_0_1.2px_0_rgba(255,255,255,0.95),inset_0_-1px_1px_rgba(15,23,42,0.06)] dark:border-white/[0.24] dark:shadow-[0_4px_14px_rgba(0,0,0,0.24),inset_0_1px_0.5px_rgba(255,255,255,0.34),inset_0_-1px_1px_rgba(255,255,255,0.10)]';
 
   const interactiveBoxClass = interactive
     ? plan.isTransparentBg
       ? 'qipage-shortcut-tile'
-      : 'qipage-shortcut-tile group-hover/tile:border-black/[0.11] group-hover/tile:shadow-[0_6px_16px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.96)] dark:group-hover/tile:border-white/[0.22] dark:group-hover/tile:shadow-[0_8px_20px_rgba(0,0,0,0.32),inset_0_1px_0_rgba(255,255,255,0.22)]'
+      : plan.hasCustomSolidBg
+        ? 'qipage-shortcut-tile group-hover/tile:border-black/[0.11] group-hover/tile:shadow-[0_6px_16px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.48)] dark:group-hover/tile:border-white/[0.22] dark:group-hover/tile:shadow-[0_8px_20px_rgba(0,0,0,0.32),inset_0_1px_0_rgba(255,255,255,0.22)]'
+        : 'qipage-shortcut-tile group-hover/tile:border-white group-hover/tile:shadow-[0_8px_20px_rgba(15,23,42,0.10),inset_0_1.2px_0_rgba(255,255,255,1),inset_0_-1px_1px_rgba(15,23,42,0.07)] dark:group-hover/tile:border-white/[0.34] dark:group-hover/tile:shadow-[0_8px_22px_rgba(0,0,0,0.34),inset_0_1px_0.5px_rgba(255,255,255,0.42),inset_0_-1px_1px_rgba(255,255,255,0.14)]'
     : '';
 
   const imgSizeClass = plan.isTransparentBg ? 'h-[82%] w-[82%]' : 'h-[62%] w-[62%]';

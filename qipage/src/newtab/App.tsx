@@ -424,6 +424,11 @@ export function App() {
                 shortcuts={store.config.shortcuts}
                 layout={store.config.layout}
                 effectiveTheme={store.effectiveTheme}
+                bgType={
+                  store.config.bgType === 'image' && Boolean(store.wallpaper.objectUrl)
+                    ? 'image'
+                    : store.config.bgType
+                }
                 onReorderShortcuts={store.reorderShortcuts}
                 onEditShortcut={openEditShortcut}
                 onUpdateShortcutBg={handleUpdateShortcutBg}

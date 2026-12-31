@@ -1,4 +1,4 @@
-"""Actual unpacked MV3 extension acceptance for Qi v3.3.0.
+"""Actual unpacked MV3 extension acceptance for Qi v3.5.0.
 Uses deterministic local fixtures and explicit Chrome API doubles where native UI
 dialogs or external AI sites would otherwise be hit; zero real AI or external network traffic.
 Run after npm run build: python3 tests/browser/smoke.py
@@ -114,13 +114,13 @@ def verify_web_providers(page):
         return [round(brand.bounding_box()['height']), round(hub.bounding_box()['y'])]
 
     expect(qi).to_have_text('Qi')
-    expect(qi.locator('svg')).to_have_count(2)
+    expect(qi.locator('svg')).to_have_count(1)
     page.emulate_media(reduced_motion='reduce')
     brand.hover()
     assert qi.evaluate("el => getComputedStyle(el).transform === 'none'")
     page.mouse.move(10, 10)
     page.emulate_media(reduced_motion='no-preference')
-    passed('Qi prism clover + pinyin wordmark lockup and static reduced-motion hover')
+    passed('Qi dawn seed + geometric wordmark lockup and static reduced-motion hover')
     expect(hub).to_have_attribute('data-web-provider', 'default')
     expect(textarea).to_have_attribute('placeholder', '搜索网页或输入网址...')
     page.evaluate("""() => {
@@ -220,12 +220,12 @@ def verify_web_providers(page):
         switch_theme(theme, label)
         samples.append((ambient(), qi.evaluate("""el => [
             [...el.querySelectorAll('linearGradient[id^="qi-wordmark-"] stop')].map(stop => getComputedStyle(stop).stopColor),
-            [...el.querySelectorAll('linearGradient[id^="qi-clover-fade-"] stop')].map(stop => getComputedStyle(stop).stopOpacity)
+            [...el.querySelectorAll('linearGradient[id^="qi-dawn-fade-"] stop')].map(stop => getComputedStyle(stop).stopOpacity)
         ]"""),
             trigger.evaluate("el => getComputedStyle(el).color")))
     assert samples[0] == samples[2] and samples[0][0] != samples[1][0], samples
     assert all(samples[0][1][index] != samples[1][1][index] for index in [0, 1]), samples
-    passed('same-page light -> dark -> light Qi wordmark fill, clover fade, ambient and drawer theme')
+    passed('same-page light -> dark -> light Qi wordmark fill, dawn fade, ambient and drawer theme')
 
     for step_theme, step_label, pick_label, expected_provider in [
         ('light', '浅色', 'DuckDuckGo', 'duckduckgo'),
@@ -971,7 +971,7 @@ with TemporaryDirectory(prefix='qipage-qa-') as profile, FixtureServer() as site
         assert page.evaluate('window.__geoCalls') == 0
         page.locator('[data-multi-engine-toggle]').click()
         expect(page.locator('[data-multi-ai-targets] [aria-pressed=true]')).to_have_count(4)
-        passed('browser restart preserves v3.3.0 config, shortcuts and order')
+        passed(f'browser restart preserves v{MANIFEST_VERSION} config, shortcuts and order')
     finally:
         context.close()
         if ARTIFACTS:

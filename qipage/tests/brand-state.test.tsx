@@ -21,9 +21,15 @@ function renderBrand(overrides: Partial<BrandState> = {}, effectiveTheme: 'light
 describe('transient search brand', () => {
   it('pairs each provider with its own mark and ambient light, returning to Qi by default', () => {
     const initial = renderBrand();
+    const initialDark = renderBrand({}, 'dark');
     expect(initial.mark).toContain('data-qipage-brand-wordmark="qi"');
-    expect(initial.mark).toContain('>Qi</text>');
-    expect(initial.mark).toContain('cx="256" cy="147" r="118"');
+    expect(initial.mark).toContain('<span class="sr-only">Qi</span>');
+    expect(initial.mark).toContain('viewBox="0 0 204 104"');
+    expect(initial.mark).toContain('cx="70.98" cy="30.02" r="8.1"');
+    expect(initial.mark).toContain('cx="181.3" cy="31.3" r="5.4"');
+    expect(initial.mark).not.toContain('cx="256" cy="147" r="118"');
+    expect(initial.mark).not.toContain('qi-clover');
+    expect(initialDark.mark).not.toBe(initial.mark);
     expect(initial.mark).not.toContain('qi-glyph');
     expect(initial.mark).not.toContain('>启</text>');
     const lights = new Set([initial.backdrop]);

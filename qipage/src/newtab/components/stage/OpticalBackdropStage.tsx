@@ -314,96 +314,147 @@ const AI_WORDMARK_WIDTH: Record<Exclude<SearchEngine, 'default'>, number> = {
   claude: 252
 };
 
+const QI_DAWN_SEED_CX = 70.98;
+const QI_DAWN_SEED_CY = 30.02;
+const QI_DAWN_Q_RING_PATH =
+  'M 108.4 53.5 A 27.6 27.6 0 1 0 163.6 53.5 A 27.6 27.6 0 1 0 108.4 53.5 Z ' +
+  'M 118.4 53.5 A 17.6 17.6 0 1 1 153.6 53.5 A 17.6 17.6 0 1 1 118.4 53.5 Z';
+const QI_DAWN_Q_TAIL_PATH =
+  'M 149.8 66.2 Q 151.1 64.9 152.7 66.5 L 168.4 83.2 Q 169.8 84.8 168.0 86.4 ' +
+  'L 160.2 86.4 Q 158.6 86.4 157.4 85.0 L 145.6 72.2 Q 144.4 70.9 145.6 69.6 Z';
+
+function buildQiDawnArcPath(): string {
+  const centerX = 48;
+  const centerY = 53;
+  const radius = 32;
+  const gapAngleDeg = -45;
+  const gapSpanDeg = 64;
+  const maxWidth = 10.6;
+  const minWidth = 2.3;
+  const steps = 96;
+  const startDeg = gapAngleDeg + gapSpanDeg / 2;
+  const arcSpanDeg = 360 - gapSpanDeg;
+  const outerPoints: Array<[number, number]> = [];
+  const innerPoints: Array<[number, number]> = [];
+  const roundCoord = (value: number) => Number(value.toFixed(2));
+
+  for (let step = 0; step <= steps; step += 1) {
+    const progress = step / steps;
+    const angleRad = ((startDeg + arcSpanDeg * progress) * Math.PI) / 180;
+    const swell = Math.pow(Math.sin(Math.PI * progress), 0.82);
+    const halfWidth = (minWidth + (maxWidth - minWidth) * swell) / 2;
+    outerPoints.push([
+      centerX + Math.cos(angleRad) * (radius + halfWidth),
+      centerY + Math.sin(angleRad) * (radius + halfWidth)
+    ]);
+    innerPoints.push([
+      centerX + Math.cos(angleRad) * (radius - halfWidth),
+      centerY + Math.sin(angleRad) * (radius - halfWidth)
+    ]);
+  }
+
+  const capRadius = roundCoord(minWidth / 2);
+  const commands = [`M ${roundCoord(outerPoints[0][0])} ${roundCoord(outerPoints[0][1])}`];
+  for (let index = 1; index < outerPoints.length; index += 1) {
+    commands.push(`L ${roundCoord(outerPoints[index][0])} ${roundCoord(outerPoints[index][1])}`);
+  }
+  const lastInner = innerPoints[innerPoints.length - 1];
+  commands.push(`A ${capRadius} ${capRadius} 0 0 1 ${roundCoord(lastInner[0])} ${roundCoord(lastInner[1])}`);
+  for (let index = innerPoints.length - 2; index >= 0; index -= 1) {
+    commands.push(`L ${roundCoord(innerPoints[index][0])} ${roundCoord(innerPoints[index][1])}`);
+  }
+  commands.push(`A ${capRadius} ${capRadius} 0 0 1 ${roundCoord(outerPoints[0][0])} ${roundCoord(outerPoints[0][1])} Z`);
+  return commands.join(' ');
+}
+
+const QI_DAWN_ARC_PATH = buildQiDawnArcPath();
+
 function QiWatermark({ effectiveTheme }: { effectiveTheme: EffectiveTheme }) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const isDark = effectiveTheme === 'dark';
-  const topColor = isDark ? '#93c5fd' : '#3b82f6';
-  const midColor = isDark ? '#a5b4fc' : '#4f46e5';
-  const botColor = isDark ? '#818cf8' : '#6366f1';
-  const topA = isDark ? 0.82 : 0.74;
-  const midA = isDark ? 0.5 : 0.44;
-  const botA = 0.05;
-  const fadeId = `qi-clover-fade-${uid}`;
-  const maskId = `qi-clover-mask-${uid}`;
-  const textGradId = `qi-wordmark-${uid}`;
+  const arcStops = isDark ? ['#e0f2fe', '#7dd3fc', '#818cf8'] : ['#38bdf8', '#6366f1', '#7c8db5'];
+  const arcOpacity = isDark ? 0.92 : 0.9;
+  const arcEndOpacity = isDark ? 0.78 : 0.77;
+  const seedStops = isDark ? ['#fef3c7', '#fcd34d', '#fb923c'] : ['#fde68a', '#fb923c', '#f59e0b'];
+  const haloColor = isDark ? '#fbbf24' : '#fb923c';
+  const haloOpacity = isDark ? 0.42 : 0.34;
+  const wordStops = isDark ? ['#e0f2fe', '#93c5fd', '#a5b4fc'] : ['#3b82f6', '#6366f1', '#64748b'];
+  const wordTopOpacity = isDark ? 0.9 : 0.84;
+  const wordMidOpacity = isDark ? 0.76 : 0.71;
+  const wordBotOpacity = isDark ? 0.5 : 0.47;
+  const arcGradId = `qi-dawn-arc-${uid}`;
+  const seedGradId = `qi-dawn-seed-${uid}`;
+  const haloGradId = `qi-dawn-halo-${uid}`;
+  const wordGradId = `qi-wordmark-${uid}`;
+  const fadeId = `qi-dawn-fade-${uid}`;
+  const maskId = `qi-dawn-mask-${uid}`;
 
   return (
     <div
       data-glass-in=""
       data-qipage-brand-wordmark="qi"
-      className="inline-flex h-full max-w-[calc(100vw-64px)] items-center gap-2 sm:gap-2.5"
+      className="inline-flex h-full max-w-[calc(100vw-64px)] items-center justify-center"
     >
+      <span className="sr-only">Qi</span>
       <svg
-        viewBox="0 0 512 512"
-        width={68}
-        height={68}
+        viewBox="0 0 204 104"
+        width={204}
+        height={104}
         fill="none"
-        aria-hidden="true"
-        className="size-[46px] shrink-0 sm:size-[68px]"
-      >
-        <defs>
-          <linearGradient id={`qi-p-top-${uid}`} x1="138" y1="29" x2="374" y2="265" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#34d399" />
-            <stop offset="100%" stopColor="#06b6d4" />
-          </linearGradient>
-          <linearGradient id={`qi-p-right-${uid}`} x1="247" y1="138" x2="483" y2="374" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#38bdf8" />
-            <stop offset="100%" stopColor="#4f46e5" />
-          </linearGradient>
-          <linearGradient id={`qi-p-bottom-${uid}`} x1="138" y1="247" x2="374" y2="483" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#818cf8" />
-            <stop offset="100%" stopColor="#ec4899" />
-          </linearGradient>
-          <linearGradient id={`qi-p-left-${uid}`} x1="29" y1="138" x2="265" y2="374" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#fbbf24" />
-            <stop offset="100%" stopColor="#fb7185" />
-          </linearGradient>
-          <linearGradient id={fadeId} x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#ffffff" stopOpacity={isDark ? 0.88 : 0.8} />
-            <stop offset="56%" stopColor="#ffffff" stopOpacity={isDark ? 0.56 : 0.5} />
-            <stop offset="100%" stopColor="#ffffff" stopOpacity={0.12} />
-          </linearGradient>
-          <mask id={maskId}>
-            <rect x="0" y="0" width="512" height="512" fill={`url(#${fadeId})`} />
-            <path
-              d="M256 189 C263 229 283 249 323 256 C283 263 263 283 256 323 C249 283 229 263 189 256 C229 249 249 229 256 189 Z"
-              fill="#000000"
-            />
-          </mask>
-        </defs>
-        <g mask={`url(#${maskId})`}>
-          <circle cx="256" cy="147" r="118" fill={`url(#qi-p-top-${uid})`} fillOpacity="0.86" />
-          <circle cx="365" cy="256" r="118" fill={`url(#qi-p-right-${uid})`} fillOpacity="0.86" />
-          <circle cx="256" cy="365" r="118" fill={`url(#qi-p-bottom-${uid})`} fillOpacity="0.86" />
-          <circle cx="147" cy="256" r="118" fill={`url(#qi-p-left-${uid})`} fillOpacity="0.86" />
-        </g>
-      </svg>
-      <svg
-        viewBox="0 0 88 102"
-        width={88}
-        height={102}
         aria-hidden="true"
         className="h-[66px] w-auto min-w-0 sm:h-[94px]"
       >
         <defs>
-          <linearGradient id={textGradId} x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor={topColor} stopOpacity={topA} />
-            <stop offset="56%" stopColor={midColor} stopOpacity={midA} />
-            <stop offset="100%" stopColor={botColor} stopOpacity={botA} />
+          <linearGradient id={arcGradId} x1="16" y1="86" x2="82" y2="20" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor={arcStops[0]} stopOpacity={arcOpacity} />
+            <stop offset="54%" stopColor={arcStops[1]} stopOpacity={arcOpacity} />
+            <stop offset="100%" stopColor={arcStops[2]} stopOpacity={arcEndOpacity} />
           </linearGradient>
+          <radialGradient
+            id={seedGradId}
+            cx={QI_DAWN_SEED_CX - 2.03}
+            cy={QI_DAWN_SEED_CY - 2.03}
+            r="9.32"
+            gradientUnits="userSpaceOnUse"
+          >
+            <stop offset="0%" stopColor={seedStops[0]} />
+            <stop offset="48%" stopColor={seedStops[1]} />
+            <stop offset="100%" stopColor={seedStops[2]} />
+          </radialGradient>
+          <radialGradient
+            id={haloGradId}
+            cx={QI_DAWN_SEED_CX}
+            cy={QI_DAWN_SEED_CY}
+            r="20.25"
+            gradientUnits="userSpaceOnUse"
+          >
+            <stop offset="0%" stopColor={haloColor} stopOpacity={haloOpacity} />
+            <stop offset="52%" stopColor={haloColor} stopOpacity={Number((haloOpacity * 0.32).toFixed(2))} />
+            <stop offset="100%" stopColor={haloColor} stopOpacity={0} />
+          </radialGradient>
+          <linearGradient id={wordGradId} x1="104" y1="22" x2="188" y2="86" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor={wordStops[0]} />
+            <stop offset="55%" stopColor={wordStops[1]} />
+            <stop offset="100%" stopColor={wordStops[2]} />
+          </linearGradient>
+          <linearGradient id={fadeId} x1="0" y1="20" x2="0" y2="88" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#ffffff" stopOpacity={wordTopOpacity} />
+            <stop offset="68%" stopColor="#ffffff" stopOpacity={wordMidOpacity} />
+            <stop offset="100%" stopColor="#ffffff" stopOpacity={wordBotOpacity} />
+          </linearGradient>
+          <mask id={maskId}>
+            <rect x="96" y="0" width="112" height="104" fill={`url(#${fadeId})`} />
+          </mask>
         </defs>
-        <text
-          x="50%"
-          y="78"
-          textAnchor="middle"
-          fill={`url(#${textGradId})`}
-          fontSize="76"
-          fontWeight="700"
-          letterSpacing="-0.03em"
-          fontFamily='-apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", system-ui, sans-serif'
-        >
-          Qi
-        </text>
+        <circle cx={QI_DAWN_SEED_CX} cy={QI_DAWN_SEED_CY} r="20.25" fill={`url(#${haloGradId})`} />
+        <path d={QI_DAWN_ARC_PATH} fill={`url(#${arcGradId})`} />
+        <circle cx={QI_DAWN_SEED_CX} cy={QI_DAWN_SEED_CY} r="8.1" fill={`url(#${seedGradId})`} />
+        <g mask={`url(#${maskId})`}>
+          <path d={QI_DAWN_Q_RING_PATH} fill={`url(#${wordGradId})`} />
+          <path d={QI_DAWN_Q_TAIL_PATH} fill={`url(#${wordGradId})`} />
+          <rect x="176.2" y="43.4" width="10.2" height="37.2" rx="3.2" fill={`url(#${wordGradId})`} />
+        </g>
+        <circle cx="181.3" cy="31.3" r="5.4" fill={`url(#${seedGradId})`} />
       </svg>
     </div>
   );
